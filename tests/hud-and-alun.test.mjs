@@ -70,7 +70,8 @@ test('staffed shared businesses restore worker, prayer, and sports routines', ()
   assert.match(indexHtml, /function clearKavlingBusinessVisitors\(plot\)/);
   assert.match(indexHtml, /function updateKavlingBusinessVisitors\(dt\)/);
   assert.match(indexHtml, /actor\.activity = 'pray'/);
-  assert.match(indexHtml, /plot\.businessWorker\.activity = 'shop'/);
+  assert.match(indexHtml, /worker\.activity = worker\.walkQueue\.length \? 'walk' : 'shop'/);
+  assert.match(indexHtml, /worker\.businessInteriorPoint = getFacilityWorldPoint/);
   assert.match(indexHtml, /actor\.activity = 'game'/);
   assert.match(indexHtml, /actor\.activity = 'jog'/);
   assert.match(indexHtml, /if \(!plot\.staffHired\) \{/);
@@ -94,6 +95,23 @@ test('every built business stays closed until hiring and preserves its worker st
   assert.match(indexHtml, /staffHired: Boolean\(p\.staffHired\)/);
   assert.match(indexHtml, /p\.staffHired = p\.status === 'built' && Boolean\(sp\.staffHired\)/);
   assert.match(indexHtml, /Usaha masih tutup\. Rekrut satu pekerja/);
+});
+
+test('tenants pay weekly rent seven days after their own move-in day', () => {
+  assert.match(indexHtml, /npc\.nextRentBillDay = state\.day \+ RENT_BILL_INTERVAL_DAYS/);
+  assert.match(indexHtml, /newDay >= \(Number\(r\.tenant\.nextRentBillDay\) \|\| Infinity\)/);
+  assert.match(indexHtml, /nextRentBillDay: Number\.isFinite\(Number\(rm\.tenant\.nextRentBillDay\)\)/);
+  assert.match(indexHtml, /npc\.nextRentBillDay = Number\.isFinite\(Number\(st\.nextRentBillDay\)\)/);
+  assert.doesNotMatch(indexHtml, /newDay % RENT_BILL_INTERVAL_DAYS/);
+});
+
+test('each Kos block has a trash center and tenants carry collected trash there', () => {
+  assert.match(indexHtml, /function buildBlockTrashCenterMesh\(blockId\)/);
+  assert.match(indexHtml, /state\.blocks\.forEach\(\(block\) => \{/);
+  assert.match(indexHtml, /rm\.cleaningActive = true/);
+  assert.match(indexHtml, /t\.mesh\.add\(pile\)/);
+  assert.match(indexHtml, /depositTrashAtBlockCenter\(block\)/);
+  assert.match(indexHtml, /trashCenterCount: Math\.max\(0, Math\.floor\(Number\(b\.trashCenterCount\)/);
 });
 
 test('kampung motorcycles use continuous road loops with a highway connection', () => {

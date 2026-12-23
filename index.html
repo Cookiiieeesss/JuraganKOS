@@ -820,7 +820,7 @@
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-emerald-300 mb-1">📱 HP Juragan &amp; Keuangan</div>
-          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Tagihan sewa muncul setiap 7 hari pukul 00.00 dengan nominal prorata dari tarif bulanan (7/30); kumpulkan lewat tombol <b>Collect Kos</b>. Penyewa kadang terlambat membayar: pertahankan agar tunggakannya digabung ke tagihan minggu berikutnya, atau usir. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
+          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Tagihan sewa muncul 7 hari setelah setiap penyewa masuk, dengan nominal prorata dari tarif bulanan (7/30); kumpulkan lewat tombol <b>Collect Kos</b>. Penyewa kadang terlambat membayar: pertahankan agar tunggakannya digabung ke tagihan minggu berikutnya, atau usir. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-amber-300 mb-1">🛡️ Pos Security, Hiring &amp; Portal</div>
@@ -4579,9 +4579,12 @@
         worker.job = KAVLING_UPGRADES[type].name;
         worker.businessEmployee = true;
         worker.mesh.visible = true;
-        worker.speed = 0;
+        worker.speed = 1.2;
         worker.currentActivityLabel = 'Menjaga usaha';
-        worker.mesh.position.copy(getFacilityWorldPoint(plot, -plot.spanW * 0.22, plot.spanD / 2 + 0.25, 0.08));
+        worker.mesh.position.copy(getFacilityWorldPoint(plot, 0, plot.spanD / 2 + 1.0, 0.08));
+        const insideZ = ['warung', 'indomart', 'alfa'].includes(type) ? plot.spanD / 2 - 2.3 : 0;
+        worker.businessInteriorPoint = getFacilityWorldPoint(plot, -plot.spanW * 0.22, insideZ, 0.08);
+        worker.walkQueue = [worker.businessInteriorPoint.clone()];
         worker.mesh.rotation.y = (plot.rot || 0) + Math.PI;
         plot.businessWorker = worker;
       }
@@ -4745,8 +4748,14 @@
         const workerOpen = type === 'mushola' ? prayerActive : type === 'warung' ? hour >= 6 && hour < 22 : hour >= 6 && hour < 23;
         if (plot.businessWorker) {
           plot.businessWorker.mesh.visible = workerOpen;
-          plot.businessWorker.activity = 'shop';
-          animateHuman(plot.businessWorker, dt);
+          if (workerOpen) {
+            const worker = plot.businessWorker;
+            if (worker.walkQueue?.length) {
+              if (moveFacilityVisitor(worker, worker.walkQueue[0], dt, worker.speed || 1.2)) worker.walkQueue.shift();
+              worker.activity = worker.walkQueue.length ? 'walk' : 'shop';
+            } else worker.activity = 'shop';
+            animateHuman(worker, dt);
+          }
         }
         if (['warung', 'indomart', 'alfa'].includes(type)) return;
         const actors = plot.businessActors || [];
@@ -5720,6 +5729,15 @@
           state.blocks.push({ ...def, roomCount: 0, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: fnd, roofMat: null, gutterMat: null, roofMesh: null });
         }
       });
+      state.blocks.forEach((block) => {
+        const center = buildBlockTrashCenterMesh(block.id);
+        center.position.set(block.xCenter, 0, block.zCenter + ROOM_DEPTH / 2 + 3.7);
+        center.castShadow = true;
+        scene.add(center);
+        block.trashCenter = center;
+        block.trashCenterPoint = new THREE.Vector3(block.xCenter, 0.08, center.position.z + 1.0);
+        block.trashCenterCount = 0;
+      });
     }
 
     function focusBlock(blockId, openCard = true) {
@@ -6000,6 +6018,75 @@
       const tote = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.30), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }));
       tote.position.set(-0.34, 0.56, 0.06); g.add(tote);
       return g;
+    }
+
+    function buildBlockTrashCenterMesh(blockId) {
+      const center = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.10, 1.55), MAT.conblock);
+      base.position.y = 0.05; base.receiveShadow = true; center.add(base);
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.72, metalness: 0.18 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.10, 1.18), bodyMat);
+      body.position.set(0, 0.64, 0); body.castShadow = true; body.receiveShadow = true; center.add(body);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 1.28), new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.58, metalness: 0.2 }));
+      lid.position.set(0, 1.24, 0); lid.castShadow = true; center.add(lid);
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.30, 0.035), new THREE.MeshStandardMaterial({ color: 0x052e16, roughness: 1 }));
+      mouth.position.set(0, 0.79, 0.61); center.add(mouth);
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 320; signCanvas.height = 80;
+      const signCtx = signCanvas.getContext('2d');
+      signCtx.fillStyle = '#052e16'; signCtx.fillRect(0, 0, signCanvas.width, signCanvas.height);
+      signCtx.fillStyle = '#bbf7d0'; signCtx.font = '800 26px Inter, Arial, sans-serif';
+      signCtx.textAlign = 'center'; signCtx.textBaseline = 'middle';
+      signCtx.fillText(`TRASH CENTER • BLOK ${blockId}`, 160, 40);
+      const signTexture = new THREE.CanvasTexture(signCanvas);
+      signTexture.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.36), new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.9 }));
+      sign.position.set(0, 1.43, 0.615); center.add(sign);
+      const countCanvas = document.createElement('canvas');
+      countCanvas.width = 240; countCanvas.height = 56;
+      const countCtx = countCanvas.getContext('2d');
+      countCtx.fillStyle = '#0f172a'; countCtx.fillRect(0, 0, countCanvas.width, countCanvas.height);
+      countCtx.fillStyle = '#86efac'; countCtx.font = '800 22px Inter, Arial, sans-serif';
+      countCtx.textAlign = 'center'; countCtx.textBaseline = 'middle';
+      countCtx.fillText('0 KANTONG', 120, 28);
+      const countTexture = new THREE.CanvasTexture(countCanvas);
+      countTexture.colorSpace = THREE.SRGBColorSpace;
+      const countPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.20), new THREE.MeshStandardMaterial({ map: countTexture, roughness: 0.95 }));
+      countPlate.position.set(0, 0.41, 0.616); center.add(countPlate);
+      const sideRim = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.10, 0.10), MAT.steel);
+      sideRim.position.set(0, 1.31, 0.62); center.add(sideRim);
+      center.userData.blockId = blockId;
+      center.userData.countCtx = countCtx;
+      center.userData.countTexture = countTexture;
+      center.userData.trashItems = [];
+      return center;
+    }
+
+    function updateBlockTrashCenter(block) {
+      if (!block?.trashCenter) return;
+      const countCtx = block.trashCenter.userData.countCtx;
+      if (countCtx) {
+        countCtx.clearRect(0, 0, 240, 56);
+        countCtx.fillStyle = '#0f172a'; countCtx.fillRect(0, 0, 240, 56);
+        countCtx.fillStyle = '#86efac'; countCtx.font = '800 22px Inter, Arial, sans-serif';
+        countCtx.textAlign = 'center'; countCtx.textBaseline = 'middle';
+        countCtx.fillText(`${Number(block.trashCenterCount) || 0} KANTONG`, 120, 28);
+        if (block.trashCenter.userData.countTexture) block.trashCenter.userData.countTexture.needsUpdate = true;
+      }
+      while (block.trashCenter.userData.trashItems.length < Math.min(5, Number(block.trashCenterCount) || 0)) {
+        const bag = buildTrashPileMesh();
+        const index = block.trashCenter.userData.trashItems.length;
+        bag.scale.setScalar(0.36);
+        bag.position.set(((index % 3) - 1) * 0.38, 1.29 + Math.floor(index / 3) * 0.14, (index % 2) * 0.12 - 0.08);
+        block.trashCenter.add(bag);
+        block.trashCenter.userData.trashItems.push(bag);
+      }
+    }
+
+    function depositTrashAtBlockCenter(block) {
+      if (!block?.trashCenter) return;
+      block.trashCenterCount = (Number(block.trashCenterCount) || 0) + 1;
+      updateBlockTrashCenter(block);
     }
 
     function buildTrashPileMesh() {
@@ -8067,6 +8154,7 @@
       });
       npc.satisfaction = Math.round(Math.max(74, Math.min(98, (Number(npc.mood) || 88) + rand(-8, 9))));
       npc.lastSatisfactionDay = state.day;
+      npc.nextRentBillDay = state.day + RENT_BILL_INTERVAL_DAYS;
       npc.rentArrears = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
@@ -8478,10 +8566,14 @@
       pile.position.copy(pos);
       scene.add(pile);
       rm.trashPiles.push(pile);
-      if (rm.trashPiles.length === 1) {
-        addGroupMessage('Pak Slamet (Penjaga)', `🗑️ Juragan, kamar ${rm.label} (${rm.tenant.name}) mulai menumpuk sampah. Mohon ditegur agar dibersihkan.`);
+      if (!rm.cleaningActive) {
+        rm.cleaningActive = true;
+        rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
+        rm.tenant.routineTimer = 2.0;
+        addGroupMessage('Pak Slamet (Penjaga)', `🗑️ Sampah menumpuk di ${rm.label}. ${rm.tenant.name} sedang membawanya ke Trash Center Blok ${rm.blockId}.`);
         showToast(`🗑️ Tumpukan sampah muncul di ${rm.label}!`, 'warn');
         audio.warn();
+        scheduleAutoSave();
       }
     }
 
@@ -8634,11 +8726,11 @@
         addGroupMessage(`${t.name} (${rm.label})`, 'Maaf Pak/Bu Juragan 🙏 pasangan saya sudah pulang. Saya tidak akan mengulanginya lagi.');
         did = true;
       }
-      if (rm.trashPiles.length > 0) {
+      if (rm.trashPiles.length > 0 && !rm.cleaningActive) {
         rm.cleaningActive = true;
         // Jeda waktu lama setelah ditegur (3–6 hari game!)
         rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
-        addGroupMessage(`${t.name} (${rm.label})`, 'Maaf Pak/Bu Juragan, sampahnya sedang saya bersihkan sekarang 🧹');
+        addGroupMessage(`${t.name} (${rm.label})`, `Saya bawa sampah ke Trash Center Blok ${rm.blockId} sekarang 🗑️`);
         did = true;
       }
       if (did) {
@@ -8900,10 +8992,40 @@
 
       // Mode bersih-bersih sampah setelah ditegur
       if (rm.cleaningActive) {
+        const block = state.blocks.find((item) => item.id === rm.blockId);
+        const trashCenter = block?.trashCenterPoint || new THREE.Vector3(rm.cx, FLOOR_Y, rm.blockZ + ROOM_DEPTH / 2 + 4.7);
+        if (t.trashCarryPile) {
+          const dx = trashCenter.x - t.mesh.position.x;
+          const dz = trashCenter.z - t.mesh.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.8) {
+            const step = Math.min(dist, 2.3 * dt);
+            t.mesh.position.x += (dx / dist) * step;
+            t.mesh.position.z += (dz / dist) * step;
+            t.mesh.rotation.y = Math.atan2(dx, dz);
+            t.activity = 'walk';
+            t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
+          } else {
+            const carriedPileIndex = rm.trashPiles.indexOf(t.trashCarryPile);
+            if (carriedPileIndex !== -1) rm.trashPiles.splice(carriedPileIndex, 1);
+            t.mesh.remove(t.trashCarryPile);
+            scene.remove(t.trashCarryPile);
+            t.trashCarryPile = null;
+            t.trashCarryRoomLabel = null;
+            depositTrashAtBlockCenter(block);
+            t.mesh.position.y = FLOOR_Y;
+            t.activity = 'sweep';
+            t.routineTimer = 0.9;
+          }
+          animateHuman(t, dt);
+          return;
+        }
         if (rm.trashPiles.length === 0) {
           rm.cleaningActive = false;
-          addGroupMessage(`${t.name} (${rm.label})`, 'Sudah bersih semua Pak/Bu Juragan! ✨');
+          addGroupMessage(`${t.name} (${rm.label})`, `Sampah sudah saya buang ke Trash Center Blok ${rm.blockId}. ✨`);
+          if (state.selectedNpc === t) showNpcCard(t);
           t.routineTimer = 1.5;
+          scheduleAutoSave();
           return;
         }
         const pile = rm.trashPiles[0];
@@ -8923,8 +9045,13 @@
           t.routineTimer -= dt;
           if (t.routineTimer <= 0) {
             scene.remove(pile);
-            rm.trashPiles.shift();
-            t.routineTimer = 2.0;
+            pile.scale.setScalar(0.42);
+            pile.position.set(0.30, 0.98, 0.05);
+            t.mesh.add(pile);
+            t.trashCarryPile = pile;
+            t.trashCarryRoomLabel = rm.label;
+            t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
+            t.routineTimer = 0.9;
           }
         }
         animateHuman(t, dt);
@@ -8976,10 +9103,13 @@
      * 14. TAGIHAN KOS MINGGUAN & LAPORAN LABA RUGI (PnL) BULANAN
      * ===================================================================== */
     function generateWeeklyRentBill(newDay) {
-      if (newDay % RENT_BILL_INTERVAL_DAYS !== 0 || newDay <= state.lastRentBillDay) return;
+      if (newDay <= state.lastRentBillDay) return;
       state.lastRentBillDay = newDay;
-      const occRooms = state.rooms.filter((r) => r.tenant);
-      if (occRooms.length === 0) return;
+      const occRooms = state.rooms.filter((r) => r.tenant && !r.bankSeized && newDay >= (Number(r.tenant.nextRentBillDay) || Infinity));
+      if (occRooms.length === 0) {
+        scheduleAutoSave();
+        return;
+      }
 
       let addedTotal = 0;
       let payableCount = 0;
@@ -8987,6 +9117,7 @@
       occRooms.forEach((rm) => {
         const weeklyShare = getWeeklyRentAmount(rm.rentPrice);
         const tenant = rm.tenant;
+        tenant.nextRentBillDay = Math.max(newDay + 1, Number(tenant.nextRentBillDay) || newDay) + RENT_BILL_INTERVAL_DAYS;
         if (Math.random() < TENANT_LATE_PAYMENT_CHANCE) {
           tenant.rentArrears = Math.max(0, Number(tenant.rentArrears) || 0) + weeklyShare;
           tenant.rentDecisionPending = true;
@@ -9633,19 +9764,26 @@
       const hb = document.getElementById('npc-habit-box');
       const ht = document.getElementById('npc-habit-title');
       const hd = document.getElementById('npc-habit-desc');
-      if (rm && rm.tenant === npc && (rm.guestViolation || rm.trashPiles.length > 0)) {
+      if (rm && rm.tenant === npc && (rm.guestViolation || rm.trashPiles.length > 0 || rm.cleaningActive)) {
         hb.classList.remove('hidden');
         if (rm.guestViolation && rm.trashPiles.length > 0) {
           ht.textContent = '⚠️ Bawa Pasangan & Sampah Menumpuk!';
-          hd.textContent = 'Tegur agar pasangan pulang + sampah dibersihkan, atau Usir.';
+          hd.textContent = rm.cleaningActive
+            ? `Penyewa sedang membawa sampah ke Trash Center Blok ${rm.blockId}. Tegur soal pasangan atau Usir.`
+            : 'Tegur agar pasangan pulang + sampah dibersihkan, atau Usir.';
         } else if (rm.guestViolation) {
           ht.textContent = '⚠️ Membawa Pasangan ke Teras!';
           hd.textContent = 'Tegur agar pasangan keluar & minta maaf di WA, atau Usir.';
+        } else if (rm.cleaningActive) {
+          ht.textContent = `🗑️ Sampah diangkut ke Trash Center Blok ${rm.blockId}`;
+          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok.`;
         } else {
           ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
           hd.textContent = 'Tegur agar penghuni menyapu bersih semua sampah sekarang, atau Usir.';
         }
-        document.getElementById('npc-warn-btn').onclick = () => warnTenant(rm);
+        const warnButton = document.getElementById('npc-warn-btn');
+        warnButton.classList.toggle('hidden', rm.cleaningActive && !rm.guestViolation);
+        warnButton.onclick = () => warnTenant(rm);
         document.getElementById('npc-evict-btn').onclick = () => evictTenant(rm);
       } else {
         hb.classList.add('hidden');
@@ -12197,6 +12335,7 @@
         motoColor: rm.parkedMoto ? (rm.parkedMoto.userData?.colorHex || 0xdc2626) : null,
         guestCooldownUntilSec: rm.guestCooldownUntilSec || 0,
         trashCooldownUntilSec: rm.trashCooldownUntilSec || 0,
+        cleaningActive: Boolean(rm.cleaningActive),
         bankSeized: Boolean(rm.bankSeized),
         seizedValue: Math.max(0, Number(rm.seizedValue) || 0),
         trashCount: rm.trashPiles.length,
@@ -12211,6 +12350,7 @@
           mood: rm.tenant.mood || 90,
           satisfaction: Number.isFinite(Number(rm.tenant.satisfaction)) ? Number(rm.tenant.satisfaction) : 92,
           lastSatisfactionDay: Number.isFinite(Number(rm.tenant.lastSatisfactionDay)) ? Number(rm.tenant.lastSatisfactionDay) : state.day,
+          nextRentBillDay: Number.isFinite(Number(rm.tenant.nextRentBillDay)) ? Math.max(state.day + 1, Number(rm.tenant.nextRentBillDay)) : state.day + RENT_BILL_INTERVAL_DAYS,
           dayOff: rm.tenant.dayOff ?? 6,
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
@@ -12321,7 +12461,8 @@
             building: Boolean(b.building),
             buildRoomCount: b.building ? b.buildRoomCount : 0,
             buildLeft: b.building ? Math.max(0, b.buildLeft) : 0,
-            buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1
+            buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1,
+            trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0))
           };
         }),
         rooms: saveRooms,
@@ -12570,6 +12711,8 @@
           save.blocks.forEach((sb) => {
             const b = state.blocks.find((x) => x.id === sb.id);
             if (!b) return;
+            b.trashCenterCount = Math.max(0, Math.floor(Number(sb.trashCenterCount) || 0));
+            updateBlockTrashCenter(b);
             const savedRoomCount = Number(sb.roomCount);
             const roomCount = Number.isInteger(savedRoomCount)
               ? Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK, savedRoomCount))
@@ -12733,6 +12876,7 @@
             rm.rentPrice = Number(sr.rentPrice || rm.baseRent);
             rm.guestCooldownUntilSec = Number(sr.guestCooldownUntilSec || 0);
             rm.trashCooldownUntilSec = Number(sr.trashCooldownUntilSec || 0);
+            rm.cleaningActive = Boolean(sr.cleaningActive || Number(sr.trashCount) > 0);
             rm.bankSeized = false;
             rm.seizedValue = Math.max(0, Number(sr.seizedValue) || 0);
             if (sr.upgrades) {
@@ -12767,6 +12911,9 @@
               });
               npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
               npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
+              npc.nextRentBillDay = Number.isFinite(Number(st.nextRentBillDay))
+                ? Math.max(state.day + 1, Math.floor(Number(st.nextRentBillDay)))
+                : state.day + RENT_BILL_INTERVAL_DAYS;
               npc.lastChoreDay = st.lastChoreDay ?? -99;
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
