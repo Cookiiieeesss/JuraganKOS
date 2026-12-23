@@ -14,6 +14,16 @@ test('game HUD stays as one screen-space panel and the menu opens settings direc
   assert.doesNotMatch(indexHtml, /#btn-open-menu\s*\{\s*position:\s*fixed/);
 });
 
+test('top HUD stats use the game dashboard card theme', () => {
+  for (const statClass of ['hud-stat-cash', 'hud-stat-gold', 'hud-stat-occupancy', 'hud-stat-rating', 'hud-stat-level', 'hud-stat-pnl', 'hud-stat-map']) {
+    assert.match(indexHtml, new RegExp(`hud-stat ${statClass}`));
+  }
+  assert.match(indexHtml, /#hud-top::before/);
+  assert.match(indexHtml, /\.hud-stat::before/);
+  assert.match(indexHtml, /\.hud-clock-card/);
+  assert.match(indexHtml, /\.hud-menu-button/);
+});
+
 test('room labels share one baseline and the debt HUD sits below KosBank', () => {
   assert.match(indexHtml, /id="hud-wallet-debt"[\s\S]{0,900}<div id="hud-debt"/);
   assert.equal((indexHtml.match(/id="hud-debt"/g) || []).length, 1);
