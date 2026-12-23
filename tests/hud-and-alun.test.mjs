@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const missionLevelLogo = await readFile(new URL('../assets/mission-level-logo.svg', import.meta.url), 'utf8');
+const staticCopyScript = await readFile(new URL('../scripts/copy-static.mjs', import.meta.url), 'utf8');
 
 test('game HUD stays as one screen-space panel and the menu opens settings directly', () => {
   assert.match(indexHtml, /<header id="hud-top"[^>]*hud-pill/);
@@ -59,4 +60,5 @@ test('level and daily mission progress are visible and saved with the game', () 
   assert.match(indexHtml, /src="\.\/assets\/mission-level-logo\.svg"/);
   assert.match(missionLevelLogo, /#214e69/);
   assert.match(missionLevelLogo, /#39afbd/);
+  assert.match(staticCopyScript, /copyFile\('assets\/mission-level-logo\.svg', 'www\/assets\/mission-level-logo\.svg'\)/);
 });
