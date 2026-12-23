@@ -176,6 +176,35 @@
     }
     #hud-level { text-shadow: 0 0 9px rgba(34, 211, 238, 0.45); }
 
+    select.game-select {
+      --select-accent: #67e8f9;
+      appearance: none;
+      -webkit-appearance: none;
+      color-scheme: dark;
+      min-height: 40px;
+      padding: 8px 34px 8px 12px;
+      border: 1px solid rgba(103, 232, 249, 0.32);
+      border-radius: 12px;
+      background-color: rgba(8, 15, 30, 0.96);
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--select-accent) 50%),
+        linear-gradient(135deg, var(--select-accent) 50%, transparent 50%),
+        linear-gradient(145deg, rgba(30, 41, 59, 0.82), rgba(8, 15, 30, 0.96));
+      background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%, 0 0;
+      background-repeat: no-repeat;
+      background-size: 5px 5px, 5px 5px, 100% 100%;
+      box-shadow: inset 0 1px rgba(255, 255, 255, 0.06), 0 3px 9px rgba(0, 0, 0, 0.2);
+      color: #f8fafc;
+      font-weight: 800;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    select.game-select:hover { border-color: rgba(103, 232, 249, 0.64); filter: brightness(1.08); }
+    select.game-select:focus { border-color: var(--select-accent); outline: none; box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16), inset 0 1px rgba(255, 255, 255, 0.06); }
+    select.game-select option { background: #0f172a; color: #f8fafc; font-weight: 700; }
+    select.game-select-sm { min-height: 30px; padding: 4px 27px 4px 8px; border-radius: 9px; font-size: 10px; }
+    select.game-select-bank { --select-accent: #7dd3fc; border-color: rgba(125, 211, 252, 0.34); }
+    select.game-select-pinjol { --select-accent: #fb7185; border-color: rgba(251, 113, 133, 0.36); }
+
     @keyframes clockPulse {
       0% { transform: scale(1); color: #fde047; }
       50% { transform: scale(1.14); color: #38bdf8; }
@@ -845,7 +874,7 @@
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-white">🌤️ Mode Pencahayaan</span>
-            <select id="set-light-select" class="bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
+            <select id="set-light-select" class="game-select bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
               <option value="auto">Auto (Siklus Hari)</option>
               <option value="pagi">Pagi</option>
               <option value="siang">Siang</option>
@@ -855,7 +884,7 @@
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-white">🏠 Mode Atap Kos</span>
-            <select id="set-roof-select" class="bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
+            <select id="set-roof-select" class="game-select bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
               <option value="auto">Auto (Tembus jika terisi)</option>
               <option value="hide">Selalu Tembus</option>
               <option value="solid">Selalu Tutup</option>
@@ -863,7 +892,7 @@
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-white">✨ Kualitas Grafis</span>
-            <select id="set-gfx-select" class="bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
+            <select id="set-gfx-select" class="game-select bg-slate-900 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none">
               <option value="low">Hemat Baterai (HP)</option>
               <option value="med">Standar</option>
               <option value="high">Tinggi</option>
@@ -5413,7 +5442,7 @@
       return `
         <label class="flex items-center justify-between gap-2 rounded-xl bg-sky-950/55 border border-sky-400/20 px-2.5 py-2 text-[10px]">
           <span class="font-bold text-sky-200">Boost satu proyek</span>
-          <select data-build-speed="${blockId}" class="max-w-[60%] rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] font-bold text-white">
+          <select data-build-speed="${blockId}" class="game-select game-select-sm max-w-[60%] rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] font-bold text-white">
             <option value="0">Kecepatan normal</option>
             ${options}
           </select>
@@ -6837,7 +6866,7 @@
         <div class="rounded-xl bg-slate-900/70 border border-white/10 px-2.5 py-2">
           <label class="flex items-center justify-between gap-2 text-[10px]">
             <span class="font-bold text-slate-200">Metode pembayaran</span>
-            <select data-payment-method="${scope}" class="max-w-[58%] rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] font-bold text-white">
+            <select data-payment-method="${scope}" class="game-select game-select-sm max-w-[58%] rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] font-bold text-white">
               <option value="cash" ${selected === 'cash' ? 'selected' : ''}>Kas KosBank</option>
               <option value="gold" ${selected === 'gold' ? 'selected' : ''}>Emas</option>
             </select>
@@ -8923,20 +8952,10 @@
         items.push({ el, sx, sy });
       });
 
-      // Keep every room label on the same horizontal baseline.
-      items.sort((a, b) => a.sx - b.sx);
-      const sortedY = items.map((item) => item.sy).sort((a, b) => a - b);
-      const middle = Math.floor(sortedY.length / 2);
-      const alignedY = sortedY.length
-        ? Math.max(minY, Math.min(maxY, sortedY.length % 2 ? sortedY[middle] : (sortedY[middle - 1] + sortedY[middle]) / 2))
-        : minY;
-      const minGap = Math.min(92, (window.innerWidth - 80) / Math.max(1, items.length - 1));
-      for (let i = 1; i < items.length; i++) items[i].sx = Math.max(items[i].sx, items[i - 1].sx + minGap);
-      const overflow = items.length ? Math.max(0, items[items.length - 1].sx - (window.innerWidth - 40)) : 0;
+      // Keep each label anchored above its own room as the camera moves.
       for (const item of items) {
-        item.sx -= overflow;
         item.el.style.left = `${item.sx}px`;
-        item.el.style.top = `${alignedY}px`;
+        item.el.style.top = `${item.sy}px`;
       }
     }
 
@@ -9205,10 +9224,18 @@
       if (!root) return;
       const isBank = provider === 'bank';
       const appLoans = state.loans.contracts.filter((loan) => loan.provider === provider);
-      const principal = Number(state.loanDraft.principal) || (isBank ? 10_000_000 : 10_000_000);
-      const amount = Math.max(isBank ? 10_000_000 : 10_000_000, Math.min(isBank ? 200_000_000 : 50_000_000, principal));
-      const bankMonths = Number(state.loanDraft.months) || 12;
-      const tenorDays = Number(state.loanDraft.tenorDays) || 14;
+      const bankAmountChoices = Array.from({ length: 20 }, (_, index) => (index + 1) * 10_000_000);
+      const pinjolAmountChoices = [10, 15, 20, 25, 30, 35, 40, 45, 50].map((millions) => millions * 1_000_000);
+      const bankTenorChoices = [12, 18, 24, 30, 36, 42, 48, 54, 60];
+      const pinjolTenorChoices = [14, 30, 60, 90, 120, 150, 180, 270, 365];
+      const chooseNearest = (value, choices) => choices.reduce((best, candidate) => Math.abs(candidate - value) < Math.abs(best - value) ? candidate : best, choices[0]);
+      const amountChoices = isBank ? bankAmountChoices : pinjolAmountChoices;
+      const amount = chooseNearest(Number(state.loanDraft.principal) || 10_000_000, amountChoices);
+      const bankMonths = chooseNearest(Number(state.loanDraft.months) || 12, bankTenorChoices);
+      const tenorDays = chooseNearest(Number(state.loanDraft.tenorDays) || 14, pinjolTenorChoices);
+      const amountOptions = amountChoices.map((choice) => `<option value="${choice}" ${choice === amount ? 'selected' : ''}>Rp ${fmtRp(choice)}</option>`).join('');
+      const bankTenorOptions = bankTenorChoices.map((months) => `<option value="${months}" ${months === bankMonths ? 'selected' : ''}>${months} bulan</option>`).join('');
+      const pinjolTenorOptions = pinjolTenorChoices.map((days) => `<option value="${days}" ${days === tenorDays ? 'selected' : ''}>${days === 14 ? '14 hari' : days === 365 ? '12 bulan' : `${days / 30} bulan`}</option>`).join('');
       const secured = Boolean(state.loanDraft.secured);
       const bankRate = getBankAnnualRate(secured);
       const bankInstallment = calculateMonthlyInstallment(amount, bankRate, bankMonths);
@@ -9232,16 +9259,16 @@
             <section class="rounded-2xl border border-sky-300/25 bg-slate-900/90 p-3 space-y-2.5">
               <div class="font-extrabold text-white">Ajukan pinjaman bank</div>
               <label class="block space-y-1 text-[10px] font-bold text-slate-300">Jenis pinjaman
-                <select id="loan-secured" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white outline-none">
+                <select id="loan-secured" class="game-select game-select-bank w-full">
                   <option value="secured" ${secured ? 'selected' : ''}>Dengan agunan Kos • ${((getBankAnnualRate(true)) * 100).toFixed(2)}% efektif/tahun</option>
                   <option value="unsecured" ${!secured ? 'selected' : ''}>Tanpa agunan • ${((getBankAnnualRate(false)) * 100).toFixed(2)}% efektif/tahun</option>
                 </select>
               </label>
               <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–200 jt)
-                <input id="bank-loan-amount" type="number" inputmode="numeric" min="10000000" max="200000000" step="1000000" value="${amount}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+                <select id="bank-loan-amount" class="game-select game-select-bank w-full">${amountOptions}</select>
               </label>
               <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (12–60 bulan)
-                <input id="bank-loan-months" type="number" inputmode="numeric" min="12" max="60" step="1" value="${bankMonths}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+                <select id="bank-loan-months" class="game-select game-select-bank w-full">${bankTenorOptions}</select>
               </label>
               <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">
                 Suku bunga game: BI Rate 6,25% + margin ${secured ? '3%' : '8%'} = <b class="text-sky-200">${(bankRate * 100).toFixed(2)}% efektif/tahun</b>.<br>
@@ -9255,10 +9282,10 @@
             <section class="rounded-2xl border border-rose-300/25 bg-slate-900/90 p-3 space-y-2.5">
               <div class="font-extrabold text-white">Ajukan pinjaman Dana Kilat</div>
               <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–50 jt)
-                <input id="pinjol-loan-amount" type="number" inputmode="numeric" min="10000000" max="50000000" step="1000000" value="${amount}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+                <select id="pinjol-loan-amount" class="game-select game-select-pinjol w-full">${amountOptions}</select>
               </label>
               <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (14–365 hari; maksimal 12 bulan)
-                <input id="pinjol-tenor-days" type="number" inputmode="numeric" min="14" max="365" step="1" value="${tenorDays}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+                <select id="pinjol-tenor-days" class="game-select game-select-pinjol w-full">${pinjolTenorOptions}</select>
               </label>
               <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(pinjolTerms?.totalPayment || 0)}</b>.<br>

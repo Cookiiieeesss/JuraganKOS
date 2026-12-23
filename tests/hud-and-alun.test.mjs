@@ -24,14 +24,27 @@ test('top HUD stats use the game dashboard card theme', () => {
   assert.match(indexHtml, /\.hud-menu-button/);
 });
 
-test('room labels share one baseline and the debt HUD sits below KosBank', () => {
+test('room labels stay over their own rooms and the debt HUD sits below KosBank', () => {
   assert.match(indexHtml, /id="hud-wallet-debt"[\s\S]{0,900}<div id="hud-debt"/);
   assert.equal((indexHtml.match(/id="hud-debt"/g) || []).length, 1);
   assert.match(indexHtml, /id="hud-monthly-debt"/);
   assert.match(indexHtml, /id="hud-total-debt"/);
   assert.match(indexHtml, /getElementById\('hud-monthly-debt'\)/);
   assert.match(indexHtml, /getElementById\('hud-total-debt'\)/);
-  assert.match(indexHtml, /const alignedY = sortedY\.length[\s\S]{0,900}item\.el\.style\.top = `\$\{alignedY\}px`/);
+  assert.match(indexHtml, /item\.el\.style\.left = `\$\{item\.sx\}px`;\s*item\.el\.style\.top = `\$\{item\.sy\}px`/);
+});
+
+test('game dropdowns are themed and loan amount and tenor use fixed choices', () => {
+  assert.match(indexHtml, /select\.game-select\s*\{/);
+  assert.match(indexHtml, /select\.game-select option/);
+  assert.match(indexHtml, /const bankAmountChoices = Array\.from\(\{ length: 20 \}/);
+  assert.match(indexHtml, /const pinjolAmountChoices = \[10, 15, 20, 25, 30, 35, 40, 45, 50\]/);
+  assert.match(indexHtml, /const bankTenorChoices = \[12, 18, 24, 30, 36, 42, 48, 54, 60\]/);
+  assert.match(indexHtml, /const pinjolTenorChoices = \[14, 30, 60, 90, 120, 150, 180, 270, 365\]/);
+  assert.match(indexHtml, /<select id="bank-loan-amount" class="game-select game-select-bank w-full">\$\{amountOptions\}/);
+  assert.match(indexHtml, /<select id="bank-loan-months" class="game-select game-select-bank w-full">\$\{bankTenorOptions\}/);
+  assert.match(indexHtml, /<select id="pinjol-loan-amount" class="game-select game-select-pinjol w-full">\$\{amountOptions\}/);
+  assert.match(indexHtml, /<select id="pinjol-tenor-days" class="game-select game-select-pinjol w-full">\$\{pinjolTenorOptions\}/);
 });
 
 test('tenant room labels and detail card show a saved satisfaction indicator', () => {
