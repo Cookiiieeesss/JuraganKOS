@@ -1643,233 +1643,85 @@
     };
 
     const ambience = {
-      timer: null,
-      master: null,
       enabled: false,
-      noiseBuffer: null,
-      loopSources: [],
-      loopNodes: [],
-      insectGain: null,
-      lastVehicleAt: -Infinity,
-      start() {
-        if (!state.hasSessionStarted || !state.settings.ambienceOn || this.enabled) return;
-        const ctx = audio.getContext();
-        if (!ctx) return;
-        this.enabled = true;
-        if (!this.master) {
-          this.master = ctx.createGain();
-          this.master.gain.value = 0.0001;
-          this.master.connect(ctx.destination);
+      natureTrack: null,
+      nightTrack: null,
+      mixMode: null,
+      ensureTracks() {
+        if (!this.natureTrack) {
+          this.natureTrack = new Audio('sfx/kampung-birds-water.mp3');
+          this.natureTrack.loop = true;
+          this.natureTrack.preload = 'auto';
+          this.natureTrack.volume = 0;
+          this.natureTrack.setAttribute('playsinline', '');
         }
-        this.master.gain.cancelScheduledValues(ctx.currentTime);
-        this.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.7);
-        this.startBeds(ctx);
-        this.scheduleAmbient();
+        if (!this.nightTrack) {
+          this.nightTrack = new Audio('sfx/kampung-night-crickets.mp3');
+          this.nightTrack.loop = true;
+          this.nightTrack.preload = 'auto';
+          this.nightTrack.volume = 0;
+          this.nightTrack.setAttribute('playsinline', '');
+        }
+      },
+      fadeTo(track, target, duration = 1300) {
+        if (!track) return;
+        if (track._fadeFrame) cancelAnimationFrame(track._fadeFrame);
+        const from = track.volume;
+        const started = performance.now();
+        const step = (now) => {
+          if (!this.enabled) { track.volume = 0; track._fadeFrame = 0; return; }
+          const t = Math.min(1, (now - started) / duration);
+          const eased = t * t * (3 - 2 * t);
+          track.volume = from + (target - from) * eased;
+          if (t < 1) track._fadeFrame = requestAnimationFrame(step);
+          else track._fadeFrame = 0;
+        };
+        track._fadeFrame = requestAnimationFrame(step);
+      },
+      updateMix(force = false) {
+        const hour = state.lightingTime;
+        const night = hour >= 19.0 || hour < 5.6;
+        if (!force && this.mixMode === night) return;
+        this.mixMode = night;
+        this.fadeTo(this.natureTrack, night ? 0.035 : 0.15);
+        this.fadeTo(this.nightTrack, night ? 0.13 : 0);
+      },
+      playTracks() {
+        if (!this.enabled || document.hidden) return;
+        [this.natureTrack, this.nightTrack].forEach((track) => {
+          if (track && track.paused) track.play().catch(() => {});
+        });
+      },
+      start() {
+        if (!state.hasSessionStarted || !state.settings.ambienceOn) return;
+        this.ensureTracks();
+        this.enabled = true;
+        this.updateMix(true);
+        this.playTracks();
       },
       stop() {
         this.enabled = false;
-        if (this.timer !== null) clearTimeout(this.timer);
-        this.timer = null;
-        this.loopSources.forEach((source) => source.stop());
-        this.loopNodes.forEach((node) => node.disconnect());
-        this.loopSources = [];
-        this.loopNodes = [];
-        this.insectGain = null;
-        if (this.master && audio.ctx) {
-          this.master.gain.cancelScheduledValues(audio.ctx.currentTime);
-          this.master.gain.setTargetAtTime(0.0001, audio.ctx.currentTime, 0.35);
-          const previousMaster = this.master;
-          setTimeout(() => {
-            if (!this.enabled && this.master === previousMaster) {
-              previousMaster.disconnect();
-              this.master = null;
-            }
-          }, 700);
-        }
+        [this.natureTrack, this.nightTrack].forEach((track) => {
+          if (!track) return;
+          if (track._fadeFrame) cancelAnimationFrame(track._fadeFrame);
+          track._fadeFrame = 0;
+          track.volume = 0;
+          track.pause();
+          track.currentTime = 0;
+        });
       },
-      getNoiseBuffer(ctx) {
-        if (this.noiseBuffer) return this.noiseBuffer;
-        const length = ctx.sampleRate * 3;
-        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-        const samples = buffer.getChannelData(0);
-        const fadeLength = Math.floor(ctx.sampleRate * 0.08);
-        for (let i = 0; i < length; i++) {
-          const fade = Math.min(1, i / fadeLength, (length - 1 - i) / fadeLength);
-          samples[i] = (Math.random() * 2 - 1) * Math.max(0, fade);
-        }
-        this.noiseBuffer = buffer;
-        return buffer;
-      },
-      noiseSource(ctx) {
-        const source = ctx.createBufferSource();
-        source.buffer = this.getNoiseBuffer(ctx);
-        source.loop = true;
-        return source;
-      },
-      startBeds(ctx) {
-        const wind = this.noiseSource(ctx);
-        const windFilter = ctx.createBiquadFilter();
-        const windGain = ctx.createGain();
-        windFilter.type = 'lowpass';
-        windFilter.frequency.value = 520;
-        windGain.gain.value = 0.018;
-        wind.connect(windFilter);
-        windFilter.connect(windGain);
-        windGain.connect(this.master);
-        wind.start();
-        this.loopSources.push(wind);
-        this.loopNodes.push(windFilter, windGain);
-
-        const insects = this.noiseSource(ctx);
-        const insectFilter = ctx.createBiquadFilter();
-        this.insectGain = ctx.createGain();
-        const pulse = ctx.createOscillator();
-        const pulseDepth = ctx.createGain();
-        insectFilter.type = 'bandpass';
-        insectFilter.frequency.value = 3900;
-        insectFilter.Q.value = 0.7;
-        this.insectGain.gain.value = 0.001;
-        pulse.type = 'sine';
-        pulse.frequency.value = 5.2;
-        pulseDepth.gain.value = 0.0016;
-        insects.connect(insectFilter);
-        insectFilter.connect(this.insectGain);
-        this.insectGain.connect(this.master);
-        pulse.connect(pulseDepth);
-        pulseDepth.connect(this.insectGain.gain);
-        insects.start();
-        pulse.start();
-        this.loopSources.push(insects, pulse);
-        this.loopNodes.push(insectFilter, this.insectGain, pulseDepth);
-      },
-      playTone(ctx, startFreq, endFreq, duration, volume, type = 'sine', cutoff = 2400) {
-        if (!this.enabled || !this.master) return;
-        const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const envelope = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(startFreq, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), ctx.currentTime + duration);
-        filter.type = 'lowpass';
-        filter.frequency.value = cutoff;
-        envelope.gain.setValueAtTime(0.0001, ctx.currentTime);
-        envelope.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.025);
-        envelope.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
-        osc.connect(filter);
-        filter.connect(envelope);
-        envelope.connect(this.master);
-        osc.start();
-        osc.stop(ctx.currentTime + duration + 0.02);
-      },
-      playNoiseBurst(ctx, duration, volume, centerFrequency) {
-        if (!this.enabled || !this.master) return;
-        const source = this.noiseSource(ctx);
-        const filter = ctx.createBiquadFilter();
-        const envelope = ctx.createGain();
-        filter.type = 'bandpass';
-        filter.frequency.value = centerFrequency;
-        filter.Q.value = 0.65;
-        envelope.gain.setValueAtTime(0.0001, ctx.currentTime);
-        envelope.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.18);
-        envelope.gain.setTargetAtTime(0.0001, ctx.currentTime + duration * 0.55, Math.max(0.08, duration * 0.18));
-        source.connect(filter);
-        filter.connect(envelope);
-        envelope.connect(this.master);
-        source.start();
-        source.stop(ctx.currentTime + duration);
-      },
-      chirp(ctx, frequency) {
-        this.playTone(ctx, frequency, frequency * 0.78, 0.12, 0.012, 'sine', 4200);
-      },
-      birdsong() {
-        if (!this.enabled) return;
-        const ctx = audio.getContext();
-        if (!ctx) return;
-        const pitch = 2050 + Math.random() * 850;
-        this.chirp(ctx, pitch);
-        setTimeout(() => {
-          if (this.enabled) this.chirp(audio.ctx, pitch * (0.88 + Math.random() * 0.12));
-        }, 130);
-        if (Math.random() < 0.45) {
-          setTimeout(() => {
-            if (this.enabled) this.chirp(audio.ctx, pitch * (1.12 + Math.random() * 0.1));
-          }, 310);
-        }
-      },
-      scheduleAmbient() {
-        this.timer = null;
-        if (!this.enabled || !state.hasSessionStarted) return;
-        const ctx = audio.getContext();
-        if (!ctx || !this.master) return;
-        const hour = state.lightingTime;
-        const night = hour >= 18.5 || hour < 5.5;
-        if (this.insectGain) {
-          this.insectGain.gain.setTargetAtTime(night ? 0.010 : 0.001, ctx.currentTime, 1.4);
-        }
-        if (!document.hidden && !night && Math.random() < 0.78) this.birdsong();
-        this.timer = setTimeout(() => this.scheduleAmbient(), rand(4500, 9000));
-      },
-      door(open) {
-        if (!this.enabled) return;
-        const ctx = audio.getContext();
-        if (!ctx) return;
-        this.playTone(ctx, open ? 150 : 220, open ? 220 : 105, open ? 0.32 : 0.22, open ? 0.055 : 0.075, 'triangle', 780);
-        if (!open) {
-          setTimeout(() => {
-            if (this.enabled) this.playTone(audio.ctx, 105, 58, 0.12, 0.055, 'sine', 220);
-          }, 80);
-        }
-      },
-      shower() {
-        if (!this.enabled) return;
-        const ctx = audio.getContext();
-        if (ctx) this.playNoiseBurst(ctx, 2.8, 0.026, 1650);
-      },
-      vehiclePass(vehicle) {
-        if (!this.enabled || document.hidden) return;
-        const ctx = audio.getContext();
-        if (!ctx || !this.master) return;
-        if (ctx.currentTime - this.lastVehicleAt < 1.6) return;
-        this.lastVehicleAt = ctx.currentTime;
-        const duration = vehicle.isCar ? 3.2 : 2.5;
-        const engine = ctx.createOscillator();
-        const engineFilter = ctx.createBiquadFilter();
-        const engineGain = ctx.createGain();
-        const tireNoise = this.noiseSource(ctx);
-        const tireFilter = ctx.createBiquadFilter();
-        const tireGain = ctx.createGain();
-        const pan = ctx.createStereoPanner();
-        const now = ctx.currentTime;
-        const startPan = vehicle.dir > 0 ? -0.75 : 0.75;
-        pan.pan.setValueAtTime(startPan, now);
-        pan.pan.linearRampToValueAtTime(-startPan, now + duration);
-        engine.type = 'sawtooth';
-        engine.frequency.setValueAtTime(vehicle.isCar ? 72 : 98, now);
-        engine.frequency.exponentialRampToValueAtTime(vehicle.isCar ? 48 : 68, now + duration);
-        engineFilter.type = 'lowpass';
-        engineFilter.frequency.value = vehicle.isCar ? 190 : 620;
-        tireFilter.type = 'bandpass';
-        tireFilter.frequency.value = vehicle.isCar ? 540 : 1100;
-        tireFilter.Q.value = 0.5;
-        engineGain.gain.setValueAtTime(0.0001, now);
-        engineGain.gain.exponentialRampToValueAtTime(vehicle.isCar ? 0.075 : 0.055, now + 0.45);
-        engineGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        tireGain.gain.setValueAtTime(0.0001, now);
-        tireGain.gain.exponentialRampToValueAtTime(0.045, now + 0.5);
-        tireGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        engine.connect(engineFilter);
-        engineFilter.connect(engineGain);
-        engineGain.connect(pan);
-        tireNoise.connect(tireFilter);
-        tireFilter.connect(tireGain);
-        tireGain.connect(pan);
-        pan.connect(this.master);
-        engine.start(now);
-        engine.stop(now + duration + 0.03);
-        tireNoise.start(now);
-        tireNoise.stop(now + duration);
-      }
+      door() {},
+      shower() {},
+      vehiclePass() {}
     };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        [ambience.natureTrack, ambience.nightTrack].forEach((track) => track?.pause());
+      } else {
+        ambience.playTracks();
+      }
+    });
 
     /* =====================================================================
      * 5. TOAST NOTIFICATION & AVATAR KANVAS
@@ -3704,6 +3556,124 @@
       markRandomUrgentKavlingSale();
       buildKampungParkedMotos();
       buildKampungTrees();
+      buildNightStreetVendors();
+    }
+
+    function buildNightStreetVendors() {
+      const makeSignTexture = (label, background, foreground) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = background; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 8; ctx.strokeRect(5, 5, 502, 118);
+        ctx.fillStyle = foreground; ctx.font = 'bold 52px Arial';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(label, 256, 66);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+      };
+      const makeVendor = ({ name, x, canopyColor, signColor, signText, food }) => {
+        const group = new THREE.Group();
+        group.position.set(x, 0, 10.05);
+        const fabric = new THREE.MeshStandardMaterial({ color: canopyColor, roughness: 0.88, side: THREE.DoubleSide });
+        const trim = new THREE.MeshStandardMaterial({ color: signColor, roughness: 0.8 });
+        const wood = new THREE.MeshStandardMaterial({ color: 0x57351f, roughness: 0.78 });
+        const metal = new THREE.MeshStandardMaterial({ color: 0x30363a, metalness: 0.7, roughness: 0.36 });
+        const warmGlow = new THREE.MeshStandardMaterial({ color: 0xffcf83, emissive: 0xff8a26, emissiveIntensity: 1.15, roughness: 0.45 });
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.11, 1.85), fabric);
+        roof.position.set(0, 2.28, 0); roof.castShadow = true; group.add(roof);
+        [-1.32, 1.32].forEach((px) => {
+          [-0.82, 0.82].forEach((pz) => {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.26, 8), trim);
+            pole.position.set(px, 1.13, pz); pole.castShadow = true; group.add(pole);
+          });
+        });
+        const frontValance = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.26, 0.08), trim);
+        frontValance.position.set(0, 2.08, 0.89); group.add(frontValance);
+        const sideValance = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 1.8), trim);
+        [-1.39, 1.39].forEach((px) => { const v = sideValance.clone(); v.position.set(px, 2.08, 0); group.add(v); });
+
+        const cartBody = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.56, 0.82), wood);
+        cartBody.position.set(0, 0.59, 0.31); cartBody.castShadow = true; cartBody.receiveShadow = true; group.add(cartBody);
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.13, 1.0), metal);
+        counter.position.set(0, 0.95, 0.31); counter.castShadow = true; group.add(counter);
+        [-0.9, 0.9].forEach((px) => {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 16), MAT.woodDark);
+          wheel.rotation.x = Math.PI / 2; wheel.position.set(px, 0.25, 0.03); wheel.castShadow = true; group.add(wheel);
+        });
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.52, 0.38),
+          new THREE.MeshStandardMaterial({ map: makeSignTexture(signText, signColor, '#fff7d6'), roughness: 0.75, emissive: 0x3b1f0d, emissiveIntensity: 0.22 })
+        );
+        sign.position.set(0, 1.44, 0.765); group.add(sign);
+
+        if (food === 'nasi') {
+          const wok = new THREE.Mesh(new THREE.SphereGeometry(0.51, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), metal);
+          wok.scale.y = 0.48; wok.position.set(0, 1.10, 0.31); wok.castShadow = true; group.add(wok);
+          const fire = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.32, 0.12, 14), warmGlow);
+          fire.position.set(0, 0.99, 0.31); group.add(fire);
+          const spatula = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.035), MAT.steel);
+          spatula.position.set(0.58, 1.22, 0.3); spatula.rotation.z = -0.48; group.add(spatula);
+        } else {
+          const grill = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.15, 0.56), metal);
+          grill.position.set(0, 1.08, 0.31); group.add(grill);
+          for (let i = -4; i <= 4; i++) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.55), MAT.steel);
+            bar.position.set(i * 0.13, 1.17, 0.31); group.add(bar);
+          }
+          [-0.32, 0.32].forEach((px) => {
+            const fish = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshStandardMaterial({ color: 0xb76b34, roughness: 0.76 }));
+            fish.scale.set(1.45, 0.45, 0.52); fish.position.set(px, 1.21, 0.31); fish.rotation.z = -0.12; group.add(fish);
+          });
+          const ember = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.10, 0.26), warmGlow);
+          ember.position.set(0, 0.96, 0.31); group.add(ember);
+        }
+
+        const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), warmGlow);
+        lantern.position.set(0.95, 1.88, 0.58); group.add(lantern);
+        const light = new THREE.PointLight(0xffb35d, 1.5, 8, 1.8);
+        light.position.set(0.95, 1.82, 0.58); group.add(light);
+
+        const vendor = createRealisticHuman({
+          name,
+          role: food === 'nasi' ? 'Penjual Nasi Goreng' : 'Penjual Pecel Lele',
+          job: food === 'nasi' ? 'Memasak nasi goreng' : 'Membakar pecel lele',
+          room: '-', shirt: food === 'nasi' ? '#b45309' : '#0f766e',
+          skin: '#c98f68', cap: true, capColor: food === 'nasi' ? 0x7f1d1d : 0x134e4a,
+          activity: 'cook', mood: 92
+        });
+        const clickIndex = clickables.indexOf(vendor.hitMesh);
+        if (clickIndex !== -1) clickables.splice(clickIndex, 1);
+        vendor.hitMesh.userData.npc = null;
+        vendor.mesh.position.set(0, 0.09, -0.64);
+        vendor.mesh.rotation.y = 0;
+        vendor.mesh.userData.streetVendor = true;
+        group.add(vendor.mesh);
+        scene.add(group);
+        const hour = getDayMinutes(state.gameMinutes) / 60;
+        const open = hour >= 18 || hour < 3.5;
+        group.visible = open;
+        state.streetVendors.push({ group, vendor, light, open });
+      };
+
+      state.streetVendors = [];
+      makeVendor({ name: 'Pak Rudi', x: -86, canopyColor: 0x9f2f20, signColor: '#7f1d1d', signText: 'NASI GORENG', food: 'nasi' });
+      makeVendor({ name: 'Pak Sumarno', x: 88, canopyColor: 0x166534, signColor: '#14532d', signText: 'PECEL LELE', food: 'lele' });
+    }
+
+    function updateNightStreetVendors(dt) {
+      if (!state.streetVendors?.length) return;
+      const hour = getDayMinutes(state.gameMinutes) / 60;
+      const open = hour >= 18 || hour < 3.5;
+      for (const stall of state.streetVendors) {
+        if (stall.open !== open) {
+          stall.open = open;
+          stall.group.visible = open;
+        }
+        if (open) animateHuman(stall.vendor, dt);
+      }
     }
 
     function updateKampungHouseholdActivity() {
@@ -10497,6 +10467,7 @@
           for (let i = 0; i < state.villagers.length; i++) {
             updateVillagerBehavior(state.villagers[i], realDt);
           }
+          updateNightStreetVendors(realDt);
 
           // Update pengendara motor di jalan kampung (bukan hanya orang jalan kaki!)
           for (let i = 0; i < state.kampungRiders.length; i++) {
@@ -10608,6 +10579,7 @@
 
         // Update pencahayaan halus & transparansi atap per blok
         updateLighting(state.lightingTime, realDt);
+        ambience.updateMix();
         for (let i = 0; i < state.blocks.length; i++) {
           const b = state.blocks[i];
           if (getBlockRoomCount(b) === 0 || !b.roofMat) continue;
