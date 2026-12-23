@@ -1792,6 +1792,7 @@
       // Frame the whole compact village and Kos from a stable screen position.
       return new THREE.Vector3(62 * scale, 92 * scale, 103 * scale);
     };
+    const getCameraBackstopDistance = () => getResponsiveCamOffset().length() + 18;
     const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -49.3);
     const DEFAULT_CAM_POS = DEFAULT_CAM_TGT.clone().add(getResponsiveCamOffset());
     camera.position.copy(DEFAULT_CAM_POS);
@@ -1807,7 +1808,8 @@
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 12;
-    controls.maxDistance = 260;
+    // Allow a small final zoom-out after the full map and mountain skyline fit.
+    controls.maxDistance = getCameraBackstopDistance();
     controls.update();
 
     const RAIN_DROP_COUNT = 220;
@@ -1909,6 +1911,7 @@
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
       camera.updateProjectionMatrix();
+      controls.maxDistance = getCameraBackstopDistance();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -3446,6 +3449,8 @@
         scene.add(hRoad);
       });
 
+      buildKampungRoadBoundaries();
+
       // Pasang GAPURA dengan nama kampung unik di setiap depan gang & sambungan jalan kampung!
       let gapIdx = 0;
       const placeGapura = (gx, gz, rotY) => {
@@ -3461,10 +3466,6 @@
       // Gapura di mulut jalan kampung yang tersambung ke Jalan Raya Utama
       KAMPUNG_V_ROADS.forEach((rx) => placeGapura(rx, 10.15, 0));
       KAMPUNG_H_ROADS.forEach((rz) => placeGapura(KAMPUNG_CENTER_V_ROAD, rz - 2.6, Math.PI));
-      const hGateXs = [KAMPUNG_MAP_BOUNDS.minX, KAMPUNG_MAP_BOUNDS.maxX];
-      KAMPUNG_H_ROADS.forEach((rz) => {
-        hGateXs.forEach((gx) => placeGapura(gx, rz, Math.PI / 2));
-      });
 
       let sourcePlotIndex = 0;
       const addPlot = (x, z, rot, detailed, vIdx = 0, forceVariant = null, zoneKey = 'z_misc') => {
@@ -3561,6 +3562,63 @@
       buildKampungParkedMotos();
       buildKampungTrees();
       buildNightStreetVendors();
+    }
+
+    function buildKampungRoadBoundaries() {
+      const halfRoad = KAMPUNG_ROAD_W / 2;
+      const curbHeight = 0.16;
+      const curbWidth = 0.20;
+      const intersectionClearance = halfRoad + 0.35;
+
+      const addCurb = (axis, fixed, start, end) => {
+        const length = end - start;
+        if (length < 0.6) return;
+        const middle = (start + end) / 2;
+        const curb = new THREE.Mesh(
+          axis === 'z'
+            ? new THREE.BoxGeometry(curbWidth, curbHeight, length)
+            : new THREE.BoxGeometry(length, curbHeight, curbWidth),
+          MAT.kanstin
+        );
+        curb.position.set(axis === 'z' ? fixed : middle, curbHeight / 2, axis === 'z' ? middle : fixed);
+        curb.receiveShadow = true;
+        scene.add(curb);
+      };
+
+      const addCurbRuns = (axis, fixed, start, end, intersections) => {
+        let cursor = start;
+        const gaps = intersections
+          .filter((point) => point >= start - intersectionClearance && point <= end + intersectionClearance)
+          .map((point) => [Math.max(start, point - intersectionClearance), Math.min(end, point + intersectionClearance)])
+          .sort((a, b) => a[0] - b[0]);
+        gaps.forEach(([gapStart, gapEnd]) => {
+          if (gapStart > cursor) addCurb(axis, fixed, cursor, gapStart);
+          cursor = Math.max(cursor, gapEnd);
+        });
+        if (cursor < end) addCurb(axis, fixed, cursor, end);
+      };
+
+      const sideRoadEnds = [
+        ...KAMPUNG_V_ROADS.map((x) => ({ x, minZ: KAMPUNG_MAP_BOUNDS.minZ, maxZ: 9.4 })),
+        { x: KAMPUNG_CENTER_V_ROAD, minZ: KAMPUNG_MAP_BOUNDS.minZ, maxZ: -33.4 }
+      ];
+      sideRoadEnds.forEach(({ x, minZ, maxZ }) => {
+        [-1, 1].forEach((side) => {
+          addCurbRuns('z', x + side * halfRoad, minZ, maxZ, KAMPUNG_H_ROADS);
+        });
+      });
+
+      KAMPUNG_H_ROADS.forEach((z) => {
+        [-1, 1].forEach((side) => {
+          addCurbRuns(
+            'x',
+            z + side * halfRoad,
+            KAMPUNG_MAP_BOUNDS.minX,
+            KAMPUNG_MAP_BOUNDS.maxX,
+            [...KAMPUNG_V_ROADS, KAMPUNG_CENTER_V_ROAD]
+          );
+        });
+      });
     }
 
     function buildKampungAlunAlun() {

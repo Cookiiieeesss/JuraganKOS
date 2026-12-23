@@ -32,8 +32,14 @@ test('the blue outline defines a compact map with four side plots and three back
   assert.match(indexHtml, /function buildKampungAlunAlun\(\)/);
   assert.match(indexHtml, /buildKampungAlunAlun\(\)/);
   assert.match(indexHtml, /new THREE\.PlaneGeometry\(154, 124\.1\), MAT\.kampungBase/);
+  assert.match(indexHtml, /buildKampungRoadBoundaries\(\)/);
+  assert.match(indexHtml, /new THREE\.BoxGeometry\(curbWidth, curbHeight, length\)/);
+  assert.match(indexHtml, /MAT\.kanstin/);
+  assert.doesNotMatch(indexHtml, /const hGateXs = \[KAMPUNG_MAP_BOUNDS\.minX, KAMPUNG_MAP_BOUNDS\.maxX\]/);
   assert.match(indexHtml, /Frame Kos plus the nearest 3 back plots and 4 side plots per side/);
   assert.match(indexHtml, /return new THREE\.Vector3\(62 \* scale, 92 \* scale, 103 \* scale\)/);
-  assert.match(indexHtml, /controls\.maxDistance = 260/);
+  assert.match(indexHtml, /const getCameraBackstopDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\) \+ 18/);
+  assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\)/);
   assert.match(indexHtml, /getResponsiveCamOffset\(\)\.multiplyScalar\(0\.45\)/);
+  assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\);\s*renderer\.setSize/);
 });
