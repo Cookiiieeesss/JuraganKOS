@@ -20,9 +20,27 @@ test('recorded outdoor ambience is bundled and the generated noise beds are gone
   assert.match(staticCopyScript, /kampung-night-crickets\.mp3/);
 });
 
-test('nasi goreng and pecel lele stalls open at night and animate their cooks', () => {
-  assert.match(indexHtml, /signText: 'NASI GORENG'/);
-  assert.match(indexHtml, /signText: 'PECEL LELE'/);
+test('eye HUD toggles a focused open-roof interior view', () => {
+  const eyeButton = indexHtml.match(/<button id="btn-roof-mode"[\s\S]*?<\/button>/)?.[0] || '';
+  assert.match(eyeButton, /aria-pressed="false"/);
+  assert.match(eyeButton, /Lihat Kos/);
+  const eyeButtonOffset = indexHtml.indexOf('id="btn-roof-mode"');
+  const hiddenControlsOffset = indexHtml.lastIndexOf('class="hidden hud-pill', eyeButtonOffset);
+  const visibleHudOffset = indexHtml.lastIndexOf('class="hud-pill rounded-2xl p-1 flex items-center gap-0.5"', eyeButtonOffset);
+  assert.ok(visibleHudOffset > hiddenControlsOffset, 'eye control must be in the visible block-selection HUD');
+  assert.match(indexHtml, /state\.roofMode = 'hide'/);
+  assert.match(indexHtml, /focusBlock\(state\.selectedBlockId, false\)/);
+  assert.match(indexHtml, /targetOp = state\.roofMode === 'solid' \? 1\.0 : state\.roofMode === 'hide' \? 0\.0/);
+  assert.match(indexHtml, /showingInterior \? '👁️ Tutup Atap' : '👁️ Lihat Kos'/);
+});
+
+test('both night food stalls share one tent style and sit on the Kos frontage sidewalk', () => {
+  assert.match(indexHtml, /title: 'NASI GORENG'/);
+  assert.match(indexHtml, /title: 'PECEL LELE LAMONGAN'/);
+  assert.match(indexHtml, /const canopyTexture = makeCanvasTex/);
+  assert.match(indexHtml, /createHipRoofMesh\(1\.55, 1\.05, 1\.15, 0\.42, fabric\)/);
+  assert.match(indexHtml, /makeVendor\(\{ name: 'Pak Rudi', x: -34/);
+  assert.match(indexHtml, /makeVendor\(\{ name: 'Pak Sumarno', x: 39\.5/);
   assert.match(indexHtml, /const open = hour >= 18 \|\| hour < 3\.5/);
   assert.match(indexHtml, /animateHuman\(stall\.vendor, dt\)/);
   assert.match(indexHtml, /updateNightStreetVendors\(realDt\)/);

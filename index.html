@@ -123,7 +123,7 @@
       color: #f8fafc;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
       white-space: nowrap;
-      max-width: 138px;
+      max-width: 154px;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: auto;
@@ -172,33 +172,20 @@
     }
     .hud-safe-top { top: var(--hud-top-safe); }
     .hud-safe-bottom { bottom: var(--hud-bottom-safe); }
-    #btn-open-menu {
-      position: fixed;
-      top: 12px;
-      right: 12px;
-      z-index: 25;
-    }
     @media (max-width: 640px) {
       #hud-top {
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
         justify-content: flex-start;
-        padding-top: 42px;
+        gap: 4px;
       }
       #hud-top > div {
         width: 100%;
         justify-content: center;
       }
-      #hud-top > div:last-child {
-        padding-right: 84px;
-      }
-      #hud-top > div:last-child > .hud-pill {
+      #hud-top > div:last-child > div {
         min-width: 0;
-        max-width: calc(100vw - 104px);
-      }
-      #btn-open-menu {
-        top: 8px;
-        right: 8px;
+        flex: 1;
       }
       #hud-bottom {
         flex-direction: column;
@@ -218,11 +205,6 @@
       }
       #hud-bottom > div:last-child {
         flex-wrap: wrap;
-      }
-    }
-    @media (min-width: 641px) {
-      #hud-top > div:last-child {
-        padding-right: 84px;
       }
     }
     /* Area mini-game kerja ramah sentuhan cepat di mobile */
@@ -406,10 +388,10 @@
   </div>
 
   <!-- HUD Atas: Saldo, Okupansi, Rating | Hari & Jam 07:00, Kecepatan, Pencahayaan -->
-  <header id="hud-top" class="hidden fixed top-2 sm:top-3 inset-x-2 sm:inset-x-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+  <header id="hud-top" class="hidden fixed top-2 sm:top-3 inset-x-2 sm:inset-x-3 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 hud-pill pointer-events-none">
     <!-- Kiri: Statistik Utama -->
     <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-      <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+      <div class="rounded-xl px-1.5 py-1 flex items-center gap-2">
         <span class="text-sm sm:text-base">💰</span>
         <div class="leading-tight">
           <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Kas KosBank</div>
@@ -417,7 +399,7 @@
         </div>
       </div>
 
-      <button id="hud-gold-market" class="game-btn hud-pill rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 text-left" title="Buka KosBank dan lihat harga emas dalam game">
+      <button id="hud-gold-market" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-white/5" title="Buka KosBank dan lihat harga emas dalam game">
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" class="shrink-0">
           <path d="M4 9 7 5h10l3 4-2 10H6L4 9Z" fill="#facc15" stroke="#a16207" stroke-width="1.4" stroke-linejoin="round"/>
           <path d="M7 5h10l-1 4H8L7 5Z" fill="#fde68a" stroke="#b45309" stroke-width="1.2" stroke-linejoin="round"/>
@@ -433,7 +415,7 @@
         </span>
       </button>
 
-      <div class="hud-pill rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5">
+      <div class="rounded-xl px-2 py-1.5 flex items-center gap-1.5">
         <span class="text-sm">🚪</span>
         <div class="leading-tight">
           <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Terisi</div>
@@ -441,7 +423,7 @@
         </div>
       </div>
 
-      <div class="hud-pill rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5">
+      <div class="rounded-xl px-2 py-1.5 flex items-center gap-1.5">
         <span class="text-sm">⭐</span>
         <div class="leading-tight">
           <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Rating</div>
@@ -449,7 +431,7 @@
         </div>
       </div>
 
-      <button id="btn-open-pnl" class="game-btn hud-pill rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 border-indigo-400/35 hover:border-indigo-300/70" title="Lihat Laporan Laba Rugi (PnL)">
+      <button id="btn-open-pnl" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-indigo-400/10" title="Lihat Laporan Laba Rugi (PnL)">
         <span class="text-sm">📊</span>
         <div class="leading-tight text-left">
           <div class="text-[9px] uppercase tracking-wider text-indigo-300 font-semibold">Laporan</div>
@@ -457,7 +439,7 @@
         </div>
       </button>
 
-      <button id="btn-open-map" class="game-btn hud-pill rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 border-sky-400/40 hover:border-sky-300/80" title="Pilih Map Kota (Tangerang aktif, lainnya Next Update)">
+      <button id="btn-open-map" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-sky-400/10" title="Pilih Map Kota (Tangerang aktif, lainnya Next Update)">
         <span class="text-sm">📍</span>
         <div class="leading-tight text-left">
           <div class="text-[9px] uppercase tracking-wider text-sky-300 font-semibold">Map Kota</div>
@@ -465,12 +447,12 @@
         </div>
       </button>
 
-      <div id="hud-promo-pill" class="hidden hud-pill rounded-2xl px-2.5 py-1.5 border-fuchsia-400/40 bg-fuchsia-950/70 flex items-center gap-1.5">
+      <div id="hud-promo-pill" class="hidden rounded-xl px-2.5 py-1.5 bg-fuchsia-950/35 flex items-center gap-1.5">
         <span class="text-xs">📣</span>
         <span id="hud-promo-text" class="text-[10px] font-bold text-fuchsia-200 tabular-nums">Promo Aktif</span>
       </div>
 
-      <button id="btn-collect-rent" class="hidden game-btn hud-pill rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 border-emerald-400/80 bg-emerald-950/90 animate-pulse" title="Tagihan sewa kos mingguan siap di-collect!">
+      <button id="btn-collect-rent" class="hidden game-btn rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 bg-emerald-950/50 animate-pulse" title="Tagihan sewa kos mingguan siap di-collect!">
         <span class="text-sm">💵</span>
         <div class="leading-tight text-left">
           <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Collect Kos</div>
@@ -481,7 +463,7 @@
 
     <!-- Kanan: Jam Hari, Jam Game, Kecepatan Tetap 10×, dan Menu -->
     <div class="flex flex-nowrap items-center justify-end gap-1.5 pointer-events-auto shrink-0">
-      <div class="hud-pill rounded-2xl px-3 pt-1.5 pb-1 flex flex-col gap-0.5 min-w-[188px]" title="Kecepatan waktu tetap 10×">
+      <div class="rounded-xl px-2 py-1 flex flex-col gap-0.5 min-w-[188px]" title="Kecepatan waktu tetap 10×">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-1.5">
             <span class="text-amber-300 text-xs">📅</span>
@@ -498,8 +480,8 @@
         <div id="hud-weather" class="hidden w-fit rounded-full border border-sky-300/30 bg-sky-950/70 px-2 py-0.5 text-[9px] font-bold text-sky-100">🌧️ Hujan</div>
       </div>
 
-      <button id="btn-open-menu" class="game-btn hud-pill rounded-2xl px-2.5 py-1.5 flex items-center gap-1 border-amber-400/40 hover:border-amber-300/80 text-[11px] font-extrabold text-amber-200" title="Buka Menu Utama, Panduan, Setting & Save">
-        <span>☰</span><span class="hidden sm:inline">Menu</span>
+      <button id="btn-open-menu" class="game-btn rounded-xl px-2.5 py-1.5 flex items-center gap-1 hover:bg-amber-400/10 text-[11px] font-extrabold text-amber-200" title="Buka Pengaturan">
+        <span>☰</span><span>Setting</span>
       </button>
     </div>
   </header>
@@ -523,6 +505,15 @@
       <div class="bg-slate-900/60 rounded-xl p-2 border border-white/10">
         <div class="text-slate-400 text-[9px] uppercase">Profesi / Sifat</div>
         <div id="npc-card-job" class="font-bold text-emerald-300 mt-0.5 leading-snug">-</div>
+      </div>
+    </div>
+    <div id="npc-satisfaction-box" class="hidden mt-2 rounded-xl bg-slate-900/70 border border-emerald-400/25 px-2.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Kepuasan Menempati Kos</div>
+        <div id="npc-card-satisfaction-value" class="text-xs font-black text-emerald-200 tabular-nums">92%</div>
+      </div>
+      <div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden">
+        <div id="npc-card-satisfaction-bar" class="h-full rounded-full bg-emerald-400 transition-[width]" style="width:92%"></div>
       </div>
     </div>
     <div id="npc-activity-box" class="hidden mt-2 rounded-xl bg-slate-900/70 border border-sky-400/25 px-2.5 py-2 text-[10.5px] flex items-center justify-between gap-2">
@@ -671,7 +662,7 @@
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-fuchsia-300 mb-1">🏘️ Kavling Kampung &amp; Minimarket</div>
-          <p class="text-[11px]">Klik rumah warga untuk menawar &amp; membeli kavling dengan harga maksimal <b>Rp 200.000.000,-</b>. <b>1 rumah:</b> Warung Sembako • <b>2 rumah sejajar kanan-kiri:</b> Minimarket Indomart / Alfa • <b>4 rumah:</b> Mushola • <b>20 rumah:</b> Lapangan Padel / Futsal / Mini Soccer.</p>
+          <p class="text-[11px]">Klik rumah warga untuk menawar &amp; membeli kavling dengan harga maksimal <b>Rp 200.000.000,-</b>. <b>1 rumah:</b> Warung Sembako • <b>2 rumah sejajar kanan-kiri:</b> Minimarket Indomart / Alfa • <b>20 rumah:</b> Lapangan Padel / Futsal / Mini Soccer.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-orange-300 mb-1">🛠️ Kerja Sampingan &amp; Kebiasaan Penyewa</div>
@@ -791,9 +782,6 @@
         <button id="btn-cam-lock" class="game-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-200 hover:bg-white/10" title="Kunci / Buka Rotasi Kamera">
           <span id="lbl-cam-lock">🔒 Paten</span>
         </button>
-        <button id="btn-roof-mode" class="game-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-200 hover:bg-white/10" title="Mode Transparansi Atap Kos">
-          <span id="lbl-roof-mode">👁️ Atap: Auto</span>
-        </button>
         <button id="btn-cam-reset" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10" title="Reset Sudut Kamera">↺</button>
         <button id="btn-audio" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10" title="Nyalakan / Matikan Musik & Suara">
           <span id="lbl-audio-icon">🔇</span>
@@ -804,6 +792,9 @@
       </div>
 
       <div class="hud-pill rounded-2xl p-1 flex items-center gap-0.5">
+        <button id="btn-roof-mode" type="button" aria-pressed="false" class="game-btn px-2 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-extrabold text-indigo-100 hover:bg-indigo-400/20 flex items-center gap-1" title="Lihat bagian dalam kos">
+          <span id="lbl-roof-mode">👁️ Lihat Kos</span>
+        </button>
         <button data-focus-block="A" class="blk-btn game-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-sky-500/35 text-sky-100 border border-sky-400/50 flex items-center gap-1" title="Fokus Blok A">
           <span id="blk-dot-A" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>A</span>
         </button>
@@ -1469,6 +1460,8 @@
       selectedPlotId: null,
       camGoalPos: null,
       camGoalTarget: null,
+      roofModeBeforeEye: 'auto',
+      interiorViewCamera: null,
       audioOn: false,
       phoneOpen: false,
       phoneBaseViewportHeight: 0,
@@ -1795,9 +1788,11 @@
     const getResponsiveCamOffset = () => {
       const aspect = window.innerWidth / Math.max(1, window.innerHeight);
       const scale = aspect < 0.8 ? 1.42 : aspect < 1.15 ? 1.18 : 1.0;
-      return new THREE.Vector3(20 * scale, 32 * scale, 36 * scale);
+      // Frame Kos plus the nearest 3 back plots and 4 side plots per side.
+      // Frame the whole compact village and Kos from a stable screen position.
+      return new THREE.Vector3(62 * scale, 92 * scale, 103 * scale);
     };
-    const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -5.5);
+    const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -49.3);
     const DEFAULT_CAM_POS = DEFAULT_CAM_TGT.clone().add(getResponsiveCamOffset());
     camera.position.copy(DEFAULT_CAM_POS);
 
@@ -1812,7 +1807,7 @@
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 12;
-    controls.maxDistance = 88;
+    controls.maxDistance = 260;
     controls.update();
 
     const RAIN_DROP_COUNT = 220;
@@ -1937,10 +1932,17 @@
     scene.add(sunLight);
 
     const KAMPUNG_ROAD_W = 4.0;
-    const KAMPUNG_V_ROADS = [-173.2, -148.2, -123.2, -98.2, -73.2, -48.2, -23.2, 25.2, 50.2, 75.2, 100.2, 125.2, 150.2, 175.2];
+    const KAMPUNG_V_ROADS = [-73.2, -48.2, -23.2, 25.2, 50.2, 75.2];
     const KAMPUNG_CENTER_V_ROAD = 1.0;
-    const KAMPUNG_H_ROADS = [-35.4, -60.4, -85.4, -109.4, -134.4, -159.4, -184.4];
-
+    const KAMPUNG_H_ROADS = [-35.4, -60.4, -85.4, -109.4];
+    const KAMPUNG_MAP_BOUNDS = { minX: -75.8, maxX: 77.8, minZ: -111.4, maxZ: 12.7 };
+    const isInsideKampungMap = (x, z) =>
+      x >= KAMPUNG_MAP_BOUNDS.minX && x <= KAMPUNG_MAP_BOUNDS.maxX &&
+      z >= KAMPUNG_MAP_BOUNDS.minZ && z <= KAMPUNG_MAP_BOUNDS.maxZ;
+    const KAMPUNG_ALUN_ALUN = { minX: -21.5, maxX: 23.5, minZ: -107.4, maxZ: -87.4, centerX: 1.0, centerZ: -97.4 };
+    const isInsideKampungAlunAlun = (x, z) =>
+      x >= KAMPUNG_ALUN_ALUN.minX && x <= KAMPUNG_ALUN_ALUN.maxX &&
+      z >= KAMPUNG_ALUN_ALUN.minZ && z <= KAMPUNG_ALUN_ALUN.maxZ;
     /* =====================================================================
      * 8. TEKSTUR PROSEDURAL PBR & SHADER GLSL
      * ===================================================================== */
@@ -2661,22 +2663,22 @@
       setStatus('Membangun Komplek Kos, Perkampungan, Sawah & Gunung...', 52);
       protectedRoadRects.length = 0;
 
-      registerRoadRect(-180, 182, 9.6, 22.8);
-      KAMPUNG_V_ROADS.forEach((rx) => registerRoadRect(rx - KAMPUNG_ROAD_W / 2, rx + KAMPUNG_ROAD_W / 2, -186.4, 12.7));
-      registerRoadRect(KAMPUNG_CENTER_V_ROAD - KAMPUNG_ROAD_W / 2, KAMPUNG_CENTER_V_ROAD + KAMPUNG_ROAD_W / 2, -186.4, -33.4);
-      KAMPUNG_H_ROADS.forEach((rz) => registerRoadRect(-175.2, 177.2, rz - KAMPUNG_ROAD_W / 2, rz + KAMPUNG_ROAD_W / 2));
+      registerRoadRect(KAMPUNG_MAP_BOUNDS.minX, KAMPUNG_MAP_BOUNDS.maxX, 9.6, 22.8);
+      KAMPUNG_V_ROADS.forEach((rx) => registerRoadRect(rx - KAMPUNG_ROAD_W / 2, rx + KAMPUNG_ROAD_W / 2, -111.4, 12.7));
+      registerRoadRect(KAMPUNG_CENTER_V_ROAD - KAMPUNG_ROAD_W / 2, KAMPUNG_CENTER_V_ROAD + KAMPUNG_ROAD_W / 2, -111.4, -33.4);
+      KAMPUNG_H_ROADS.forEach((rz) => registerRoadRect(KAMPUNG_MAP_BOUNDS.minX, KAMPUNG_MAP_BOUNDS.maxX, rz - KAMPUNG_ROAD_W / 2, rz + KAMPUNG_ROAD_W / 2));
 
       // Dasar pelataran kampung (diisi penuh kavling kampung tanpa canvas kosong tersisa)
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(356, 217), MAT.kampungBase);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(154, 124.1), MAT.kampungBase);
       ground.rotation.x = -Math.PI / 2;
-      ground.position.set(1.0, -0.10, -88.5);
+      ground.position.set(1.0, -0.10, -49.35);
       ground.receiveShadow = true;
       scene.add(ground);
 
       // Dasar tanah sawah selatan
-      const sawahGround = new THREE.Mesh(new THREE.PlaneGeometry(360, 180), MAT.soil);
+      const sawahGround = new THREE.Mesh(new THREE.PlaneGeometry(154, 145), MAT.soil);
       sawahGround.rotation.x = -Math.PI / 2;
-      sawahGround.position.set(1.0, -0.095, 110);
+      sawahGround.position.set(1.0, -0.095, 93);
       sawahGround.receiveShadow = true;
       scene.add(sawahGround);
 
@@ -2825,7 +2827,7 @@
       scene.add(tower);
 
       // Jalan Raya Utama (di selatan komplek kos, utara saluran irigasi)
-      const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(360, 7.9), roadMat);
+      const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(154, 7.9), roadMat);
       mainRoad.rotation.x = -Math.PI / 2;
       mainRoad.position.set(1.0, 0.0, 16.5);
       mainRoad.receiveShadow = true;
@@ -2843,11 +2845,11 @@
         tac.rotation.x = -Math.PI / 2;
         tac.position.set(cx, 0.096, 11.95); scene.add(tac);
       };
-      buildSidewalkSpan(-180, 10.5);
-      buildSidewalkSpan(19.5, 182);
+      buildSidewalkSpan(-76, 10.5);
+      buildSidewalkSpan(19.5, 78);
 
       // Lampu jalan raya di sepanjang trotoar (menghindari bukaan gerbang & jalan kampung)
-      const lampSpots = [-68, -42, -16, -2, 8.5, 21.5, 34, 58, 84];
+      const lampSpots = [-68, -42, -16, -2, 8.5, 21.5, 34, 58, 70];
       lampSpots.forEach((lx) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.4, 7), MAT.steel);
         pole.position.set(lx, 2.7, 12.18); pole.castShadow = true; scene.add(pole);
@@ -3399,9 +3401,9 @@
       kavlingClickables.length = 0;
 
       KAMPUNG_V_ROADS.forEach((rx) => {
-        const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(KAMPUNG_ROAD_W, 199.1), MAT.kampungRoad);
+        const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(KAMPUNG_ROAD_W, 124.1), MAT.kampungRoad);
         vRoad.rotation.x = -Math.PI / 2;
-        vRoad.position.set(rx, 0.005, -86.85);
+        vRoad.position.set(rx, 0.005, -49.35);
         vRoad.receiveShadow = true;
         scene.add(vRoad);
 
@@ -3428,16 +3430,16 @@
         });
       });
 
-      // Jalan kampung tengah di belakang komplek kos sampai tepi paling belakang
-      const cRoad = new THREE.Mesh(new THREE.PlaneGeometry(KAMPUNG_ROAD_W, 153.0), MAT.kampungRoad);
+      // Jalan kampung tengah berakhir di batas belakang wilayah aktif.
+      const cRoad = new THREE.Mesh(new THREE.PlaneGeometry(KAMPUNG_ROAD_W, 78.0), MAT.kampungRoad);
       cRoad.rotation.x = -Math.PI / 2;
-      cRoad.position.set(KAMPUNG_CENTER_V_ROAD, 0.006, -109.9);
+      cRoad.position.set(KAMPUNG_CENTER_V_ROAD, 0.006, -72.4);
       cRoad.receiveShadow = true;
       scene.add(cRoad);
 
       // Jalan kampung melintang yang menghubungkan semua deretan kavling
       KAMPUNG_H_ROADS.forEach((rz) => {
-        const hRoad = new THREE.Mesh(new THREE.PlaneGeometry(352.4, KAMPUNG_ROAD_W), MAT.kampungRoad);
+        const hRoad = new THREE.Mesh(new THREE.PlaneGeometry(153.6, KAMPUNG_ROAD_W), MAT.kampungRoad);
         hRoad.rotation.x = -Math.PI / 2;
         hRoad.position.set(1.0, 0.008, rz);
         hRoad.receiveShadow = true;
@@ -3456,17 +3458,18 @@
         scene.add(gap);
         gapIdx++;
       };
-      // 14 Gapura di mulut jalan kampung yang tersambung ke Jalan Raya Utama
+      // Gapura di mulut jalan kampung yang tersambung ke Jalan Raya Utama
       KAMPUNG_V_ROADS.forEach((rx) => placeGapura(rx, 10.15, 0));
-      // 6 Gapura di sepanjang jalan kampung tengah belakang komplek kos
-      KAMPUNG_H_ROADS.slice(0, 6).forEach((rz) => placeGapura(KAMPUNG_CENTER_V_ROAD, rz - 2.6, Math.PI));
-      // 36 Gapura di sambungan mulut gang jalan horizontal kampung (barat & timur)
-      const hGateXs = [-125.8, -75.8, -25.8, 27.8, 77.8, 127.8];
-      KAMPUNG_H_ROADS.slice(0, 6).forEach((rz) => {
+      KAMPUNG_H_ROADS.forEach((rz) => placeGapura(KAMPUNG_CENTER_V_ROAD, rz - 2.6, Math.PI));
+      const hGateXs = [KAMPUNG_MAP_BOUNDS.minX, KAMPUNG_MAP_BOUNDS.maxX];
+      KAMPUNG_H_ROADS.forEach((rz) => {
         hGateXs.forEach((gx) => placeGapura(gx, rz, Math.PI / 2));
       });
 
+      let sourcePlotIndex = 0;
       const addPlot = (x, z, rot, detailed, vIdx = 0, forceVariant = null, zoneKey = 'z_misc') => {
+        const stablePlotNum = ++sourcePlotIndex;
+        if (!isInsideKampungMap(x, z) || isInsideKampungAlunAlun(x, z)) return;
         const variant = forceVariant || (detailed ? variants[vIdx % variants.length] : 'lite');
         const twoStory = variant === 'tingkat' || (!detailed && Math.random() < 0.25);
         const h = detailed
@@ -3498,7 +3501,7 @@
 
         state.kavlingPlots.push({
           id: pId,
-          num: state.kavlingPlots.length + 1,
+          num: stablePlotNum,
           zoneKey, x, z, rot, w, d, variant, variantLabel, twoStory,
           ownerName, personality: pers,
           originalAsk: ask, marketPrice: ask, askingPrice: ask, minPrice, urgentSale: false,
@@ -3554,68 +3557,200 @@
       backCols.forEach((col, cIdx) => backRows.forEach((row) => col.xs.forEach((hx) => addPlot(hx, row.z, row.rot, col.det && row.allowDet, vc++, null, `back_${cIdx}_${row.pair}`))));
 
       markRandomUrgentKavlingSale();
+      buildKampungAlunAlun();
       buildKampungParkedMotos();
       buildKampungTrees();
       buildNightStreetVendors();
     }
 
-    function buildNightStreetVendors() {
-      const makeSignTexture = (label, background, foreground) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 512; canvas.height = 128;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = background; ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 8; ctx.strokeRect(5, 5, 502, 118);
-        ctx.fillStyle = foreground; ctx.font = 'bold 52px Arial';
+    function buildKampungAlunAlun() {
+      const { minX, maxX, minZ, maxZ, centerX, centerZ } = KAMPUNG_ALUN_ALUN;
+      const roadHalf = KAMPUNG_ROAD_W / 2;
+      const depth = maxZ - minZ;
+      [
+        { x: minX + (centerX - roadHalf - minX) / 2, width: centerX - roadHalf - minX },
+        { x: centerX + roadHalf + (maxX - centerX - roadHalf) / 2, width: maxX - centerX - roadHalf }
+      ].forEach(({ x, width }) => {
+        const paving = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), MAT.sidewalk);
+        paving.rotation.x = -Math.PI / 2;
+        paving.position.set(x, 0.022, centerZ);
+        paving.receiveShadow = true;
+        scene.add(paving);
+      });
+
+      const grass = new THREE.MeshStandardMaterial({ color: 0x477b3d, roughness: 0.94 });
+      const soil = new THREE.MeshStandardMaterial({ color: 0x72553a, roughness: 0.95 });
+      const shrub = new THREE.MeshStandardMaterial({ color: 0x2f6b38, roughness: 0.9 });
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a35, roughness: 0.82 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
+
+      [-12.0, 14.0].forEach((x) => {
+        const bedBase = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.22, 12.4), MAT.stone);
+        bedBase.position.set(x, 0.13, centerZ);
+        scene.add(bedBase);
+        const earth = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.12, 12.0), soil);
+        earth.position.set(x, 0.29, centerZ);
+        scene.add(earth);
+        const lawn = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.08, 11.8), grass);
+        lawn.position.set(x, 0.39, centerZ);
+        lawn.receiveShadow = true;
+        scene.add(lawn);
+        [-2.2, 0, 2.2].forEach((offset) => {
+          const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48, 1), shrub);
+          plant.position.set(x + offset, 0.75, centerZ + (offset === 0 ? -3.4 : 3.4));
+          plant.scale.y = 0.72;
+          plant.castShadow = true;
+          scene.add(plant);
+        });
+
+        [-6.8, 6.8].forEach((zOff) => {
+          const bench = new THREE.Group();
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.42), wood);
+          seat.position.y = 0.58;
+          bench.add(seat);
+          const back = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.45, 0.12), wood);
+          back.position.set(0, 0.86, -0.16);
+          bench.add(back);
+          [-0.58, 0.58].forEach((lx) => {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.55, 0.34), steel);
+            leg.position.set(lx, 0.29, 0);
+            bench.add(leg);
+          });
+          bench.position.set(x, 0, centerZ + zOff);
+          bench.traverse((part) => { if (part.isMesh) part.castShadow = true; });
+          scene.add(bench);
+        });
+      });
+
+      const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xffd78a, emissiveIntensity: 0 });
+      [[-19.1, minZ + 2.8], [-19.1, maxZ - 2.8], [21.1, minZ + 2.8], [21.1, maxZ - 2.8]].forEach(([x, z]) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 4.2, 8), MAT.steel);
+        pole.position.set(x, 2.1, z);
+        pole.castShadow = true;
+        scene.add(pole);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), lampMat);
+        head.position.set(x, 4.25, z);
+        scene.add(head);
+        const light = new THREE.PointLight(0xffdfae, 0, 15, 1.7);
+        light.position.set(x, 4.1, z);
+        scene.add(light);
+        streetLampBulbs.push(lampMat);
+        kampungRoadLights.push(light);
+      });
+
+      const signTexture = makeCanvasTex(640, 160, (ctx, width, height) => {
+        ctx.fillStyle = '#174b35'; ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = '#f4d277'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, width - 16, height - 16);
+        ctx.fillStyle = '#fff8df'; ctx.font = '900 54px Inter, sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(label, 256, 66);
+        ctx.fillText('ALUN-ALUN', width / 2, height / 2);
+      }, 1, 1, true);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 1.08), new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.75, side: THREE.DoubleSide }));
+      sign.position.set(maxX - 2.9, 2.35, centerZ);
+      sign.rotation.y = -Math.PI / 2;
+      sign.castShadow = true;
+      scene.add(sign);
+      [-0.72, 0.72].forEach((offset) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.45, 0.12), MAT.bamboo);
+        post.position.set(maxX - 2.9, 1.22, centerZ + offset);
+        scene.add(post);
+      });
+    }
+
+    function buildNightStreetVendors() {
+      const canopyTexture = makeCanvasTex(512, 256, (ctx, width, height) => {
+        ctx.fillStyle = '#b51f25';
+        ctx.fillRect(0, 0, width, height);
+        for (let x = 0; x < width; x += 128) {
+          ctx.fillStyle = '#fff1d3';
+          ctx.fillRect(x + 42, 0, 42, height);
+        }
+        ctx.fillStyle = '#8f171d';
+        ctx.fillRect(0, height - 18, width, 18);
+      }, 1, 1, true);
+
+      const makeBannerTexture = (title, menu, food) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640; canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#f9e6a7'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 12; ctx.strokeRect(6, 6, 628, 148);
+        if (food === 'lele') {
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath(); ctx.ellipse(72, 81, 34, 16, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(101, 81); ctx.lineTo(128, 62); ctx.lineTo(128, 100); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(53, 77, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 3; ctx.beginPath();
+          ctx.moveTo(38, 73); ctx.lineTo(30, 69); ctx.moveTo(38, 79); ctx.lineTo(29, 79); ctx.moveTo(38, 85); ctx.lineTo(30, 90); ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(72, 69, 36, 0, Math.PI); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(39, 72); ctx.lineTo(105, 72); ctx.stroke();
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.ellipse(72, 63, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 5; ctx.beginPath();
+          ctx.moveTo(56, 118); ctx.quadraticCurveTo(48, 106, 57, 98); ctx.moveTo(75, 120); ctx.quadraticCurveTo(66, 108, 75, 99); ctx.moveTo(94, 118); ctx.quadraticCurveTo(85, 106, 94, 98); ctx.stroke();
+        }
+        ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 58px Arial';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(title, 378, 55, 485);
+        ctx.fillStyle = '#176b36'; ctx.font = 'bold 25px Arial';
+        ctx.fillText(menu, 378, 116, 485);
         const texture = new THREE.CanvasTexture(canvas);
         texture.colorSpace = THREE.SRGBColorSpace;
         return texture;
       };
-      const makeVendor = ({ name, x, canopyColor, signColor, signText, food }) => {
+
+      const makeVendor = ({ name, x, title, menu, food }) => {
         const group = new THREE.Group();
-        group.position.set(x, 0, 10.05);
-        const fabric = new THREE.MeshStandardMaterial({ color: canopyColor, roughness: 0.88, side: THREE.DoubleSide });
-        const trim = new THREE.MeshStandardMaterial({ color: signColor, roughness: 0.8 });
+        group.position.set(x, 0, 10.03);
+        const fabric = new THREE.MeshStandardMaterial({ map: canopyTexture, roughness: 0.9, side: THREE.DoubleSide });
+        const trim = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.82 });
         const wood = new THREE.MeshStandardMaterial({ color: 0x57351f, roughness: 0.78 });
         const metal = new THREE.MeshStandardMaterial({ color: 0x30363a, metalness: 0.7, roughness: 0.36 });
         const warmGlow = new THREE.MeshStandardMaterial({ color: 0xffcf83, emissive: 0xff8a26, emissiveIntensity: 1.15, roughness: 0.45 });
 
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.11, 1.85), fabric);
-        roof.position.set(0, 2.28, 0); roof.castShadow = true; group.add(roof);
-        [-1.32, 1.32].forEach((px) => {
-          [-0.82, 0.82].forEach((pz) => {
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.26, 8), trim);
-            pole.position.set(px, 1.13, pz); pole.castShadow = true; group.add(pole);
+        // Bentuk tenda kaki lima sama untuk kedua lapak: kanopi terpal merah-putih,
+        // tiang rangka, dan spanduk terang di sisi trotoar yang menghadap jalan.
+        const roof = createHipRoofMesh(1.55, 1.05, 1.15, 0.42, fabric);
+        roof.position.set(0, 2.06, 0); group.add(roof);
+        [-1.45, 1.45].forEach((px) => {
+          [-0.96, 0.96].forEach((pz) => {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.08, 8), trim);
+            pole.position.set(px, 1.04, pz); pole.castShadow = true; group.add(pole);
           });
         });
-        const frontValance = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.26, 0.08), trim);
-        frontValance.position.set(0, 2.08, 0.89); group.add(frontValance);
-        const sideValance = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 1.8), trim);
-        [-1.39, 1.39].forEach((px) => { const v = sideValance.clone(); v.position.set(px, 2.08, 0); group.add(v); });
+        const frontValance = new THREE.Mesh(new THREE.BoxGeometry(3.06, 0.20, 0.08), trim);
+        frontValance.position.set(0, 1.99, 1.02); group.add(frontValance);
+        const rearCurtain = new THREE.Mesh(new THREE.BoxGeometry(2.88, 1.05, 0.06), fabric);
+        rearCurtain.position.set(0, 1.50, -0.98); group.add(rearCurtain);
 
         const cartBody = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.56, 0.82), wood);
         cartBody.position.set(0, 0.59, 0.31); cartBody.castShadow = true; cartBody.receiveShadow = true; group.add(cartBody);
+        const cartFront = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.30, 0.035), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.72 }));
+        cartFront.position.set(0, 0.58, 0.735); group.add(cartFront);
+        const cartStripe = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.075, 0.045), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.62 }));
+        cartStripe.position.set(0, 0.58, 0.76); group.add(cartStripe);
         const counter = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.13, 1.0), metal);
         counter.position.set(0, 0.95, 0.31); counter.castShadow = true; group.add(counter);
         [-0.9, 0.9].forEach((px) => {
           const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 16), MAT.woodDark);
-          wheel.rotation.x = Math.PI / 2; wheel.position.set(px, 0.25, 0.03); wheel.castShadow = true; group.add(wheel);
+          wheel.rotation.x = Math.PI / 2; wheel.position.set(px, 0.27, 0.03); wheel.castShadow = true; group.add(wheel);
         });
-        const sign = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.52, 0.38),
-          new THREE.MeshStandardMaterial({ map: makeSignTexture(signText, signColor, '#fff7d6'), roughness: 0.75, emissive: 0x3b1f0d, emissiveIntensity: 0.22 })
+
+        const banner = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.70, 0.54),
+          new THREE.MeshStandardMaterial({ map: makeBannerTexture(title, menu, food), roughness: 0.82, emissive: 0x3b1f0d, emissiveIntensity: 0.15, side: THREE.DoubleSide })
         );
-        sign.position.set(0, 1.44, 0.765); group.add(sign);
+        banner.position.set(0, 1.67, 1.075); group.add(banner);
 
         if (food === 'nasi') {
           const wok = new THREE.Mesh(new THREE.SphereGeometry(0.51, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), metal);
           wok.scale.y = 0.48; wok.position.set(0, 1.10, 0.31); wok.castShadow = true; group.add(wok);
-          const fire = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.32, 0.12, 14), warmGlow);
-          fire.position.set(0, 0.99, 0.31); group.add(fire);
+          const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.32, 0.12, 14), warmGlow);
+          burner.position.set(0, 0.99, 0.31); group.add(burner);
           const spatula = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.035), MAT.steel);
           spatula.position.set(0.58, 1.22, 0.3); spatula.rotation.z = -0.48; group.add(spatula);
+          const gasTank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.48, 12), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.62 }));
+          gasTank.position.set(-0.78, 0.32, -0.28); group.add(gasTank);
         } else {
           const grill = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.15, 0.56), metal);
           grill.position.set(0, 1.08, 0.31); group.add(grill);
@@ -3632,26 +3767,26 @@
         }
 
         const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), warmGlow);
-        lantern.position.set(0.95, 1.88, 0.58); group.add(lantern);
+        lantern.position.set(0.98, 1.86, 0.73); group.add(lantern);
         const light = new THREE.PointLight(0xffb35d, 1.5, 8, 1.8);
-        light.position.set(0.95, 1.82, 0.58); group.add(light);
+        light.position.set(0.98, 1.80, 0.73); group.add(light);
 
         const vendor = createRealisticHuman({
           name,
           role: food === 'nasi' ? 'Penjual Nasi Goreng' : 'Penjual Pecel Lele',
           job: food === 'nasi' ? 'Memasak nasi goreng' : 'Membakar pecel lele',
-          room: '-', shirt: food === 'nasi' ? '#b45309' : '#0f766e',
-          skin: '#c98f68', cap: true, capColor: food === 'nasi' ? 0x7f1d1d : 0x134e4a,
-          activity: 'cook', mood: 92
+          room: '-', shirt: '#b45309', skin: '#c98f68',
+          cap: true, capColor: 0x7f1d1d, activity: 'cook', mood: 92
         });
         const clickIndex = clickables.indexOf(vendor.hitMesh);
         if (clickIndex !== -1) clickables.splice(clickIndex, 1);
         vendor.hitMesh.userData.npc = null;
-        vendor.mesh.position.set(0, 0.09, -0.64);
+        vendor.mesh.position.set(0, 0.09, -0.68);
         vendor.mesh.rotation.y = 0;
         vendor.mesh.userData.streetVendor = true;
         group.add(vendor.mesh);
         scene.add(group);
+
         const hour = getDayMinutes(state.gameMinutes) / 60;
         const open = hour >= 18 || hour < 3.5;
         group.visible = open;
@@ -3659,8 +3794,8 @@
       };
 
       state.streetVendors = [];
-      makeVendor({ name: 'Pak Rudi', x: -86, canopyColor: 0x9f2f20, signColor: '#7f1d1d', signText: 'NASI GORENG', food: 'nasi' });
-      makeVendor({ name: 'Pak Sumarno', x: 88, canopyColor: 0x166534, signColor: '#14532d', signText: 'PECEL LELE', food: 'lele' });
+      makeVendor({ name: 'Pak Rudi', x: -34, title: 'NASI GORENG', menu: 'NASI | MIE GORENG | REBUS', food: 'nasi' });
+      makeVendor({ name: 'Pak Sumarno', x: 39.5, title: 'PECEL LELE LAMONGAN', menu: 'LELE | AYAM | TAHU | TEMPE', food: 'lele' });
     }
 
     function updateNightStreetVendors(dt) {
@@ -3815,6 +3950,7 @@
       const valid = [];
       for (let i = 0; i < candidates.length; i++) {
         const [tx, tz] = candidates[i];
+        if (!isInsideKampungMap(tx, tz)) continue;
         // Jarak aman dari semua jalan (KAMPUNG_V_ROADS, CENTER, H_ROADS, main road) >= 1.85m
         if (!isSafeForTree(tx, tz, 1.85)) continue;
         // Tidak masuk ke komplek kos
@@ -4371,12 +4507,12 @@
     }
 
     function buildRiceFieldsAndMountains() {
-      const ditch = new THREE.Mesh(new THREE.PlaneGeometry(360, 2.4), riverMat);
+      const ditch = new THREE.Mesh(new THREE.PlaneGeometry(154, 2.4), riverMat);
       ditch.rotation.x = -Math.PI / 2; ditch.position.set(1.0, -0.02, 21.8); scene.add(ditch);
 
       // Tanggul batu lurus tepi sungai agar batas aliran searah garis kanal semakin jelas
       [-1.24, 1.24].forEach((offZ) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(360, 0.16, 0.20), MAT.stone);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(154, 0.16, 0.20), MAT.stone);
         curb.position.set(1.0, 0.04, 21.8 + offZ); curb.receiveShadow = true; scene.add(curb);
       });
 
@@ -4396,13 +4532,7 @@
         { x: -2,  z: 36, w: 30, d: 24, phase: 'lush',    cols: 24, rows: 13 },
         { x: 30,  z: 36, w: 32, d: 24, phase: 'young',   cols: 24, rows: 13 },
         { x: -16, z: 60, w: 66, d: 22, phase: 'water',   cols: 28, rows: 11 },
-        { x: 34,  z: 60, w: 34, d: 22, phase: 'harvest', cols: 20, rows: 11 },
-        { x: -72, z: 36, w: 42, d: 24, phase: 'lush',    cols: 15, rows: 8  },
-        { x: -116,z: 36, w: 44, d: 24, phase: 'harvest', cols: 13, rows: 7  },
-        { x: 70,  z: 36, w: 44, d: 24, phase: 'lush',    cols: 15, rows: 8  },
-        { x: 116, z: 36, w: 44, d: 24, phase: 'water',   cols: 13, rows: 7  },
-        { x: -76, z: 60, w: 50, d: 22, phase: 'young',   cols: 15, rows: 7  },
-        { x: 78,  z: 60, w: 52, d: 22, phase: 'lush',    cols: 15, rows: 7  }
+        { x: 34,  z: 60, w: 34, d: 22, phase: 'harvest', cols: 20, rows: 11 }
       ];
       const clumpGeo = createRealisticRiceClumpGeometry();
       const totalClumps = paddies.reduce((sum, p) => sum + p.cols * p.rows, 0);
@@ -4588,21 +4718,21 @@
       });
 
       // Pegunungan vulkanik
-      const mtnGeo = new THREE.PlaneGeometry(360, 140, 84, 34);
+      const mtnGeo = new THREE.PlaneGeometry(154, 100, 64, 28);
       mtnGeo.rotateX(-Math.PI / 2);
       const mp = mtnGeo.attributes.position;
       for (let i = 0; i < mp.count; i++) {
         const x = mp.getX(i), z = mp.getZ(i);
-        const d1 = Math.hypot((x + 65) * 0.8, (z - 14) * 1.15);
-        const d2 = Math.hypot((x - 18) * 0.72, (z - 18) * 1.05);
-        const d3 = Math.hypot((x - 95) * 0.85, (z - 10) * 1.15);
+        const d1 = Math.hypot((x + 38) * 0.8, (z - 14) * 1.15);
+        const d2 = Math.hypot(x * 0.72, (z - 18) * 1.05);
+        const d3 = Math.hypot((x - 40) * 0.85, (z - 10) * 1.15);
         const peak = (Math.exp(-d1 * d1 / 1450) * 44) + (Math.exp(-d2 * d2 / 1850) * 58) + (Math.exp(-d3 * d3 / 1500) * 38);
         const ridge = Math.sin(x * 0.085 + z * 0.04) * Math.cos(z * 0.065) * 4.5;
         const crater = d2 < 9 ? (9 - d2) * 0.65 : 0;
         mp.setY(i, Math.max(0, peak + ridge * Math.min(1, peak / 20) - crater));
       }
       mtnGeo.computeVertexNormals();
-      const mountains = new THREE.Mesh(mtnGeo, mountainMat); mountains.position.set(0, -1.2, 138); scene.add(mountains);
+      const mountains = new THREE.Mesh(mtnGeo, mountainMat); mountains.position.set(1, -1.2, 112); scene.add(mountains);
 
       // Burung beterbangan di langit sawah
       const birdGeo = new THREE.BoxGeometry(0.45, 0.04, 0.14);
@@ -5054,7 +5184,7 @@
         document.getElementById('walk-hint').classList.add('hidden');
       }
       const target = new THREE.Vector3(b.xCenter, 0.6, b.zCenter + 0.5);
-      const offset = getResponsiveCamOffset().multiplyScalar(0.84);
+      const offset = getResponsiveCamOffset().multiplyScalar(0.45);
       state.camGoalTarget = target.clone();
       state.camGoalPos = target.clone().add(offset);
 
@@ -7098,6 +7228,7 @@
         gender: app.gender, shirt: app.shirt, skin: app.skin, hijab: app.hijab,
         activity: 'ride', roomLabel: rm.label, isTenant: true, mood: 92, habit: app.habit
       });
+      npc.satisfaction = 92;
       npc.rentArrears = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
@@ -8450,6 +8581,18 @@
       else b.classList.add('hidden');
     }
 
+    function getTenantSatisfaction(room) {
+      if (!room?.tenant) return 0;
+      const base = Number.isFinite(Number(room.tenant.satisfaction))
+        ? Number(room.tenant.satisfaction)
+        : (Number(room.tenant.mood) || 92);
+      const upgradeBonus = Object.entries({ kasur: 2, meja: 1, ac: 3, tv: 1, wifi: 2, kompor: 1 })
+        .reduce((sum, [key, bonus]) => sum + (room.upgrades?.[key] ? bonus : 0), 0);
+      const trashPenalty = Math.min(30, (room.trashPiles?.length || 0) * 10);
+      const issuePenalty = (room.guestViolation ? 18 : 0) + (room.tenant.rentArrears > 0 ? 10 : 0);
+      return Math.max(0, Math.min(100, Math.round(base + upgradeBonus - trashPenalty - issuePenalty)));
+    }
+
     function updateRoomLabels() {
       updateRentBillPopups();
       const layer = document.getElementById('room-labels-layer');
@@ -8481,8 +8624,11 @@
         const hasWarn = rm.guestViolation || rm.trashPiles.length > 0;
         el.className = hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
         el.textContent = rm.tenant
-          ? `${rm.label} • ${rm.tenant.name.split(' ')[0]}${hasWarn ? ' ⚠️' : ''}`
+          ? `${rm.label} • ${getTenantSatisfaction(rm)}%${hasWarn ? ' ⚠️' : ''}`
           : `${rm.label} • Kosong`;
+        el.title = rm.tenant
+          ? `${rm.label} · ${rm.tenant.name} · Kepuasan menempati kos ${getTenantSatisfaction(rm)}%`
+          : `${rm.label} · Kosong`;
         el.onclick = () => {
           if (rm.tenant) showNpcCard(rm.tenant);
           else { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); }
@@ -8592,6 +8738,22 @@
       document.getElementById('npc-card-role').textContent = npc.role;
       document.getElementById('npc-card-room').textContent = npc.roomLabel ? `Kamar ${npc.roomLabel}` : npc.room;
       document.getElementById('npc-card-job').textContent = npc.habit ? `${npc.job} • ${npc.habit.label}` : npc.job;
+      const rm = npc.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null;
+
+      const satisfactionBox = document.getElementById('npc-satisfaction-box');
+      const satisfactionValue = document.getElementById('npc-card-satisfaction-value');
+      const satisfactionBar = document.getElementById('npc-card-satisfaction-bar');
+      if (npc.isTenant && rm?.tenant === npc) {
+        const satisfaction = getTenantSatisfaction(rm);
+        satisfactionBox?.classList.remove('hidden');
+        if (satisfactionValue) satisfactionValue.textContent = `${satisfaction}%`;
+        if (satisfactionBar) {
+          satisfactionBar.style.width = `${satisfaction}%`;
+          satisfactionBar.className = `h-full rounded-full transition-[width] ${satisfaction >= 75 ? 'bg-emerald-400' : satisfaction >= 45 ? 'bg-amber-400' : 'bg-rose-400'}`;
+        }
+      } else {
+        satisfactionBox?.classList.add('hidden');
+      }
 
       const actBox = document.getElementById('npc-activity-box');
       if (actBox) {
@@ -8606,7 +8768,6 @@
         }
       }
 
-      const rm = npc.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null;
       const hb = document.getElementById('npc-habit-box');
       const ht = document.getElementById('npc-habit-title');
       const hd = document.getElementById('npc-habit-desc');
@@ -10104,10 +10265,24 @@
       });
 
       document.getElementById('btn-roof-mode')?.addEventListener('click', () => {
-        const order = ['auto', 'hide', 'solid'];
-        state.roofMode = order[(order.indexOf(state.roofMode) + 1) % order.length];
-        const names = { auto: 'Auto', hide: 'Tembus', solid: 'Tutup' };
-        document.getElementById('lbl-roof-mode').textContent = `👁️ Atap: ${names[state.roofMode]}`;
+        if (state.roofMode === 'hide') {
+          state.roofMode = state.roofModeBeforeEye || 'auto';
+          if (state.interiorViewCamera) {
+            state.camGoalPos = state.interiorViewCamera.position.clone();
+            state.camGoalTarget = state.interiorViewCamera.target.clone();
+          }
+          state.interiorViewCamera = null;
+        } else {
+          state.roofModeBeforeEye = state.roofMode;
+          state.interiorViewCamera = { position: camera.position.clone(), target: controls.target.clone() };
+          state.roofMode = 'hide';
+          focusBlock(state.selectedBlockId, false);
+        }
+        state.settings.roofMode = state.roofMode;
+        const roofSelect = document.getElementById('set-roof-select');
+        if (roofSelect) roofSelect.value = state.roofMode;
+        syncRoofEyeButton();
+        try { localStorage.setItem(localSettingsStorageKey(), JSON.stringify(state.settings)); } catch (_) {}
       });
 
       document.getElementById('btn-cam-reset')?.addEventListener('click', () => {
@@ -10194,7 +10369,7 @@
       document.getElementById('btn-open-work')?.addEventListener('click', () => workGame.open());
       document.getElementById('work-close-btn')?.addEventListener('click', () => workGame.close());
       document.getElementById('btn-open-security')?.addEventListener('click', openSecurityCard);
-      document.getElementById('btn-open-menu')?.addEventListener('click', openMainMenu);
+      document.getElementById('btn-open-menu')?.addEventListener('click', openSettingModal);
 
       // Menu Utama, Panduan & Setting
       document.getElementById('menu-btn-new')?.addEventListener('click', startNewGame);
@@ -10513,8 +10688,8 @@
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
             const nextX = previousX + v.dir * travel;
-            const wrapped = (v.dir === 1 && nextX > 140) || (v.dir === -1 && nextX < -140);
-            if (wrapped) v.mesh.position.x = v.dir === 1 ? -140 : 140;
+            const wrapped = (v.dir === 1 && nextX > 73) || (v.dir === -1 && nextX < -73);
+            if (wrapped) v.mesh.position.x = v.dir === 1 ? -73 : 73;
             else {
               v.mesh.position.x = nextX;
               const crossedCenter = v.dir === 1
@@ -10584,7 +10759,7 @@
           const b = state.blocks[i];
           if (getBlockRoomCount(b) === 0 || !b.roofMat) continue;
           const hasTenant = state.rooms.some((r) => r.blockId === b.id && r.tenant);
-          const targetOp = state.roofMode === 'solid' ? 1.0 : state.roofMode === 'hide' ? 0.10 : (hasTenant ? 0.22 : 1.0);
+          const targetOp = state.roofMode === 'solid' ? 1.0 : state.roofMode === 'hide' ? 0.0 : (hasTenant ? 0.22 : 1.0);
           b.roofMat.opacity += (targetOp - b.roofMat.opacity) * Math.min(1, realDt * 6);
           b.roofMat.depthWrite = b.roofMat.opacity > 0.85;
           if (b.gutterMat) {
@@ -10970,6 +11145,19 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
+    function syncRoofEyeButton() {
+      const button = document.getElementById('btn-roof-mode');
+      const label = document.getElementById('lbl-roof-mode');
+      const showingInterior = state.roofMode === 'hide';
+      if (label) label.textContent = showingInterior ? '👁️ Tutup Atap' : '👁️ Lihat Kos';
+      if (!button) return;
+      button.setAttribute('aria-pressed', String(showingInterior));
+      button.title = showingInterior ? 'Atap terbuka; klik untuk menutup pandangan dalam kos' : 'Lihat bagian dalam kos';
+      button.classList.toggle('bg-indigo-500/30', showingInterior);
+      button.classList.toggle('text-white', showingInterior);
+      button.classList.toggle('text-indigo-100', !showingInterior);
+    }
+
     function applySettings(applySpeedAndLight = true) {
       const s = state.settings;
       state.audioOn = Boolean(s.audioOn);
@@ -11015,9 +11203,8 @@
       if (gSel) gSel.value = s.graphicsQuality || 'med';
 
       state.roofMode = s.roofMode || 'auto';
-      const rNames = { auto: 'Auto', hide: 'Tembus', solid: 'Tutup' };
-      const rLbl = document.getElementById('lbl-roof-mode');
-      if (rLbl) rLbl.textContent = `👁️ Atap: ${rNames[state.roofMode] || 'Auto'}`;
+      if (state.roofMode !== 'hide') state.roofModeBeforeEye = state.roofMode;
+      syncRoofEyeButton();
 
       if (applySpeedAndLight) {
         setSpeed(10);
@@ -11054,6 +11241,7 @@
           job: rm.tenant.job,
           habitId: rm.tenant.habit?.id || 'tenang',
           mood: rm.tenant.mood || 90,
+          satisfaction: Number.isFinite(Number(rm.tenant.satisfaction)) ? Number(rm.tenant.satisfaction) : 92,
           dayOff: rm.tenant.dayOff ?? 6,
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
@@ -11596,6 +11784,7 @@
                 activity: 'idle', roomLabel: rm.label, isTenant: true,
                 mood: st.mood || 90, habit, dayOff: st.dayOff ?? 6
               });
+              npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
               npc.lastChoreDay = st.lastChoreDay ?? -99;
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
