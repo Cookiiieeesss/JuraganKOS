@@ -65,16 +65,43 @@ test('hired night security patrols blocks and sweeps corners with a working flas
   assert.match(indexHtml, /n\.activity === 'patrol'/);
 });
 
-test('built businesses restore reusable visitors with shop, prayer, and sports routines', () => {
+test('staffed shared businesses restore worker, prayer, and sports routines', () => {
   assert.match(indexHtml, /function ensureKavlingBusinessVisitors\(plot\)/);
   assert.match(indexHtml, /function clearKavlingBusinessVisitors\(plot\)/);
   assert.match(indexHtml, /function updateKavlingBusinessVisitors\(dt\)/);
   assert.match(indexHtml, /actor\.activity = 'pray'/);
-  assert.match(indexHtml, /actor\.activity = 'shop'/);
+  assert.match(indexHtml, /plot\.businessWorker\.activity = 'shop'/);
   assert.match(indexHtml, /actor\.activity = 'game'/);
   assert.match(indexHtml, /actor\.activity = 'jog'/);
+  assert.match(indexHtml, /if \(!plot\.staffHired\) \{/);
+  assert.match(indexHtml, /if \(\['warung', 'indomart', 'alfa'\]\.includes\(type\)\) return/);
   assert.match(indexHtml, /updateKavlingBusinessVisitors\(realDt\)/);
   assert.match(indexHtml, /ensureKavlingBusinessVisitors\(p\)/);
+});
+
+test('30 roaming villagers can shop without appearing as separate spawned customers', () => {
+  assert.match(indexHtml, /const villagerStreetBands = \[-98, -73, -48, -23, 2\]/);
+  assert.match(indexHtml, /KAMPUNG_V_ROADS\.forEach\(\(roadX, roadIndex\) => \{/);
+  assert.match(indexHtml, /const openShops = shoppingHour \? state\.kavlingPlots\.filter/);
+  assert.match(indexHtml, /v\.businessVisit = \{ plotId: plot\.id, phase: 'approach', wait: 0 \}/);
+  assert.match(indexHtml, /recordKavlingBusinessTransaction\(plot, getKavlingBusinessTransactionAmount\(plot\.builtType\), action\)/);
+});
+
+test('every built business stays closed until hiring and preserves its worker state', () => {
+  assert.match(indexHtml, /function hireKavlingBusinessWorker\(plotId\)/);
+  assert.match(indexHtml, /plot\.staffHired = true/);
+  assert.match(indexHtml, /workerMonthlySalary/);
+  assert.match(indexHtml, /staffHired: Boolean\(p\.staffHired\)/);
+  assert.match(indexHtml, /p\.staffHired = p\.status === 'built' && Boolean\(sp\.staffHired\)/);
+  assert.match(indexHtml, /Usaha masih tutup\. Rekrut satu pekerja/);
+});
+
+test('kampung motorcycles use continuous road loops with a highway connection', () => {
+  assert.match(indexHtml, /const forwardLoop = \(westX, eastX\) => \[/);
+  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.25\)/);
+  assert.match(indexHtml, /pathPoints, pathIndex, speed/);
+  assert.match(indexHtml, /kr\.pathIndex = \(kr\.pathIndex \+ 1\) % kr\.pathPoints\.length/);
+  assert.doesNotMatch(indexHtml, /kr\.axis === 'z'/);
 });
 
 test('Ojol leaves each order at the shared Pos Security boundary and tenants collect it', () => {
@@ -101,6 +128,9 @@ test('tenant room labels and detail card show a saved satisfaction indicator', (
   assert.match(indexHtml, /\$\{getTenantSatisfaction\(rm\)\}%/);
   assert.match(indexHtml, /satisfaction: Number\.isFinite\(Number\(rm\.tenant\.satisfaction\)\)/);
   assert.match(indexHtml, /npc\.satisfaction = Number\.isFinite\(Number\(st\.satisfaction\)\)/);
+  assert.match(indexHtml, /t\.lastSatisfactionDay !== state\.day/);
+  assert.match(indexHtml, /const dailyStress =/);
+  assert.match(indexHtml, /npc\.satisfaction = Math\.round\(Math\.max\(74, Math\.min\(98,/);
 });
 
 test('the blue outline defines a compact map with four side plots and three back districts', () => {

@@ -1148,36 +1148,43 @@
       warung: {
         name: 'Warung Sembako', icon: '🏪', reqBought: 1,
         cost: 65_000_000, monthlyRev: 4_500_000, buildSec: 6, repAdd: 0.05,
+        workerHireCost: 1_000_000, workerMonthlySalary: 2_000_000,
         desc: 'Renovasi permanen + rolling door, etalase & chiller (±30 m²).'
       },
       indomart: {
         name: 'Minimarket Indomart', icon: '🏪', reqBought: 2, reqPair: true,
         cost: 420_000_000, monthlyRev: 26_000_000, buildSec: 10, repAdd: 0.22,
+        workerHireCost: 2_000_000, workerMonthlySalary: 3_500_000,
         desc: 'Butuh 2 rumah sejajar kanan-kiri. Toko modern biru-kuning-merah, parkir, ATM & chiller.'
       },
       alfa: {
         name: 'Minimarket Alfa', icon: '🛒', reqBought: 2, reqPair: true,
         cost: 440_000_000, monthlyRev: 28_000_000, buildSec: 10, repAdd: 0.24,
+        workerHireCost: 2_000_000, workerMonthlySalary: 3_500_000,
         desc: 'Butuh 2 rumah sejajar kanan-kiri. Gerai merah-kuning-biru, pintu kaca geser & parkir.'
       },
       mushola: {
         name: 'Mushola Lingkungan', icon: '🕌', reqBought: 4,
         cost: 350_000_000, monthlyRev: 500_000, buildSec: 10, repAdd: 0.30,
+        workerHireCost: 750_000, workerMonthlySalary: 1_500_000,
         desc: 'Bangunan berkubah + tempat wudhu, keramik, karpet & audio.'
       },
       padel: {
         name: 'Lapangan Padel', icon: '🎾', reqBought: 20,
         cost: 650_000_000, monthlyRev: 45_000_000, buildSec: 12, repAdd: 0.25,
+        workerHireCost: 2_500_000, workerMonthlySalary: 5_000_000,
         desc: '1 court kaca panoramic, rumput sintetis biru & lampu LED.'
       },
       futsal: {
         name: 'Lapangan Futsal', icon: '⚽', reqBought: 20,
         cost: 850_000_000, monthlyRev: 55_000_000, buildSec: 14, repAdd: 0.28,
+        workerHireCost: 2_500_000, workerMonthlySalary: 5_000_000,
         desc: 'Lantai sintetis/interlock, jaring keliling baja, gawang & sorot LED.'
       },
       minisoccer: {
         name: 'Lapangan Mini Soccer', icon: '🏟️', reqBought: 20,
         cost: 1_850_000_000, monthlyRev: 115_000_000, buildSec: 16, repAdd: 0.45,
+        workerHireCost: 3_500_000, workerMonthlySalary: 7_000_000,
         desc: 'Rumput sintetis 7v7, drainase gravel, pagar tinggi & menara lampu.'
       }
     };
@@ -4445,6 +4452,7 @@
       if (!payWithCashOrGold(paymentMethod, cfg.cost, goldCost, `Bangun ${cfg.name} (Kavling #${plot.num})`)) return;
       plot.status = 'building';
       plot.builtType = type;
+      plot.staffHired = false;
       plot.buildLeft = cfg.buildSec;
 
       // Untuk minimarket (Indomart / Alfa), gabungkan tepat 2 kavling sejajar kanan-kiri menghadap jalan!
@@ -4502,6 +4510,7 @@
       if (!cfg) return;
       plot.status = 'built';
       plot.buildLeft = 0;
+      plot.staffHired = false;
       if (plot.mesh) scene.remove(plot.mesh);
       const bMesh = createBuiltFacilityMesh(plot.builtType, plot.spanW, plot.spanD);
       bMesh.position.set(plot.x, 0, plot.z);
@@ -4521,8 +4530,8 @@
 
       state.reputation = Math.min(5.0, +(state.reputation + cfg.repAdd).toFixed(2));
       audio.cash();
-      showToast(`🎉 ${cfg.name} selesai dibangun! Rating kos meningkat.`, 'success');
-      addGroupMessage('Sistem', `${cfg.icon} ${cfg.name} di Kavling #${plot.num} telah beroperasi! Est. pendapatan +Rp ${fmtRp(cfg.monthlyRev)}/bln.`, 'system');
+      showToast(`🎉 ${cfg.name} selesai dibangun. Rekrut pekerja untuk mulai membuka usaha.`, 'success');
+      addGroupMessage('Sistem', `${cfg.icon} ${cfg.name} di Kavling #${plot.num} selesai dibangun dan masih tutup. Usaha buka setelah pekerja direkrut.`, 'system');
       updateHUD();
       if (state.selectedPlotId === plot.id) updateKavlingCard(plot);
       renderPhoneIfOpen();
@@ -4559,10 +4568,25 @@
     }
 
     function ensureKavlingBusinessVisitors(plot) {
-      if (!plot || plot.status !== 'built' || !KAVLING_UPGRADES[plot.builtType] || plot.businessActors) return;
+      if (!plot || plot.status !== 'built' || !plot.staffHired || !KAVLING_UPGRADES[plot.builtType]) return;
       const type = plot.builtType;
       const isSport = ['padel', 'futsal', 'minisoccer'].includes(type);
-      const count = type === 'mushola' ? 3 : isSport ? 4 : 2;
+      const isGathering = type === 'mushola' || isSport;
+      if (!plot.businessWorker) {
+        const worker = createFacilityVisitor(plot, 0, 1, 'shop');
+        worker.name = `${pick(FIRST_NAMES_M)} ${pick(LAST_NAMES)}`;
+        worker.role = 'Pekerja Usaha';
+        worker.job = KAVLING_UPGRADES[type].name;
+        worker.businessEmployee = true;
+        worker.mesh.visible = true;
+        worker.speed = 0;
+        worker.currentActivityLabel = 'Menjaga usaha';
+        worker.mesh.position.copy(getFacilityWorldPoint(plot, -plot.spanW * 0.22, plot.spanD / 2 + 0.25, 0.08));
+        worker.mesh.rotation.y = (plot.rot || 0) + Math.PI;
+        plot.businessWorker = worker;
+      }
+      if (!isGathering || plot.businessActors) return;
+      const count = type === 'mushola' ? 3 : 4;
       plot.businessActors = Array.from({ length: count }, (_, index) => createFacilityVisitor(plot, index, count, isSport ? 'game' : 'idle'));
       if (isSport) {
         plot.nextBusinessSaleAt = state.simSeconds + rand(80, 140);
@@ -4606,8 +4630,10 @@
           if (actor.mesh?.parent) actor.mesh.parent.remove(actor.mesh);
         });
       }
+      if (plot.businessWorker?.mesh?.parent) plot.businessWorker.mesh.parent.remove(plot.businessWorker.mesh);
       if (plot.businessBall?.parent) plot.businessBall.parent.remove(plot.businessBall);
       plot.businessActors = null;
+      plot.businessWorker = null;
       plot.businessBall = null;
       delete plot.nextBusinessSaleAt;
     }
@@ -4656,7 +4682,7 @@
     }
 
     function recordKavlingBusinessTransaction(plot, amount, action) {
-      if (!plot || plot.status !== 'built' || !Number.isSafeInteger(amount) || amount <= 0) return false;
+      if (!plot || plot.status !== 'built' || !plot.staffHired || !Number.isSafeInteger(amount) || amount <= 0) return false;
       const name = KAVLING_UPGRADES[plot.builtType]?.name || 'Usaha';
       recordTransaction(amount, `${action} — ${name} Kavling #${plot.num}`, 'income', 'rev');
       showBusinessTransactionBubble(plot, amount);
@@ -4709,8 +4735,20 @@
       const hour = getDayMinutes(state.gameMinutes) / 60;
       state.kavlingPlots.forEach((plot) => {
         if (plot.status !== 'built') return;
+        if (!plot.staffHired) {
+          if (plot.businessWorker || plot.businessActors) clearKavlingBusinessVisitors(plot);
+          return;
+        }
         ensureKavlingBusinessVisitors(plot);
         const type = plot.builtType;
+        const prayerActive = type === 'mushola' && getMusholaPrayerIndex(hour) >= 0;
+        const workerOpen = type === 'mushola' ? prayerActive : type === 'warung' ? hour >= 6 && hour < 22 : hour >= 6 && hour < 23;
+        if (plot.businessWorker) {
+          plot.businessWorker.mesh.visible = workerOpen;
+          plot.businessWorker.activity = 'shop';
+          animateHuman(plot.businessWorker, dt);
+        }
+        if (['warung', 'indomart', 'alfa'].includes(type)) return;
         const actors = plot.businessActors || [];
         if (!actors.length) return;
 
@@ -4772,48 +4810,6 @@
           return;
         }
 
-        const open = type === 'warung' ? hour >= 6 && hour < 22 : hour >= 6 && hour < 23;
-        actors.forEach((actor) => {
-          if (!open) {
-            actor.mesh.visible = false;
-            actor.facilityPhase = 'waiting';
-            actor.nextFacilityVisit = Math.max(actor.nextFacilityVisit, state.simSeconds + 10);
-            return;
-          }
-          const offset = (actor.facilityIndex - (actors.length - 1) / 2) * 0.88;
-          const queuePoint = getFacilityWorldPoint(plot, offset, plot.spanD / 2 + 0.45, 0.08);
-          const startPoint = getFacilityWorldPoint(plot, offset * 1.5, plot.spanD / 2 + 2.5, 0.08);
-          if (actor.facilityPhase === 'waiting') {
-            actor.mesh.visible = false;
-            if (state.simSeconds < actor.nextFacilityVisit) return;
-            actor.mesh.position.copy(startPoint);
-            actor.mesh.visible = true;
-            actor.facilityPhase = 'approach';
-            actor.currentActivityLabel = type === 'warung' ? 'Membeli kebutuhan di warung' : 'Berbelanja di minimarket';
-          }
-          if (actor.facilityPhase === 'approach') {
-            if (moveFacilityVisitor(actor, queuePoint, dt, 1.7)) {
-              actor.mesh.rotation.y = (plot.rot || 0) + Math.PI;
-              actor.facilityPhase = 'buying';
-              actor.facilityTimer = rand(3.2, 6.4);
-              const action = type === 'warung' ? 'Pembelian kebutuhan' : 'Transaksi belanja';
-              recordKavlingBusinessTransaction(plot, getKavlingBusinessTransactionAmount(type), action);
-            }
-            actor.activity = 'walk';
-          } else if (actor.facilityPhase === 'buying') {
-            actor.facilityTimer -= dt;
-            actor.activity = 'shop';
-            if (actor.facilityTimer <= 0) actor.facilityPhase = 'leaving';
-          } else if (actor.facilityPhase === 'leaving') {
-            actor.activity = 'walk';
-            if (moveFacilityVisitor(actor, startPoint, dt, 1.8)) {
-              actor.mesh.visible = false;
-              actor.facilityPhase = 'waiting';
-              actor.nextFacilityVisit = state.simSeconds + rand(150, 330);
-            }
-          }
-          animateHuman(actor, dt);
-        });
       });
     }
 
@@ -4843,6 +4839,25 @@
           p.attemptsLeft = p.maxAttempts;
         }
       });
+    }
+
+    function hireKavlingBusinessWorker(plotId) {
+      const plot = state.kavlingPlots.find((item) => item.id === plotId);
+      const cfg = plot && KAVLING_UPGRADES[plot.builtType];
+      if (!plot || plot.status !== 'built' || !cfg || plot.staffHired) return false;
+      if (state.money < cfg.workerHireCost) {
+        showToast(`Kas KosBank belum cukup. Rekrut pekerja perlu Rp ${fmtRp(cfg.workerHireCost)}.`, 'warn');
+        return false;
+      }
+      recordTransaction(-cfg.workerHireCost, `Rekrut pekerja ${cfg.name} Kavling #${plot.num}`, 'expense', 'capex');
+      plot.staffHired = true;
+      ensureKavlingBusinessVisitors(plot);
+      showToast(`${cfg.name} buka. Pekerja sudah direkrut; gaji Rp ${fmtRp(cfg.workerMonthlySalary)} per bulan.`, 'success');
+      if (state.selectedPlotId === plot.id) updateKavlingCard(plot);
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+      return true;
     }
 
     function updateKavlingCard(plot) {
@@ -4946,17 +4961,25 @@
         bodyEl.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-amber-400/30 p-3 text-center text-slate-200">Tukang sedang menyelesaikan <b>${cfg.icon} ${cfg.name}</b>...</div>`;
       } else {
         const cfg = KAVLING_UPGRADES[plot.builtType];
-        subEl.textContent = 'Beroperasi Aktif • Milik Juragan';
-        subEl.className = 'text-[11px] text-emerald-300 font-semibold';
+        subEl.textContent = plot.staffHired ? 'Buka • Milik Juragan' : 'Tutup • Belum ada pekerja';
+        subEl.className = `text-[11px] ${plot.staffHired ? 'text-emerald-300' : 'text-amber-300'} font-semibold`;
         bodyEl.innerHTML = `
-          <div class="rounded-xl bg-emerald-950/60 border border-emerald-400/35 p-3 space-y-1.5">
+          <div class="rounded-xl ${plot.staffHired ? 'bg-emerald-950/60 border-emerald-400/35' : 'bg-amber-950/45 border-amber-400/35'} border p-3 space-y-1.5">
             <div class="font-extrabold text-sm text-white">${cfg.icon} ${cfg.name}</div>
             <p class="text-[10.5px] text-emerald-100/90">${cfg.desc}</p>
-            <div class="border-t border-white/10 pt-1.5 flex justify-between">
-              <span class="text-slate-300">Pendapatan / Bulan</span>
-              <span class="font-extrabold text-emerald-300 tabular-nums">+Rp ${fmtRp(cfg.monthlyRev)}</span>
-            </div>
+            ${plot.staffHired ? `
+              <div class="border-t border-white/10 pt-1.5 flex justify-between gap-2"><span class="text-slate-300">Pekerja</span><span class="font-bold text-emerald-200">${plot.businessWorker?.name || '1 orang'} ✓</span></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-300">Gaji / Bulan</span><span class="font-bold text-amber-200">Rp ${fmtRp(cfg.workerMonthlySalary)}</span></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-300">Estimasi Pendapatan</span><span class="font-extrabold text-emerald-300 tabular-nums">+Rp ${fmtRp(cfg.monthlyRev)}/bln</span></div>
+            ` : `
+              <div class="border-t border-white/10 pt-1.5 text-[10.5px] text-amber-100">Usaha masih tutup. Rekrut satu pekerja untuk menerima pengunjung dan transaksi.</div>
+              <div class="flex justify-between gap-2 text-[10px]"><span class="text-slate-300">Biaya rekrutmen</span><b class="text-amber-200">Rp ${fmtRp(cfg.workerHireCost)}</b></div>
+              <div class="flex justify-between gap-2 text-[10px]"><span class="text-slate-300">Gaji bulanan</span><b class="text-amber-200">Rp ${fmtRp(cfg.workerMonthlySalary)}</b></div>
+              <button id="kav-hire-worker-btn" class="game-btn mt-1 w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Rekrut Pekerja • Rp ${fmtRp(cfg.workerHireCost)}</button>
+            `}
           </div>`;
+        const hireButton = document.getElementById('kav-hire-worker-btn');
+        if (hireButton) hireButton.onclick = () => hireKavlingBusinessWorker(plot.id);
       }
       card.classList.remove('hidden');
       syncHudSafeBounds();
@@ -6456,10 +6479,54 @@
       }
     }
 
-    // Rutinitas warga kavling berubah dinamis setiap menit dan hari (HANYA di koridor jalan luar kos!)
+    // Rutinitas warga kampung berubah berkala dan sesekali berbelanja di usaha yang buka.
+    function getKampungBusinessWalkway(from, to) {
+      const sideRoads = KAMPUNG_V_ROADS;
+      const crossingRoads = [...KAMPUNG_H_ROADS, 9.4, 14.75, 18.25];
+      const intersections = [];
+      sideRoads.forEach((x) => crossingRoads.forEach((z) => intersections.push(new THREE.Vector3(x, 0.08, z))));
+      KAMPUNG_H_ROADS.forEach((z) => intersections.push(new THREE.Vector3(KAMPUNG_CENTER_V_ROAD, 0.08, z)));
+      const nearest = (point) => intersections.reduce((best, candidate) =>
+        !best || candidate.distanceToSquared(point) < best.distanceToSquared(point) ? candidate : best, null);
+      const start = nearest(from);
+      const end = nearest(to);
+      const points = [];
+      const startApproach = new THREE.Vector3(start.x, 0.08, from.z);
+      if (startApproach.distanceToSquared(from) > 0.04) points.push(startApproach);
+      points.push(start);
+      if (Math.abs(start.x - end.x) > 0.1 && Math.abs(start.z - end.z) > 0.1) {
+        points.push(new THREE.Vector3(end.x, 0.08, start.z));
+      }
+      if (points[points.length - 1].distanceToSquared(end) > 0.04) points.push(end);
+      const endApproach = new THREE.Vector3(to.x, 0.08, end.z);
+      if (points[points.length - 1].distanceToSquared(endApproach) > 0.04) points.push(endApproach);
+      if (points[points.length - 1].distanceToSquared(to) > 0.04) points.push(to.clone());
+      return points;
+    }
+
     function pickVillagerBehavior(v) {
       const hour = (getDayMinutes(state.gameMinutes) / 60);
       const daySeed = state.day * 7 + Math.floor(state.gameMinutes) % 13;
+      const shoppingHour = hour >= 6 && hour < 23;
+      const openShops = shoppingHour ? state.kavlingPlots.filter((plot) =>
+        plot.status === 'built' && plot.staffHired && ['warung', 'indomart', 'alfa'].includes(plot.builtType) &&
+        state.simSeconds - (v.lastBusinessVisitAt?.[plot.id] ?? -Infinity) >= 240
+      ) : [];
+      if (openShops.length && Math.random() < 0.38) {
+        const nearestShops = openShops.slice().sort((a, b) =>
+          Math.hypot(a.x - v.mesh.position.x, a.z - v.mesh.position.z) - Math.hypot(b.x - v.mesh.position.x, b.z - v.mesh.position.z)
+        ).slice(0, Math.min(4, openShops.length));
+        const plot = pick(nearestShops);
+        const target = getFacilityWorldPoint(plot, 0, plot.spanD / 2 + 1.0, 0.08);
+        v.walkQueue = getKampungBusinessWalkway(v.mesh.position, target);
+        v.businessVisit = { plotId: plot.id, phase: 'approach', wait: 0 };
+        v.activity = 'walk';
+        v.role = 'Belanja Warung';
+        v.speed = rand(1.8, 2.5);
+        v.routineTimer = 120;
+        return;
+      }
+      v.businessVisit = null;
       const targets = [
         new THREE.Vector3(PERIM_W, 0.08, rand(-30, 10)),
         new THREE.Vector3(PERIM_E, 0.08, rand(-30, 10)),
@@ -6470,7 +6537,7 @@
         new THREE.Vector3(-30.5, 0.08, 10.9)  // Warung kiri
       ];
       const tgt = targets[(daySeed + Math.floor(Math.random() * targets.length)) % targets.length];
-      v.walkQueue = buildExteriorWaypoints(v.mesh.position, tgt);
+      v.walkQueue = getKampungBusinessWalkway(v.mesh.position, tgt);
       if (hour >= 5.5 && hour < 8.5 && Math.random() < 0.45) {
         v.activity = 'jog'; v.role = 'Jogging Pagi'; v.speed = 3.5;
       } else if (hour >= 18.5 || hour < 5.0) {
@@ -6494,6 +6561,18 @@
     function updateVillagerBehavior(v, dt) {
       const curMin = Math.floor(state.gameMinutes);
       v.routineTimer -= dt;
+      if (v.businessVisit?.phase === 'buying') {
+        v.businessVisit.wait -= dt;
+        v.activity = 'shop';
+        animateHuman(v, dt);
+        if (v.businessVisit.wait <= 0) {
+          v.lastBusinessVisitAt ||= {};
+          v.lastBusinessVisitAt[v.businessVisit.plotId] = state.simSeconds;
+          v.businessVisit = null;
+          v.routineTimer = 0;
+        }
+        return;
+      }
       if (v.walkQueue.length > 0 && v.speed > 0) {
         const tgt = v.walkQueue[0];
         const dx = tgt.x - v.mesh.position.x, dz = tgt.z - v.mesh.position.z;
@@ -6509,12 +6588,32 @@
           const moved = v.mesh.position.distanceTo(v.lastPos);
           if (moved < 0.008) {
             v.stuckTimer += dt;
-            if (v.stuckTimer > 2.5) { v.walkQueue = []; v.stuckTimer = 0; }
+            if (v.stuckTimer > 2.5) { v.walkQueue = []; v.businessVisit = null; v.stuckTimer = 0; }
           } else v.stuckTimer = 0;
           v.lastPos.copy(v.mesh.position);
         }
       }
       if (isNonTenantNpc(v)) clampNonTenantOutsideKos(v.mesh.position, 0.72);
+      if (v.businessVisit?.phase === 'approach' && v.walkQueue.length === 0) {
+        const plot = state.kavlingPlots.find((item) => item.id === v.businessVisit.plotId);
+        const hour = getDayMinutes(state.gameMinutes) / 60;
+        const shopOpen = plot?.builtType === 'warung' ? hour >= 6 && hour < 22 : hour >= 6 && hour < 23;
+        if (plot?.status === 'built' && plot.staffHired && shopOpen) {
+          const shopName = KAVLING_UPGRADES[plot.builtType]?.name || 'Warung';
+          v.businessVisit.phase = 'buying';
+          v.businessVisit.wait = rand(2.2, 5.0);
+          v.activity = 'shop';
+          v.currentActivityLabel = `Belanja di ${shopName}`;
+          v.speed = 0;
+          const action = plot.builtType === 'warung' ? 'Pembelian kebutuhan warga kampung' : 'Transaksi belanja warga kampung';
+          recordKavlingBusinessTransaction(plot, getKavlingBusinessTransactionAmount(plot.builtType), action);
+        } else {
+          v.businessVisit = null;
+          v.routineTimer = 0;
+        }
+        animateHuman(v, dt);
+        return;
+      }
       if (v.walkQueue.length === 0 && (v.routineTimer <= 0 || v.lastBehaviorMin !== curMin)) {
         v.lastBehaviorMin = curMin;
         pickVillagerBehavior(v);
@@ -6583,10 +6682,14 @@
       state.slametNpc = slamet;
 
       // Warga sekitar komplek (selalu di luar pagar kos)
-      const villagerSpots = [
-        [-23.4, 11.2], [25.4, 11.2], [-23.4, -14.0], [25.4, -16.0],
-        [-8.0, -35.5], [14.0, -35.5], [31.5, 11.0], [-29.5, 11.0]
-      ];
+      const villagerSpots = [];
+      const villagerStreetBands = [-98, -73, -48, -23, 2];
+      KAMPUNG_V_ROADS.forEach((roadX, roadIndex) => {
+        villagerStreetBands.forEach((streetZ, bandIndex) => {
+          const side = (roadIndex + bandIndex) % 2 === 0 ? -1 : 1;
+          villagerSpots.push([roadX + side * 2.9, streetZ]);
+        });
+      });
       villagerSpots.forEach(([vx, vz], i) => {
         const isF = i % 2 === 1;
         const name = `${pick(isF ? FIRST_NAMES_F : FIRST_NAMES_M)} ${pick(LAST_NAMES)}`;
@@ -6639,81 +6742,60 @@
     }
 
     function spawnKampungMotoRiders() {
-      // Pengendara motor aktif berlalu lalang di jalan kampung (vertikal, tengah belakang kos, & horizontal!)
+      // Jalur motor membentuk loop kampung yang tersambung ke jalan raya utama.
       state.kampungRiders = [];
       const motoPalette = [0xdc2626, 0x0f172a, 0x0284c7, 0xf59e0b, 0x16a34a, 0x7c3aed, 0x475569];
-      const vPaths = [-48.2, -23.2, 25.2, 50.2, 75.2];
-      const hPaths = [-35.4, -60.4, -85.4];
+      const forwardLoop = (westX, eastX) => [
+        new THREE.Vector3(westX - 0.78, 0.08, -108),
+        new THREE.Vector3(westX - 0.78, 0.08, 9.4),
+        new THREE.Vector3(westX - 0.78, 0.08, 18.25),
+        new THREE.Vector3(eastX + 0.78, 0.08, 18.25),
+        new THREE.Vector3(eastX + 0.78, 0.08, 9.4),
+        new THREE.Vector3(eastX + 0.78, 0.08, -108),
+        new THREE.Vector3(eastX + 0.78, 0.08, -110.18),
+        new THREE.Vector3(westX - 0.78, 0.08, -110.18)
+      ];
+      const reverseLoop = (westX, eastX) => [
+        new THREE.Vector3(eastX - 0.78, 0.08, -108),
+        new THREE.Vector3(eastX - 0.78, 0.08, 9.4),
+        new THREE.Vector3(eastX - 0.78, 0.08, 14.75),
+        new THREE.Vector3(westX + 0.78, 0.08, 14.75),
+        new THREE.Vector3(westX + 0.78, 0.08, 9.4),
+        new THREE.Vector3(westX + 0.78, 0.08, -108),
+        new THREE.Vector3(westX + 0.78, 0.08, -108.62),
+        new THREE.Vector3(eastX - 0.78, 0.08, -108.62)
+      ];
 
-      // 8 pengendara di jalan vertikal kampung
-      for (let i = 0; i < 8; i++) {
-        const roadX = vPaths[i % vPaths.length];
-        const dir = i % 2 === 0 ? 1 : -1;
-        const laneX = roadX + (dir === 1 ? -0.78 : 0.78);
-        const startZ = dir === 1 ? rand(-95, -15) : rand(-5, 8);
+      // 16 pengendara tersebar pada lima pasang gang dan lewat jalan raya.
+      for (let i = 0; i < 16; i++) {
+        const pairIndex = Math.floor(i / 2) % (KAMPUNG_V_ROADS.length - 1);
+        const westX = KAMPUNG_V_ROADS[pairIndex];
+        const eastX = KAMPUNG_V_ROADS[pairIndex + 1];
+        const pathPoints = i % 2 === 0 ? forwardLoop(westX, eastX) : reverseLoop(westX, eastX);
+        const pathIndex = Math.floor(Math.random() * pathPoints.length);
+        const previous = pathPoints[(pathIndex + pathPoints.length - 1) % pathPoints.length];
+        const target = pathPoints[pathIndex];
+        const progress = rand(0.12, 0.88);
         const moto = buildMotorcycleMesh(pick(motoPalette));
         const rider = createRealisticHuman({
-          name: `${pick(FIRST_NAMES_M)} ${pick(LAST_NAMES)}`,
+          name: pick(i % 2 ? FIRST_NAMES_F : FIRST_NAMES_M) + ' ' + pick(LAST_NAMES),
           role: 'Pengendara Motor Kampung', room: 'Jalan Kampung', job: pick(JOBS),
-          gender: Math.random() < 0.35 ? 'F' : 'M', shirt: pick(SHIRT_COLORS),
+          gender: i % 2 ? 'F' : 'M', shirt: pick(SHIRT_COLORS),
           helmet: true, activity: 'ride', isTenant: false
         });
         rider.mesh.position.set(0, 0.34, -0.18);
         moto.add(rider.mesh);
-        moto.position.set(laneX, 0.02, startZ);
-        moto.rotation.y = dir === 1 ? 0 : Math.PI;
+        moto.position.set(
+          previous.x + (target.x - previous.x) * progress,
+          0.02,
+          previous.z + (target.z - previous.z) * progress
+        );
+        moto.rotation.y = Math.atan2(target.x - previous.x, target.z - previous.z);
         scene.add(moto);
-        state.kampungRiders.push({
-          mesh: moto, axis: 'z', dir, lane: laneX, min: -108, max: 9.0, speed: rand(3.6, 6.0), rider
-        });
-      }
-
-      // 2 pengendara di jalan tengah belakang komplek kos (X = 1.0, Z: -108 .. -35.4)
-      for (let i = 0; i < 2; i++) {
-        const dir = i === 0 ? 1 : -1;
-        const laneX = KAMPUNG_CENTER_V_ROAD + (dir === 1 ? -0.78 : 0.78);
-        const moto = buildMotorcycleMesh(pick(motoPalette));
-        const rider = createRealisticHuman({
-          name: `${pick(FIRST_NAMES_F)} ${pick(LAST_NAMES)}`,
-          role: 'Pengendara Motor Kampung', room: 'Jalan Kampung Belakang', job: pick(JOBS),
-          gender: 'F', shirt: pick(SHIRT_COLORS), helmet: true, activity: 'ride', isTenant: false
-        });
-        rider.mesh.position.set(0, 0.34, -0.18);
-        moto.add(rider.mesh);
-        moto.position.set(laneX, 0.02, dir === 1 ? -95 : -42);
-        moto.rotation.y = dir === 1 ? 0 : Math.PI;
-        scene.add(moto);
-        state.kampungRiders.push({
-          mesh: moto, axis: 'z', dir, lane: laneX, min: -108, max: -35.8, speed: rand(3.4, 5.2), rider
-        });
-      }
-
-      // 6 pengendara di jalan horizontal kampung (Z = -35.4, -60.4, -85.4)
-      for (let i = 0; i < 6; i++) {
-        const roadZ = hPaths[i % hPaths.length];
-        const dir = i % 2 === 0 ? 1 : -1;
-        const laneZ = roadZ + (dir === 1 ? 0.78 : -0.78);
-        const moto = buildMotorcycleMesh(pick(motoPalette));
-        const rider = createRealisticHuman({
-          name: `${pick(FIRST_NAMES_M)} ${pick(LAST_NAMES)}`,
-          role: 'Pengendara Motor Kampung', room: 'Gang Kampung', job: pick(JOBS),
-          gender: Math.random() < 0.3 ? 'F' : 'M', shirt: pick(SHIRT_COLORS),
-          helmet: true, activity: 'ride', isTenant: false
-        });
-        rider.mesh.position.set(0, 0.34, -0.18);
-        moto.add(rider.mesh);
-        moto.position.set(rand(-75, 75), 0.02, laneZ);
-        moto.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
-        scene.add(moto);
-        state.kampungRiders.push({
-          mesh: moto, axis: 'x', dir, lane: laneZ, min: -92, max: 92, speed: rand(3.8, 6.2), rider
-        });
+        state.kampungRiders.push({ mesh: moto, pathPoints, pathIndex, speed: rand(3.8, 6.2), rider });
       }
     }
 
-    /* =====================================================================
-     * 13. EKONOMI, WASSAP, PELAMAR, UPGRADE, PROMO, & KEBIASAAN PENGHUNI
-     * ===================================================================== */
     function ensureDailyMissionBoard() {
       if (!state.rooms.length) return false;
       const progression = state.progression;
@@ -7983,7 +8065,8 @@
         gender: app.gender, shirt: app.shirt, skin: app.skin, hijab: app.hijab,
         activity: 'ride', roomLabel: rm.label, isTenant: true, mood: 92, habit: app.habit
       });
-      npc.satisfaction = 92;
+      npc.satisfaction = Math.round(Math.max(74, Math.min(98, (Number(npc.mood) || 88) + rand(-8, 9))));
+      npc.lastSatisfactionDay = state.day;
       npc.rentArrears = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
@@ -8720,6 +8803,14 @@
     function updateTenantRoutine(t, dt) {
       const rm = state.rooms.find((r) => r.tenant === t);
       if (!rm) return;
+      if (t.lastSatisfactionDay !== state.day) {
+        t.lastSatisfactionDay = state.day;
+        const comfort = Object.entries({ kasur: 1, meja: 0.5, ac: 2, tv: 0.5, wifi: 1.5, kompor: 0.5 })
+          .reduce((sum, [key, value]) => sum + (rm.upgrades?.[key] ? value : 0), 0);
+        const dailyStress = (t.rentArrears > 0 ? 4 : 0) + (rm.guestViolation ? 2 : 0) + (rm.trashPiles?.length ? 1.5 : 0);
+        t.satisfaction = Math.max(42, Math.min(100, Math.round((Number(t.satisfaction) || 88) + rand(-3, 3) + comfort - dailyStress)));
+        scheduleAutoSave();
+      }
       if (t.foodDeliveryState) {
         updateTenantFoodDelivery(t, rm, dt);
         animateHuman(t, dt);
@@ -9075,6 +9166,12 @@
         if (state.securityHired) {
           recordTransaction(-SECURITY_MONTHLY_SALARY, `Gaji Bulanan Security (${state.securityNpc?.name || 'Satpam'})`, 'expense', 'opex');
         }
+        state.kavlingPlots.forEach((plot) => {
+          const cfg = KAVLING_UPGRADES[plot.builtType];
+          if (plot.status === 'built' && plot.staffHired && cfg?.workerMonthlySalary) {
+            recordTransaction(-cfg.workerMonthlySalary, `Gaji Bulanan Pekerja ${cfg.name} Kavling #${plot.num}`, 'expense', 'opex');
+          }
+        });
         const net = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
         const margin = state.monthlyRev > 0 ? Math.round((net / state.monthlyRev) * 100) : 0;
         state.pnlHistory.unshift({
@@ -11483,14 +11580,42 @@
           // Update pengendara motor di jalan kampung (bukan hanya orang jalan kaki!)
           for (let i = 0; i < state.kampungRiders.length; i++) {
             const kr = state.kampungRiders[i];
-            if (kr.axis === 'z') {
-              kr.mesh.position.z += kr.dir * kr.speed * realDt;
-              if (kr.dir === 1 && kr.mesh.position.z > kr.max) kr.mesh.position.z = kr.min;
-              if (kr.dir === -1 && kr.mesh.position.z < kr.min) kr.mesh.position.z = kr.max;
-            } else {
-              kr.mesh.position.x += kr.dir * kr.speed * realDt;
-              if (kr.dir === 1 && kr.mesh.position.x > kr.max) kr.mesh.position.x = kr.min;
-              if (kr.dir === -1 && kr.mesh.position.x < kr.min) kr.mesh.position.x = kr.max;
+            let remaining = kr.speed * realDt;
+            let guard = 0;
+            while (remaining > 0.001 && guard++ < 12) {
+              const target = kr.pathPoints[kr.pathIndex];
+              const dx = target.x - kr.mesh.position.x;
+              const dz = target.z - kr.mesh.position.z;
+              const distance = Math.hypot(dx, dz);
+              if (distance < 0.01) {
+                kr.pathIndex = (kr.pathIndex + 1) % kr.pathPoints.length;
+                continue;
+              }
+              const step = Math.min(distance, remaining);
+              const nextX = kr.mesh.position.x + (dx / distance) * step;
+              const nextZ = kr.mesh.position.z + (dz / distance) * step;
+              let blocked = false;
+              const wouldOverlap = (other, minGap) => {
+                const currentGap = Math.hypot(kr.mesh.position.x - other.x, kr.mesh.position.z - other.z);
+                const nextGap = Math.hypot(nextX - other.x, nextZ - other.z);
+                return nextGap < minGap && nextGap < currentGap;
+              };
+              for (const vehicle of state.vehicles) {
+                if (wouldOverlap(vehicle.mesh.position, vehicle.isCar ? 3.1 : 1.8)) { blocked = true; break; }
+              }
+              if (!blocked) {
+                for (let otherIndex = 0; otherIndex < state.kampungRiders.length; otherIndex++) {
+                  if (otherIndex === i) continue;
+                  const other = state.kampungRiders[otherIndex];
+                  if (wouldOverlap(other.mesh.position, 1.7)) { blocked = true; break; }
+                }
+              }
+              if (blocked) break;
+              kr.mesh.position.x = nextX;
+              kr.mesh.position.z = nextZ;
+              kr.mesh.rotation.y = Math.atan2(dx, dz);
+              remaining -= step;
+              if (step >= distance - 0.001) kr.pathIndex = (kr.pathIndex + 1) % kr.pathPoints.length;
             }
           }
 
@@ -11521,6 +11646,13 @@
               const gapAhead = (other.mesh.position.x - previousX) * v.dir;
               if (gapAhead <= 0) continue;
               const safeGap = halfLength + (other.isCar ? 2.25 : 0.82) + 0.55;
+              travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+            }
+            for (const rider of state.kampungRiders) {
+              if (Math.abs(v.mesh.position.z - rider.mesh.position.z) >= halfWidth + 0.5) continue;
+              const gapAhead = (rider.mesh.position.x - previousX) * v.dir;
+              if (gapAhead <= 0) continue;
+              const safeGap = halfLength + 0.82 + 0.55;
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
             const nextX = previousX + v.dir * travel;
@@ -12078,6 +12210,7 @@
           habitId: rm.tenant.habit?.id || 'tenang',
           mood: rm.tenant.mood || 90,
           satisfaction: Number.isFinite(Number(rm.tenant.satisfaction)) ? Number(rm.tenant.satisfaction) : 92,
+          lastSatisfactionDay: Number.isFinite(Number(rm.tenant.lastSatisfactionDay)) ? Number(rm.tenant.lastSatisfactionDay) : state.day,
           dayOff: rm.tenant.dayOff ?? 6,
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
@@ -12100,6 +12233,7 @@
           marketPrice: p.marketPrice,
           lastOwnerMsg: p.lastOwnerMsg,
           builtType: p.builtType,
+          staffHired: Boolean(p.staffHired),
           x: p.x, z: p.z, rot: p.rot,
           spanW: p.spanW, spanD: p.spanD,
           mergedNums: (p.mergedIds || []).map((id) => state.kavlingPlots.find((x) => x.id === id)?.num).filter(Boolean),
@@ -12569,6 +12703,7 @@
             }
             p.builtType = sp.builtType || null;
             p.status = sp.status === 'built' && p.builtType ? 'built' : 'foundation';
+            p.staffHired = p.status === 'built' && Boolean(sp.staffHired);
             if (p.status === 'built') {
               const bMesh = createBuiltFacilityMesh(p.builtType, p.spanW, p.spanD);
               bMesh.position.set(p.x, 0, p.z); bMesh.rotation.y = p.rot;
@@ -12631,6 +12766,7 @@
                 mood: st.mood || 90, habit, dayOff: st.dayOff ?? 6
               });
               npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
+              npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
               npc.lastChoreDay = st.lastChoreDay ?? -99;
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
