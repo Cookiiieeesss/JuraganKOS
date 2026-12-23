@@ -8788,7 +8788,7 @@
       root.innerHTML = `
         <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br ${isBank ? 'from-slate-900 via-blue-950 to-slate-900' : 'from-slate-950 via-rose-950 to-slate-900'} p-3 space-y-3 text-xs">
           <header class="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
-            <button id="loan-home-btn" class="game-btn h-8 w-8 rounded-xl bg-white/10 text-lg text-white" aria-label="Kembali ke home">â€¹</button>
+            <button id="loan-home-btn" class="game-btn h-8 w-8 rounded-xl bg-white/10 text-lg text-white" aria-label="Kembali ke home">&#8249;</button>
             <div class="min-w-0 flex-1">
               <div class="font-black text-white">${isBank ? 'Pinjaman KosBank' : 'Dana Kilat • Pinjol'}</div>
               <div class="text-[9px] text-slate-300">${isBank ? 'Agunan dan tanpa agunan' : 'Tenor 14 hari sampai 12 bulan'}</div>
@@ -8833,7 +8833,7 @@
               </label>
               <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(pinjolTerms?.totalPayment || 0)}</b>.<br>
-                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> Ã— ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.
+                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> &#215; ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.
               </div>
               <button id="pinjol-loan-apply" class="game-btn w-full rounded-xl bg-rose-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
               <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat WhatsApp mulai H-14.</div>
