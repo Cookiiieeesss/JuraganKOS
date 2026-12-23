@@ -38,8 +38,8 @@ test('the blue outline defines a compact map with four side plots and three back
   assert.match(indexHtml, /new THREE\.BoxGeometry\(curbWidth, curbHeight, length\)/);
   assert.match(indexHtml, /MAT\.kanstin/);
   assert.doesNotMatch(indexHtml, /const hGateXs = \[KAMPUNG_MAP_BOUNDS\.minX, KAMPUNG_MAP_BOUNDS\.maxX\]/);
-  assert.match(indexHtml, /Match the closer Kos and night-market framing from the supplied screenshot/);
-  assert.match(indexHtml, /return new THREE\.Vector3\(36 \* scale, 54 \* scale, 63 \* scale\)/);
+  assert.match(indexHtml, /Keep the Kos and night market prominent at the player's pinned zoom/);
+  assert.match(indexHtml, /return new THREE\.Vector3\(25\.2 \* scale, 37\.8 \* scale, 44\.1 \* scale\)/);
   assert.match(indexHtml, /const DEFAULT_CAM_TGT = new THREE\.Vector3\(1\.0, 0\.5, -14\.0\)/);
   assert.match(indexHtml, /const getPinnedCameraDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\)/);
   assert.match(indexHtml, /controls\.enableZoom = false/);

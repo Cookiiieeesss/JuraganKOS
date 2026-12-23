@@ -1808,8 +1808,8 @@
     const getResponsiveCamOffset = () => {
       const aspect = window.innerWidth / Math.max(1, window.innerHeight);
       const scale = aspect < 0.8 ? 1.42 : aspect < 1.15 ? 1.18 : 1.0;
-      // Match the closer Kos and night-market framing from the supplied screenshot.
-      return new THREE.Vector3(36 * scale, 54 * scale, 63 * scale);
+      // Keep the Kos and night market prominent at the player's pinned zoom.
+      return new THREE.Vector3(25.2 * scale, 37.8 * scale, 44.1 * scale);
     };
     const getPinnedCameraDistance = () => getResponsiveCamOffset().length();
     const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -14.0);
