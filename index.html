@@ -2754,7 +2754,26 @@
           if (Math.abs(localX) < width / 2 + bodyRadius && Math.abs(localZ) < depth / 2 + bodyRadius) return true;
         }
       }
-      if (mover === actor?.mesh) {
+      if (mover !== actor?.mesh) {
+        const vehicles = [
+          ...(state.vehicles || []).map((vehicle) => ({
+            position: vehicle.mesh.position,
+            radius: vehicle.isCar ? 1.25 : 0.58,
+            minGap: vehicle.isCar ? 3.0 : 1.6
+          })),
+          ...(state.kampungRiders || []).map((rider) => ({
+            position: rider.mesh.position,
+            radius: 0.58,
+            minGap: 1.6
+          }))
+        ];
+        for (const other of vehicles) {
+          const minimumGap = Math.max(other.minGap, 0.62 + other.radius + 0.25);
+          const beforeGap = Math.hypot(from.x - other.position.x, from.z - other.position.z);
+          const afterGap = Math.hypot(to.x - other.position.x, to.z - other.position.z);
+          if (afterGap < minimumGap && afterGap < beforeGap - 0.015) return true;
+        }
+      } else {
         const actors = new Set([
           ...(state.npcs || []),
           ...(state.kavlingPlots || []).flatMap((plot) => [plot.businessWorker, ...(plot.businessActors || [])].filter(Boolean))
@@ -2791,8 +2810,9 @@
       // choose opposite world-space sides instead of mirroring into a deadlock.
       const side = 1;
       const detourStep = step * 0.72;
-      const candidates = [
-        { x: position.x + directionX * step, z: position.z + directionZ * step },
+      const direct = { x: position.x + directionX * step, z: position.z + directionZ * step };
+      const candidates = mover !== actor?.mesh ? [direct] : [
+        direct,
         { x: position.x + directionX * step * 0.7 + sideX * detourStep, z: position.z + directionZ * step * 0.7 + sideZ * detourStep },
         { x: position.x + sideX * detourStep, z: position.z + sideZ * detourStep },
         { x: position.x + directionX * step * 0.7 - sideX * detourStep, z: position.z + directionZ * step * 0.7 - sideZ * detourStep },
@@ -6771,7 +6791,7 @@
     // Rutinitas warga kampung berubah berkala dan sesekali berbelanja di usaha yang buka.
     function getKampungBusinessWalkway(from, to) {
       const sideRoads = KAMPUNG_V_ROADS;
-      const crossingRoads = [...KAMPUNG_H_ROADS, 9.4, 14.75, 18.25];
+      const crossingRoads = [...KAMPUNG_H_ROADS, 11.15];
       const intersections = [];
       sideRoads.forEach((x) => crossingRoads.forEach((z) => intersections.push(new THREE.Vector3(x, 0.08, z))));
       KAMPUNG_H_ROADS.forEach((z) => intersections.push(new THREE.Vector3(KAMPUNG_CENTER_V_ROAD, 0.08, z)));
@@ -7006,7 +7026,7 @@
       }
       for (let i = 0; i < 4; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneZ = dir === 1 ? 20.0 : 13.30;
+        const laneZ = dir === 1 ? 18.15 : 14.95;
         const moto = buildMotorcycleMesh(pick([0xdc2626, 0x0f172a, 0x0284c7, 0xf59e0b]));
         const rider = createRealisticHuman({
           name: 'Pengendara', role: 'Pengendara Jalan Raya', room: 'Jalan Raya',
@@ -7032,8 +7052,8 @@
       const forwardLoop = (westX, eastX) => [
         new THREE.Vector3(westX - 0.78, 0.08, -108),
         new THREE.Vector3(westX - 0.78, 0.08, 9.4),
-        new THREE.Vector3(westX - 0.78, 0.08, 10.15),
-        new THREE.Vector3(eastX + 0.78, 0.08, 10.15),
+        new THREE.Vector3(westX - 0.78, 0.08, 18.15),
+        new THREE.Vector3(eastX + 0.78, 0.08, 18.15),
         new THREE.Vector3(eastX + 0.78, 0.08, 9.4),
         new THREE.Vector3(eastX + 0.78, 0.08, -108),
         new THREE.Vector3(eastX + 0.78, 0.08, -110.18),
@@ -7042,8 +7062,8 @@
       const reverseLoop = (westX, eastX) => [
         new THREE.Vector3(eastX - 0.78, 0.08, -108),
         new THREE.Vector3(eastX - 0.78, 0.08, 9.4),
-        new THREE.Vector3(eastX - 0.78, 0.08, 12.15),
-        new THREE.Vector3(westX + 0.78, 0.08, 12.15),
+        new THREE.Vector3(eastX - 0.78, 0.08, 14.95),
+        new THREE.Vector3(westX + 0.78, 0.08, 14.95),
         new THREE.Vector3(westX + 0.78, 0.08, 9.4),
         new THREE.Vector3(westX + 0.78, 0.08, -108),
         new THREE.Vector3(westX + 0.78, 0.08, -108.62),

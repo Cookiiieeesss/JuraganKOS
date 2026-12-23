@@ -13,15 +13,25 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.match(indexHtml, /function moveFacilityVisitor[\s\S]{0,220}actor\.businessEmployee \|\| actor\.facilityOpenAccess/);
   assert.match(indexHtml, /function updateVillagerBehavior[\s\S]{0,900}moveNpcTowardPoint\(v, tgt, dt, v\.speed\)/);
   assert.match(indexHtml, /const side = 1;\s*const detourStep = step \* 0\.72/);
-  assert.match(indexHtml, /const candidates = \[[\s\S]{0,500}sideX \* detourStep/);
+  assert.ok(indexHtml.includes('const candidates = mover !== actor?.mesh ? [direct] : ['));
+  assert.match(indexHtml, /sideX \* detourStep/);
+  assert.match(indexHtml, /if \(mover !== actor\?\.mesh\) \{\s*const vehicles = \[/);
 });
 
 test('NPC traffic avoids the highway lanes and keeps opposite kampung directions separated', () => {
   assert.match(indexHtml, /const laneZ = dir === 1 \? 18\.15 : 14\.95/);
-  assert.match(indexHtml, /const laneZ = dir === 1 \? 20\.0 : 13\.30/);
-  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 10\.15\)/);
-  assert.match(indexHtml, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 12\.15\)/);
+  assert.doesNotMatch(indexHtml, /const laneZ = dir === 1 \? 20\.0 : 13\.30/);
+  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.15\)/);
+  assert.match(indexHtml, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 14\.95\)/);
   assert.match(indexHtml, /wouldOverlap\(other\.mesh\.position, 1\.3\)/);
+  assert.match(indexHtml, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, 11\.15\]/);
+  assert.doesNotMatch(indexHtml, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, 9\.4/);
+});
+
+test('tenant motorcycles and food couriers follow separate marked entrance paths', () => {
+  assert.match(indexHtml, /function buildPathFromWestRoadToGate\(isMoto = false\)[\s\S]{0,500}new THREE\.Vector3\(GATE_CENTER_X, 0\.05, 18\.25\)[\s\S]{0,400}BLUE_PATH_PARKING_Z/);
+  assert.match(indexHtml, /courier\.walkQueue = \[[\s\S]{0,400}new THREE\.Vector3\(GATE_CENTER_X, 0\.05, 18\.25\)[\s\S]{0,500}securityBoundary/);
+  assert.match(indexHtml, /pickupMethod: state\.securityLevel === 0 \? 'meet-at-foundation' : 'meet-at-post'/);
 });
 
 test('each Trash Center sits to the right of its block and tenants follow the front walkway', () => {

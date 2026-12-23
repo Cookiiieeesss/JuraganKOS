@@ -120,8 +120,8 @@ test('Trash Center is an additional paid block upgrade and tenants carry collect
 
 test('kampung motorcycles use continuous road loops with a highway connection', () => {
   assert.match(indexHtml, /const forwardLoop = \(westX, eastX\) => \[/);
-  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 10\.15\)/);
-  assert.match(indexHtml, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 12\.15\)/);
+  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.15\)/);
+  assert.match(indexHtml, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 14\.95\)/);
   assert.match(indexHtml, /\(KAMPUNG_V_ROADS\.length - 1\) \* 2/);
   assert.match(indexHtml, /pathPoints, pathIndex, speed/);
   assert.match(indexHtml, /kr\.pathIndex = \(kr\.pathIndex \+ 1\) % kr\.pathPoints\.length/);
