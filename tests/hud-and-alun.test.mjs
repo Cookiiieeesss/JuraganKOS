@@ -45,6 +45,36 @@ test('game dropdowns are themed and loan amount and tenor use fixed choices', ()
   assert.match(indexHtml, /<select id="bank-loan-months" class="game-select game-select-bank w-full">\$\{bankTenorOptions\}/);
   assert.match(indexHtml, /<select id="pinjol-loan-amount" class="game-select game-select-pinjol w-full">\$\{amountOptions\}/);
   assert.match(indexHtml, /<select id="pinjol-tenor-days" class="game-select game-select-pinjol w-full">\$\{pinjolTenorOptions\}/);
+  assert.match(indexHtml, /<select id="gold-trade-amount" class="game-select game-select-gold w-full">\$\{goldAmountOptions\}/);
+  assert.match(indexHtml, /goldTradeAmount\?\.addEventListener\('change', updateGoldTradePreview\)/);
+});
+
+test('Pak Slamet returns home at 18.00 and walks back to the gate at 06.00', () => {
+  assert.match(indexHtml, /function updatePakSlamet\(npc, dt\)/);
+  assert.match(indexHtml, /const goingHome = hour >= 18 \|\| hour < 6/);
+  assert.match(indexHtml, /slamet\.isPakSlamet = true/);
+  assert.match(indexHtml, /npc\.currentActivityLabel = goingHome \? 'Pulang ke rumah \(18\.00–06\.00\)'/);
+  assert.match(indexHtml, /state\.slametNpc = slamet/);
+});
+
+test('hired night security patrols blocks and sweeps corners with a working flashlight', () => {
+  assert.match(indexHtml, /function updateNightSecurityPatrol\(guard, dt\)/);
+  assert.match(indexHtml, /const nightShift = state\.securityHired && state\.securityNpc && \(hour >= 22 \|\| hour < 6\)/);
+  assert.match(indexHtml, /guard\.flashlightSpot\.target\.position\.set\(tx, 0\.65, tz\)/);
+  assert.match(indexHtml, /guard\.flashlightSpot\.intensity = 18/);
+  assert.match(indexHtml, /n\.activity === 'patrol'/);
+});
+
+test('built businesses restore reusable visitors with shop, prayer, and sports routines', () => {
+  assert.match(indexHtml, /function ensureKavlingBusinessVisitors\(plot\)/);
+  assert.match(indexHtml, /function clearKavlingBusinessVisitors\(plot\)/);
+  assert.match(indexHtml, /function updateKavlingBusinessVisitors\(dt\)/);
+  assert.match(indexHtml, /actor\.activity = 'pray'/);
+  assert.match(indexHtml, /actor\.activity = 'shop'/);
+  assert.match(indexHtml, /actor\.activity = 'game'/);
+  assert.match(indexHtml, /actor\.activity = 'jog'/);
+  assert.match(indexHtml, /updateKavlingBusinessVisitors\(realDt\)/);
+  assert.match(indexHtml, /ensureKavlingBusinessVisitors\(p\)/);
 });
 
 test('tenant room labels and detail card show a saved satisfaction indicator', () => {

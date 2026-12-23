@@ -204,6 +204,7 @@
     select.game-select-sm { min-height: 30px; padding: 4px 27px 4px 8px; border-radius: 9px; font-size: 10px; }
     select.game-select-bank { --select-accent: #7dd3fc; border-color: rgba(125, 211, 252, 0.34); }
     select.game-select-pinjol { --select-accent: #fb7185; border-color: rgba(251, 113, 133, 0.36); }
+    select.game-select-gold { --select-accent: #fbbf24; border-color: rgba(251, 191, 36, 0.42); }
 
     @keyframes clockPulse {
       0% { transform: scale(1); color: #fde047; }
@@ -4506,6 +4507,7 @@
       bMesh.rotation.y = plot.rot;
       scene.add(bMesh);
       plot.mesh = bMesh;
+      ensureKavlingBusinessVisitors(plot);
 
       if (plot.hitMesh) {
         scene.remove(plot.hitMesh);
@@ -4523,6 +4525,205 @@
       updateHUD();
       if (state.selectedPlotId === plot.id) updateKavlingCard(plot);
       renderPhoneIfOpen();
+    }
+
+    function getFacilityWorldPoint(plot, localX, localZ, y = 0.08) {
+      const c = Math.cos(plot.rot || 0);
+      const s = Math.sin(plot.rot || 0);
+      return new THREE.Vector3(plot.x + localX * c + localZ * s, y, plot.z - localX * s + localZ * c);
+    }
+
+    function createFacilityVisitor(plot, index, count, activity = 'idle') {
+      const female = index % 2 === 1;
+      const visitor = createRealisticHuman({
+        name: `${pick(female ? FIRST_NAMES_F : FIRST_NAMES_M)} ${pick(LAST_NAMES)}`,
+        role: 'Pengunjung Usaha', room: KAVLING_UPGRADES[plot.builtType]?.name || 'Usaha Kampung',
+        job: 'Warga sekitar', gender: female ? 'F' : 'M', shirt: pick(SHIRT_COLORS),
+        skin: pick(SKIN_TONES), hijab: female && Math.random() < 0.55,
+        activity, isTenant: false
+      });
+      const clickIdx = clickables.indexOf(visitor.hitMesh);
+      if (clickIdx !== -1) clickables.splice(clickIdx, 1);
+      visitor.hitMesh.userData.npc = null;
+      visitor.mesh.visible = false;
+      visitor.facilityIndex = index;
+      visitor.facilityCount = count;
+      visitor.facilityPhase = 'waiting';
+      visitor.facilityTimer = 0;
+      visitor.nextFacilityVisit = state.simSeconds + rand(15, 110) + index * 32;
+      visitor.speed = 1.6;
+      visitor.mesh.position.copy(getFacilityWorldPoint(plot, 0, plot.spanD / 2 + 3, 0.08));
+      scene.add(visitor.mesh);
+      return visitor;
+    }
+
+    function ensureKavlingBusinessVisitors(plot) {
+      if (!plot || plot.status !== 'built' || !KAVLING_UPGRADES[plot.builtType] || plot.businessActors) return;
+      const type = plot.builtType;
+      const isSport = ['padel', 'futsal', 'minisoccer'].includes(type);
+      const count = type === 'mushola' ? 3 : isSport ? 4 : 2;
+      plot.businessActors = Array.from({ length: count }, (_, index) => createFacilityVisitor(plot, index, count, isSport ? 'game' : 'idle'));
+      if (isSport) {
+        plot.businessActors.forEach((actor, index) => {
+          actor.mesh.visible = true;
+          const paddle = new THREE.Group();
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.30, 0.045), new THREE.MeshStandardMaterial({ color: index % 2 ? 0x38bdf8 : 0xf97316, roughness: 0.45 }));
+          head.position.y = -0.12;
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.19, 7), MAT.woodDark);
+          handle.position.y = -0.34;
+          paddle.add(head, handle);
+          actor.sportsPaddle = paddle;
+          actor.armR.add(paddle);
+          paddle.visible = type === 'padel';
+          actor.activity = 'jog';
+          actor.sportTarget = getFacilityWorldPoint(plot, (index % 2 ? 1 : -1) * plot.spanW * 0.22, (index < 2 ? -1 : 1) * plot.spanD * 0.22, 0.34);
+          actor.mesh.position.copy(actor.sportTarget);
+          actor.sportPause = 0;
+          actor.hideGameProp = true;
+        });
+        const ballMaterial = new THREE.MeshStandardMaterial({
+          color: type === 'padel' ? 0xd9f549 : 0xf8fafc,
+          roughness: 0.55,
+          emissive: type === 'padel' ? 0x718513 : 0x111827,
+          emissiveIntensity: 0.15
+        });
+        plot.businessBall = new THREE.Mesh(new THREE.SphereGeometry(type === 'padel' ? 0.13 : 0.19, 12, 10), ballMaterial);
+        plot.businessBall.position.copy(getFacilityWorldPoint(plot, 0, 0, 0.5));
+        plot.businessBall.castShadow = true;
+        scene.add(plot.businessBall);
+      }
+    }
+
+    function clearKavlingBusinessVisitors(plot) {
+      if (plot.businessActors) {
+        plot.businessActors.forEach((actor) => {
+          if (actor.hitMesh) {
+            const index = clickables.indexOf(actor.hitMesh);
+            if (index !== -1) clickables.splice(index, 1);
+          }
+          if (actor.mesh?.parent) actor.mesh.parent.remove(actor.mesh);
+        });
+      }
+      if (plot.businessBall?.parent) plot.businessBall.parent.remove(plot.businessBall);
+      plot.businessActors = null;
+      plot.businessBall = null;
+    }
+
+    function isMusholaPrayerTime(hour) {
+      return (hour >= 4.8 && hour < 5.5) || (hour >= 11.8 && hour < 13.1)
+        || (hour >= 14.8 && hour < 16.0) || (hour >= 17.7 && hour < 19.0)
+        || (hour >= 19.4 && hour < 21.4);
+    }
+
+    function moveFacilityVisitor(actor, target, dt, speed = actor.speed) {
+      const dx = target.x - actor.mesh.position.x;
+      const dz = target.z - actor.mesh.position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.16) {
+        actor.mesh.position.y += (target.y - actor.mesh.position.y) * Math.min(1, dt * 8);
+        return true;
+      }
+      const step = Math.min(distance, speed * dt);
+      actor.mesh.position.x += (dx / distance) * step;
+      actor.mesh.position.z += (dz / distance) * step;
+      actor.mesh.position.y += (target.y - actor.mesh.position.y) * Math.min(1, dt * 8);
+      actor.mesh.rotation.y = Math.atan2(dx, dz);
+      return false;
+    }
+
+    function updateKavlingBusinessVisitors(dt) {
+      const hour = getDayMinutes(state.gameMinutes) / 60;
+      state.kavlingPlots.forEach((plot) => {
+        if (plot.status !== 'built') return;
+        ensureKavlingBusinessVisitors(plot);
+        const type = plot.builtType;
+        const actors = plot.businessActors || [];
+        if (!actors.length) return;
+
+        if (type === 'mushola') {
+          const prayerActive = isMusholaPrayerTime(hour);
+          actors.forEach((actor, index) => {
+            actor.mesh.visible = prayerActive;
+            if (!prayerActive) return;
+            const x = (index - 1) * 0.95;
+            actor.mesh.position.copy(getFacilityWorldPoint(plot, x, plot.spanD / 2 + 1.15, 0.08));
+            actor.mesh.rotation.y = (plot.rot || 0) + Math.PI;
+            actor.activity = 'pray';
+            animateHuman(actor, dt);
+          });
+          return;
+        }
+
+        if (['padel', 'futsal', 'minisoccer'].includes(type)) {
+          const open = hour >= 6 && hour < 23;
+          if (plot.businessBall) plot.businessBall.visible = open;
+          actors.forEach((actor, index) => {
+            actor.mesh.visible = open;
+            if (!open) return;
+            if (actor.sportPause > 0) {
+              actor.sportPause = Math.max(0, actor.sportPause - dt);
+              actor.activity = 'game';
+            } else {
+              if (!actor.sportTarget || moveFacilityVisitor(actor, actor.sportTarget, dt, 1.8)) {
+                const x = (Math.random() * 2 - 1) * plot.spanW * 0.30;
+                const z = (Math.random() * 2 - 1) * plot.spanD * 0.30;
+                actor.sportTarget = getFacilityWorldPoint(plot, x, z, 0.34);
+                actor.sportPause = rand(0.25, 0.7);
+              }
+              actor.activity = 'jog';
+            }
+            if (actor.sportsPaddle) actor.sportsPaddle.visible = type === 'padel';
+            animateHuman(actor, dt);
+          });
+          if (plot.businessBall) {
+            const first = actors[0].mesh.position;
+            const second = actors[1].mesh.position;
+            plot.businessBall.position.set((first.x + second.x) / 2, 0.48 + Math.abs(Math.sin(state.simSeconds * 0.04)) * 0.22, (first.z + second.z) / 2);
+          }
+          return;
+        }
+
+        const open = type === 'warung' ? hour >= 6 && hour < 22 : hour >= 6 && hour < 23;
+        actors.forEach((actor) => {
+          if (!open) {
+            actor.mesh.visible = false;
+            actor.facilityPhase = 'waiting';
+            actor.nextFacilityVisit = Math.max(actor.nextFacilityVisit, state.simSeconds + 10);
+            return;
+          }
+          const offset = (actor.facilityIndex - (actors.length - 1) / 2) * 0.88;
+          const queuePoint = getFacilityWorldPoint(plot, offset, plot.spanD / 2 + 0.45, 0.08);
+          const startPoint = getFacilityWorldPoint(plot, offset * 1.5, plot.spanD / 2 + 2.5, 0.08);
+          if (actor.facilityPhase === 'waiting') {
+            actor.mesh.visible = false;
+            if (state.simSeconds < actor.nextFacilityVisit) return;
+            actor.mesh.position.copy(startPoint);
+            actor.mesh.visible = true;
+            actor.facilityPhase = 'approach';
+            actor.currentActivityLabel = type === 'warung' ? 'Membeli kebutuhan di warung' : 'Berbelanja di minimarket';
+          }
+          if (actor.facilityPhase === 'approach') {
+            if (moveFacilityVisitor(actor, queuePoint, dt, 1.7)) {
+              actor.mesh.rotation.y = (plot.rot || 0) + Math.PI;
+              actor.facilityPhase = 'buying';
+              actor.facilityTimer = rand(3.2, 6.4);
+            }
+            actor.activity = 'walk';
+          } else if (actor.facilityPhase === 'buying') {
+            actor.facilityTimer -= dt;
+            actor.activity = 'shop';
+            if (actor.facilityTimer <= 0) actor.facilityPhase = 'leaving';
+          } else if (actor.facilityPhase === 'leaving') {
+            actor.activity = 'walk';
+            if (moveFacilityVisitor(actor, startPoint, dt, 1.8)) {
+              actor.mesh.visible = false;
+              actor.facilityPhase = 'waiting';
+              actor.nextFacilityVisit = state.simSeconds + rand(150, 330);
+            }
+          }
+          animateHuman(actor, dt);
+        });
+      });
     }
 
     function resetDailyKavlingMood() {
@@ -5792,11 +5993,26 @@
       gameProp.visible = false;
       armR.add(gameProp);
 
+      const shoppingBag = new THREE.Group();
+      const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.20, 0.12), new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.8 }));
+      bagBody.position.y = -0.39;
+      const bagHandle = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.012, 5, 10, Math.PI), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+      bagHandle.position.set(0, -0.27, 0.012);
+      shoppingBag.add(bagBody, bagHandle);
+      shoppingBag.visible = false;
+      armL.add(shoppingBag);
+
       // Pentungan satpam (tampil untuk security)
+      let flashlight = null;
       if (isStaff) {
-        const baton = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.42, 6), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 }));
-        baton.position.set(0, -0.48, 0.08); baton.rotation.x = 0.9;
-        armR.add(baton);
+        flashlight = new THREE.Group();
+        const torchBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.32, 8), new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.35 }));
+        torchBody.rotation.x = Math.PI / 2; torchBody.position.set(0.02, -0.47, 0.16);
+        const torchLens = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), new THREE.MeshBasicMaterial({ color: 0xfff1b5 }));
+        torchLens.position.set(0.02, -0.47, 0.325);
+        flashlight.add(torchBody, torchLens);
+        flashlight.visible = false;
+        armR.add(flashlight);
       }
 
       const hit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.85, 0.68), new THREE.MeshBasicMaterial({ visible: false }));
@@ -5808,7 +6024,7 @@
         lastChoreDay: -99, choreCooldownUntil: 0,
         rentArrears: 0, rentDecisionPending: false,
         currentActivityLabel: activity === 'sweep' ? 'Menyapu 🧹' : activity === 'ride' ? 'Naik Motor 🛵' : 'Santai',
-        mesh: root, hitMesh: hit, legL, legR, kneeL, kneeR, armL, armR, bodyRig, broom, eatProp, gameProp,
+        mesh: root, hitMesh: hit, legL, legR, kneeL, kneeR, armL, armR, bodyRig, broom, eatProp, gameProp, shoppingBag, flashlight,
         luggageGroup: null,
         animPhase: Math.random() * 6.28,
         walkQueue: [],
@@ -6031,7 +6247,9 @@
       const lerpAmt = Math.min(1, dt * 10);
       if (n.broom) n.broom.visible = (n.activity === 'sweep');
       if (n.eatProp) n.eatProp.visible = (n.activity === 'eat');
-      if (n.gameProp) n.gameProp.visible = (n.activity === 'game');
+      if (n.gameProp) n.gameProp.visible = (n.activity === 'game' && !n.hideGameProp);
+      if (n.shoppingBag) n.shoppingBag.visible = (n.activity === 'shop');
+      if (n.flashlight) n.flashlight.visible = n.activity === 'patrol';
       if (n.activity === 'lie') {
         n.mesh.rotation.x = -Math.PI / 2;
         n.legL.rotation.x = 0.05; n.legR.rotation.x = -0.05;
@@ -6043,7 +6261,7 @@
         n.mesh.rotation.x = 0;
       }
 
-      if (n.activity === 'walk' || n.activity === 'jog') {
+      if (n.activity === 'walk' || n.activity === 'jog' || n.activity === 'patrol') {
         const strideSpeed = Math.max(1.35, Math.min(4.0, Number(n.speed) || 2.0));
         const rate = 2.8 + strideSpeed * 2.1;
         const amp = Math.min(n.activity === 'jog' ? 0.72 : 0.48, strideSpeed * 0.17);
@@ -6052,7 +6270,8 @@
         n.legL.rotation.x = s; n.legR.rotation.x = -s;
         if (n.kneeL) n.kneeL.rotation.x = Math.max(0, -s) * 1.15;
         if (n.kneeR) n.kneeR.rotation.x = Math.max(0, s) * 1.15;
-        n.armL.rotation.x = -s * 0.8; n.armR.rotation.x = s * 0.8;
+        n.armL.rotation.x = -s * 0.8;
+        n.armR.rotation.x = n.activity === 'patrol' ? -0.82 : s * 0.8;
         if (n.bodyRig) n.bodyRig.position.y = Math.abs(Math.sin(n.animPhase * 2)) * 0.025;
       } else if (n.activity === 'angry') {
         n.animPhase += dt * 7.5;
@@ -6073,6 +6292,21 @@
         n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
         n.armL.rotation.x = -0.78;
         n.armR.rotation.x = -0.92 + Math.sin(n.animPhase) * 0.28;
+      } else if (n.activity === 'shop') {
+        n.animPhase += dt * 4.8;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.armL.rotation.x = -0.32 + Math.sin(n.animPhase) * 0.14;
+        n.armR.rotation.x = -0.45 + Math.cos(n.animPhase * 1.1) * 0.16;
+      } else if (n.activity === 'pray') {
+        n.animPhase += dt * 1.6;
+        const phase = (n.animPhase % 8.0) / 8.0;
+        const bow = phase > 0.33 && phase < 0.58 ? Math.sin(((phase - 0.33) / 0.25) * Math.PI) * 0.55 : 0;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.bodyRig.rotation.x += (bow - n.bodyRig.rotation.x) * lerpAmt;
+        n.armL.rotation.x += (-0.55 - n.armL.rotation.x) * lerpAmt;
+        n.armR.rotation.x += (-0.55 - n.armR.rotation.x) * lerpAmt;
       } else if (n.activity === 'game') {
         n.animPhase += dt * 11.0;
         n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
@@ -6124,7 +6358,7 @@
         n.armL.rotation.x += (sway - n.armL.rotation.x) * lerpAmt;
         n.armR.rotation.x += (-sway - n.armR.rotation.x) * lerpAmt;
       }
-      if (n.activity !== 'walk' && n.activity !== 'jog') {
+      if (n.activity !== 'walk' && n.activity !== 'jog' && n.activity !== 'patrol') {
         if (n.kneeL) n.kneeL.rotation.x += (0 - n.kneeL.rotation.x) * lerpAmt;
         if (n.kneeR) n.kneeR.rotation.x += (0 - n.kneeR.rotation.x) * lerpAmt;
         if (n.bodyRig) n.bodyRig.position.y += (0 - n.bodyRig.position.y) * lerpAmt;
@@ -6197,6 +6431,50 @@
       animateHuman(v, dt);
     }
 
+    function getPakSlametHomePosition() {
+      const homePlot = state.kavlingPlots
+        .filter((plot) => plot.zoneKey === 'strip_37.7' && plot.status === 'owned_npc' && !plot.mergedInto)
+        .sort((a, b) => Math.hypot(a.x - 42.8, a.z - 3.6) - Math.hypot(b.x - 42.8, b.z - 3.6))[0];
+      if (homePlot) return getFacilityWorldPoint(homePlot, 0, homePlot.d / 2 + 1.3, 0.08);
+      return new THREE.Vector3(42.8, 0.08, 8.1);
+    }
+
+    function updatePakSlamet(npc, dt) {
+      const hour = getDayMinutes(state.gameMinutes) / 60;
+      const goingHome = hour >= 18 || hour < 6;
+      const home = getPakSlametHomePosition();
+      const post = new THREE.Vector3(10.2, 0.14, 11.2);
+      if (npc.slametGoingHome !== goingHome) {
+        npc.slametGoingHome = goingHome;
+        npc.mesh.visible = true;
+        npc.walkQueue = goingHome
+          ? [new THREE.Vector3(25.4, 0.08, 11.2), new THREE.Vector3(25.4, 0.08, home.z), home]
+          : [new THREE.Vector3(home.x, 0.08, 11.2), new THREE.Vector3(25.4, 0.08, 11.2), post];
+        npc.speed = 2.15;
+      }
+      if (goingHome && !npc.mesh.visible) return;
+      if (!goingHome && npc.mesh.visible === false) npc.mesh.visible = true;
+      if (npc.walkQueue.length) {
+        const target = npc.walkQueue[0];
+        if (moveFacilityVisitor(npc, target, dt, npc.speed)) npc.walkQueue.shift();
+        npc.activity = 'walk';
+        npc.currentActivityLabel = goingHome ? 'Pulang ke rumah (18.00–06.00)' : 'Kembali bertugas di gerbang';
+        animateHuman(npc, dt);
+        if (npc.walkQueue.length === 0 && goingHome) {
+          npc.mesh.visible = false;
+          npc.currentActivityLabel = 'Di rumah sampai pukul 06.00';
+        } else if (npc.walkQueue.length === 0) {
+          npc.activity = 'sweep';
+          npc.currentActivityLabel = 'Menyapu trotoar depan kos';
+          npc.speed = 1.5;
+          npc.mesh.rotation.y = Math.PI;
+        }
+      } else if (!goingHome) {
+        npc.activity = 'sweep';
+        animateHuman(npc, dt);
+      }
+    }
+
     function initNPCsAndTraffic() {
       setStatus('Menyiapkan Lalu Lintas & Warga Kampung...', 74);
 
@@ -6206,9 +6484,12 @@
         job: 'Kebersihan & Keamanan', gender: 'M', shirt: '#15803d', skin: '#d9a47c',
         activity: 'sweep', isTenant: false
       });
+      slamet.isPakSlamet = true;
+      slamet.slametGoingHome = null;
       slamet.mesh.position.set(10.2, 0.14, 11.2);
       scene.add(slamet.mesh);
       state.npcs.push(slamet);
+      state.slametNpc = slamet;
 
       // Warga sekitar komplek (selalu di luar pagar kos)
       const villagerSpots = [
@@ -6940,6 +7221,16 @@
       guard.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
       guard.mesh.position.set(9.1, 0.08, 7.6);
       guard.mesh.rotation.y = Math.PI * 0.35;
+      const flashlightSpot = new THREE.SpotLight(0xffe9a8, 0, 19, 0.48, 0.78, 1.4);
+      flashlightSpot.castShadow = false;
+      flashlightSpot.position.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.15, 0.15));
+      flashlightSpot.target.position.set(guard.mesh.position.x, 0.2, guard.mesh.position.z - 5);
+      scene.add(flashlightSpot, flashlightSpot.target);
+      guard.flashlightSpot = flashlightSpot;
+      guard.patrolRouteIndex = 0;
+      guard.patrolAimIndex = 0;
+      guard.patrolAimTimer = 0;
+      guard.patrolNightDay = -1;
       scene.add(guard.mesh);
       state.npcs.push(guard);
       state.securityNpc = guard;
@@ -7092,6 +7383,48 @@
       renderSecurityCard();
     }
 
+    function updateNightSecurityPatrol(guard, dt) {
+      const route = [
+        [9.1, 7.6], [1.5, 9.25], [-16.5, 9.25], [-16.5, -5.5], [-16.5, -18.5],
+        [-16.5, -31.2], [1.0, -31.2], [18.6, -31.2], [18.6, -18.5],
+        [18.6, -5.5], [18.6, 9.25], [9.1, 7.6]
+      ].map(([x, z]) => new THREE.Vector3(x, 0.08, z));
+      if (guard.patrolNightDay !== state.day) {
+        guard.patrolNightDay = state.day;
+        guard.patrolRouteIndex = 1;
+        guard.patrolAimIndex = 0;
+        guard.patrolAimTimer = 0;
+      }
+      const waypoint = route[guard.patrolRouteIndex % route.length];
+      if (moveFacilityVisitor(guard, waypoint, dt, 3.4)) {
+        guard.patrolRouteIndex = (guard.patrolRouteIndex + 1) % route.length;
+        guard.patrolAimTimer = Math.max(guard.patrolAimTimer, 0.45);
+      }
+      guard.activity = 'patrol';
+      guard.currentActivityLabel = 'Patroli malam keliling blok, menyinari sudut';
+      animateHuman(guard, dt);
+
+      const activeBlocks = state.blocks.filter((block) => getBlockRoomCount(block) > 0 || block.built);
+      const scanPoints = activeBlocks.flatMap((block) => [
+        [block.xCenter - 5.2, block.zCenter - 4.3], [block.xCenter + 5.2, block.zCenter - 4.3],
+        [block.xCenter + 5.2, block.zCenter + 4.3], [block.xCenter - 5.2, block.zCenter + 4.3]
+      ]);
+      if (scanPoints.length) {
+        guard.patrolAimTimer -= dt;
+        if (guard.patrolAimTimer <= 0) {
+          guard.patrolAimIndex = (guard.patrolAimIndex + 1) % scanPoints.length;
+          guard.patrolAimTimer = 1.35;
+        }
+        const [tx, tz] = scanPoints[guard.patrolAimIndex];
+        const hand = new THREE.Vector3();
+        if (guard.flashlight) guard.flashlight.getWorldPosition(hand);
+        else hand.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.2, 0.1));
+        guard.flashlightSpot.position.copy(hand);
+        guard.flashlightSpot.target.position.set(tx, 0.65, tz);
+        guard.flashlightSpot.intensity = 18;
+      }
+    }
+
     function updatePortalAndSecurity(dt) {
       if (state.portalLevel <= 0 && !state.securityNpc) return;
       // Deteksi jauh lebih awal agar portal SUDAH terbuka sebelum penyewa/tamu tiba di depan palang!
@@ -7115,7 +7448,20 @@
         }
       }
 
-      if (state.portalLevel === 1) {
+      const hour = getDayMinutes(state.gameMinutes) / 60;
+      const nightShift = state.securityHired && state.securityNpc && (hour >= 22 || hour < 6);
+      const canPatrol = nightShift && !wantOpen && state.portalManualTimer <= 0
+        && state.portalCurrentAngle <= 0.16 && !state.portalManualForceOpen;
+      if (canPatrol) {
+        state.portalOpenTarget = 0;
+        updateNightSecurityPatrol(state.securityNpc, dt);
+      } else if (state.securityNpc?.flashlightSpot) {
+        state.securityNpc.flashlightSpot.intensity = 0;
+      }
+
+      if (canPatrol) {
+        // Patrol mengitari blok; portal tetap tertutup hingga ada kendaraan/tamu yang perlu lewat.
+      } else if (state.portalLevel === 1) {
         // Portal 1 Manual: ada mekanisme nyata satpam berjalan ke tuas, mengangkat & menahan palang, lalu menurunkan kembali
         if (state.securityHired && state.securityNpc) {
           const guardPos = state.securityNpc.mesh.position;
@@ -7203,6 +7549,24 @@
       } else if (state.securityNpc) {
         state.securityNpc.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
         animateHuman(state.securityNpc, dt);
+      }
+
+      if (state.securityNpc && state.portalLevel === 0 && !canPatrol) {
+        const guard = state.securityNpc;
+        const dx = 9.1 - guard.mesh.position.x, dz = 7.6 - guard.mesh.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 0.25) {
+          guard.mesh.position.x += (dx / distance) * Math.min(distance, 2.2 * dt);
+          guard.mesh.position.z += (dz / distance) * Math.min(distance, 2.2 * dt);
+          guard.mesh.rotation.y = Math.atan2(dx, dz);
+          guard.activity = 'walk';
+          guard.currentActivityLabel = 'Kembali ke Pos Security';
+        } else {
+          guard.activity = 'idle';
+          guard.mesh.rotation.y = Math.PI * 0.35;
+          guard.currentActivityLabel = 'Berjaga di Pos Security';
+        }
+        animateHuman(guard, dt);
       }
 
       if (portalArmGroup) {
@@ -9671,6 +10035,12 @@
         const ownedPlots = state.kavlingPlots.filter((p) => p.status !== 'owned_npc' && !p.mergedInto);
         const estKavRev = state.kavlingPlots.reduce((s, p) => s + (p.status === 'built' && KAVLING_UPGRADES[p.builtType] ? KAVLING_UPGRADES[p.builtType].monthlyRev : 0), 0);
         const marketTrend = getGoldMarketTrend();
+        const goldMaxTrade = Math.max(1, Math.floor(state.gold), Math.floor(state.money / state.goldMarket.price));
+        const goldAmountOptions = [...new Set([1, 2, 5, 10, 20, 50, 100, goldMaxTrade])]
+          .filter((amount) => amount <= goldMaxTrade)
+          .sort((a, b) => a - b)
+          .map((amount) => `<option value="${amount}" ${amount === 1 ? 'selected' : ''}>${amount} gram${amount === goldMaxTrade && amount > 1 ? ' (maksimal)' : ''}</option>`)
+          .join('');
         const marketTrendLabel = { up: '▲ Naik', down: '▼ Turun', flat: '• Stabil' }[marketTrend];
         const marketTrendColor = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-slate-300' }[marketTrend];
         root.innerHTML = `
@@ -9731,7 +10101,7 @@
                 </div>
                 <label class="block space-y-1 text-[10px] font-bold text-slate-300" for="gold-trade-amount">
                   Jumlah Emas
-                  <input id="gold-trade-amount" type="number" min="1" step="1" value="1" inputmode="numeric" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
+                  <select id="gold-trade-amount" class="game-select game-select-gold w-full">${goldAmountOptions}</select>
                 </label>
                 <div id="gold-trade-preview" class="rounded-xl bg-slate-950/60 p-2 text-[10px] text-slate-300"></div>
                 <div class="grid grid-cols-2 gap-2">
@@ -9798,7 +10168,7 @@
             ? `${amount} Emas • Beli Rp ${fmtRp(total)} • Jual Rp ${fmtRp(total)}`
             : 'Masukkan jumlah Emas yang valid.';
         };
-        goldTradeAmount?.addEventListener('input', updateGoldTradePreview);
+        goldTradeAmount?.addEventListener('change', updateGoldTradePreview);
         updateGoldTradePreview();
         root.querySelectorAll('[data-gold-trade]').forEach((button) => {
           button.onclick = () => tradeGold(button.dataset.goldTrade, goldTradeAmount?.value);
@@ -10954,6 +11324,8 @@
               updateFoodDeliveryCourier(n, realDt);
             } else if (n.isThief) {
               updateThiefBehavior(n, realDt);
+            } else if (n.isPakSlamet) {
+              updatePakSlamet(n, realDt);
             } else if (n.evicting || n.leaving) {
               if (n.walkQueue.length > 0) {
                 const tgt = n.walkQueue[0];
@@ -11007,6 +11379,8 @@
               animateHuman(n, realDt);
             }
           }
+
+          updateKavlingBusinessVisitors(realDt);
 
           // Update warga kampung (selalu di luar area kos)
           for (let i = 0; i < state.villagers.length; i++) {
@@ -12038,6 +12412,7 @@
         if (Array.isArray(save.kavlingPlots)) {
           const byNum = new Map(state.kavlingPlots.map((p) => [p.num, p]));
           state.kavlingPlots.forEach((plot) => {
+            clearKavlingBusinessVisitors(plot);
             if (plot.urgentMarker) {
               scene.remove(plot.urgentMarker);
               plot.urgentMarker.material.map?.dispose();
@@ -12109,6 +12484,7 @@
               const hit = new THREE.Mesh(new THREE.BoxGeometry(p.spanW + 0.4, 4.2, p.spanD + 0.4), new THREE.MeshBasicMaterial({ visible: false }));
               hit.position.set(p.x, 2.1, p.z); hit.rotation.y = p.rot; hit.userData.plotId = p.id;
               scene.add(hit); p.hitMesh = hit; kavlingClickables.push(hit);
+              ensureKavlingBusinessVisitors(p);
             } else {
               const fnd = createKavlingFoundationMesh(p.w, p.d, `KAVLING #${p.num}`);
               fnd.position.set(p.x, 0, p.z); fnd.rotation.y = p.rot;
