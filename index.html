@@ -431,6 +431,15 @@
         </div>
       </div>
 
+      <button id="btn-open-missions-hud" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-amber-400/10" title="Buka level dan misi harian">
+        <span class="text-sm">★</span>
+        <div class="leading-tight text-left">
+          <div class="text-[9px] uppercase tracking-wider text-amber-200 font-semibold">Level</div>
+          <div class="flex items-center gap-1"><b id="hud-level" class="text-xs font-extrabold text-white tabular-nums">1</b><span id="hud-xp-label" class="text-[8px] text-slate-400">0/500 XP</span></div>
+          <div class="mt-0.5 h-1 w-12 overflow-hidden rounded-full bg-slate-700"><span id="hud-xp-bar" class="block h-full rounded-full bg-amber-300" style="width:0%"></span></div>
+        </div>
+      </button>
+
       <button id="btn-open-pnl" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-indigo-400/10" title="Lihat Laporan Laba Rugi (PnL)">
         <span class="text-sm">📊</span>
         <div class="leading-tight text-left">
@@ -873,6 +882,16 @@
       isUrgentSaleExpired,
       planLoanForeclosure
     } from './loan-system.mjs';
+    import {
+      applyMissionEvent,
+      createDailyMissionBoard,
+      getLevelProgress,
+      getPlayerLevel,
+      getUnlockedBusinessSlots,
+      XP_PER_LEVEL,
+      sanitizeProgression,
+      updateMissionProgress
+    } from './progression-system.mjs';
 
     /* =====================================================================
      * 1. PENANGKAP ERROR GLOBAL AGAR TIDAK STUCK DI LOADING
@@ -1404,6 +1423,7 @@
       dailyCheckIn: { lastDate: '', day: 0 },
       dailyCheckInDismissed: false,
       dailyCheckInResult: null,
+      progression: { xp: 0, missionDay: 0, missions: [] },
       day: 1,
       month: 1,
       gameRunId: createGameRunId(),
@@ -1788,12 +1808,11 @@
     const getResponsiveCamOffset = () => {
       const aspect = window.innerWidth / Math.max(1, window.innerHeight);
       const scale = aspect < 0.8 ? 1.42 : aspect < 1.15 ? 1.18 : 1.0;
-      // Frame Kos plus the nearest 3 back plots and 4 side plots per side.
-      // Frame the whole compact village and Kos from a stable screen position.
-      return new THREE.Vector3(62 * scale, 92 * scale, 103 * scale);
+      // Match the closer Kos and night-market framing from the supplied screenshot.
+      return new THREE.Vector3(36 * scale, 54 * scale, 63 * scale);
     };
-    const getCameraBackstopDistance = () => getResponsiveCamOffset().length() + 18;
-    const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -49.3);
+    const getCameraBackstopDistance = () => getResponsiveCamOffset().length() + 12;
+    const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -14.0);
     const DEFAULT_CAM_POS = DEFAULT_CAM_TGT.clone().add(getResponsiveCamOffset());
     camera.position.copy(DEFAULT_CAM_POS);
 
@@ -6166,6 +6185,71 @@
     /* =====================================================================
      * 13. EKONOMI, WASSAP, PELAMAR, UPGRADE, PROMO, & KEBIASAAN PENGHUNI
      * ===================================================================== */
+    function ensureDailyMissionBoard() {
+      if (!state.rooms.length) return false;
+      const progression = state.progression;
+      if (progression.missionDay === state.day && progression.missions.length >= 4) return false;
+      const availableUpgradeKeys = Object.keys(UPGRADE_DEFS).filter((key) =>
+        state.rooms.some((room) => !room.bankSeized && !room.upgrades?.[key])
+      );
+      progression.missions = createDailyMissionBoard({
+        day: state.day,
+        rentableRooms: getRentableRoomCount(),
+        availableUpgradeKeys,
+        previousMissions: progression.missions,
+        hasPendingRent: state.pendingRentBills.length > 0
+      });
+      progression.missionDay = state.day;
+      updateDailyMissionProgress({ notify: false, persist: false });
+      scheduleAutoSave();
+      return true;
+    }
+
+    function updateDailyMissionProgress({ notify = true, persist = true, render = true } = {}) {
+      if (!state.progression.missions.length) return false;
+      const previous = state.progression.missions;
+      const occupiedRooms = state.rooms.filter((room) => room.tenant && !room.bankSeized).length;
+      const next = updateMissionProgress(previous, { money: state.money, occupiedRooms });
+      if (JSON.stringify(previous) === JSON.stringify(next)) return false;
+      state.progression.missions = next;
+      if (persist) scheduleAutoSave();
+      if (notify && next.some((item, index) => item.completed && !previous[index]?.completed && !item.claimed)) {
+        showToast('Misi selesai. Buka HP Juragan → Misi untuk klaim hadiah dan XP.', 'success');
+      }
+      if (render && state.phoneOpen && state.phoneApp === 'missions') renderPhoneIfOpen(true);
+      return true;
+    }
+
+    function recordDailyMissionEvent(kind, upgradeKey = null) {
+      ensureDailyMissionBoard();
+      const next = applyMissionEvent(state.progression.missions, { kind, upgradeKey });
+      if (JSON.stringify(state.progression.missions) === JSON.stringify(next)) return false;
+      state.progression.missions = next;
+      updateDailyMissionProgress({ notify: false, persist: false, render: false });
+      scheduleAutoSave();
+      if (state.phoneOpen && state.phoneApp === 'missions') renderPhoneIfOpen(true);
+      showToast(kind === 'collect-rent' ? 'Misi collect rutin selesai.' : 'Misi upgrade perabotan selesai.', 'success');
+      return true;
+    }
+
+    function claimDailyMission(missionId) {
+      const target = state.progression.missions.find((item) => item.id === missionId);
+      if (!target?.completed || target.claimed) return;
+      const previousLevel = getPlayerLevel(state.progression.xp);
+      target.claimed = true;
+      state.progression.xp = Math.min(1_000_000_000, state.progression.xp + target.xpReward);
+      recordTransaction(target.reward, `Hadiah misi: ${target.title}`, 'income', 'mission');
+      const currentLevel = getPlayerLevel(state.progression.xp);
+      if (currentLevel > previousLevel) {
+        showToast(`Level naik! Sekarang Level ${currentLevel}.`, 'success');
+      } else {
+        showToast(`Hadiah Rp ${fmtRp(target.reward)} dan ${target.xpReward} XP berhasil diklaim.`, 'success');
+      }
+      scheduleAutoSave();
+      updateHUD();
+      renderPhoneIfOpen(true);
+    }
+
     function recordTransaction(amount, desc, type = 'income', category = 'opex') {
       state.money += amount;
       if (category === 'liability') {
@@ -6183,6 +6267,7 @@
       if (state.transactions.length > 60) state.transactions.pop();
       state.cashHistory.push(state.money);
       if (state.cashHistory.length > 30) state.cashHistory.shift();
+      updateDailyMissionProgress();
       scheduleAutoSave();
     }
 
@@ -7290,6 +7375,7 @@
       npc.rentArrears = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
+      updateDailyMissionProgress();
 
       const slotIdx = findFreeMotoSlot();
       const motoMesh = buildMotorcycleMesh(app.motoColor);
@@ -7361,6 +7447,7 @@
       recordTransaction(-def.cost, `Upgrade ${def.name} — Kamar ${rm.label}`, 'expense', 'capex');
       rm.upgrades[key] = true;
       rm.rentPrice += def.rentAdd;
+      recordDailyMissionEvent('upgrade', key);
       if (rm.upgradeMeshes[key]) rm.upgradeMeshes[key].visible = true;
       if (key === 'kasur' && rm.tikarGroup) rm.tikarGroup.visible = false;
       audio.cash();
@@ -7893,6 +7980,7 @@
       t.walkQueue = buildPathToGate(rm, t.mesh.position);
       state.evictingNPCs.push(t);
       rm.tenant = null;
+      updateDailyMissionProgress();
 
       addGroupMessage('Sistem', departureReason
         ? `${t.name} memutuskan pindah dari kamar ${rm.label} ${departureReason}.`
@@ -8344,6 +8432,7 @@
       const count = state.pendingRentBills.length;
       state.pendingRentBills = [];
       recordTransaction(total, `Collect Tagihan Kos Mingguan (${count} tagihan, 7/30 bulanan)`, 'income', 'rev');
+      recordDailyMissionEvent('collect-rent');
       audio.cash();
       showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari tagihan kos mingguan!`, 'success');
       addGroupMessage('Sistem', `Terima kasih! Seluruh tagihan sewa mingguan (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
@@ -8557,6 +8646,16 @@
     }
 
     function updateHUD() {
+      ensureDailyMissionBoard();
+      updateDailyMissionProgress({ notify: false, persist: false, render: false });
+      const playerLevel = getPlayerLevel(state.progression.xp);
+      const xpProgress = getLevelProgress(state.progression.xp);
+      const levelEl = document.getElementById('hud-level');
+      const xpLabelEl = document.getElementById('hud-xp-label');
+      const xpBarEl = document.getElementById('hud-xp-bar');
+      if (levelEl) levelEl.textContent = String(playerLevel);
+      if (xpLabelEl) xpLabelEl.textContent = `${xpProgress}/${XP_PER_LEVEL} XP`;
+      if (xpBarEl) xpBarEl.style.width = `${xpProgress / XP_PER_LEVEL * 100}%`;
       const mEl = document.getElementById('hud-money');
       if (mEl) mEl.textContent = fmtRp(state.money);
       const goldEl = document.getElementById('hud-gold');
@@ -9109,6 +9208,11 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
                 <span class="text-xs font-bold text-white">Ranking</span>
               </button>
+              <button data-app="missions" class="ph-app relative rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center text-2xl shadow-lg">LVL</div>
+                <span class="text-xs font-bold text-white">Misi &amp; Level</span>
+                ${state.progression.missions.some((item) => item.completed && !item.claimed) ? '<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center">!</span>' : ''}
+              </button>
             </div>
             <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-3 text-[11px] text-slate-300 flex items-center justify-between shrink-0">
               <span>Kas Tersedia</span>
@@ -9122,6 +9226,47 @@
             renderPhone();
             if (state.phoneApp === 'ranking') loadPlayerRankings();
           };
+        });
+        return;
+      }
+
+      if (state.phoneApp === 'missions') {
+        ensureDailyMissionBoard();
+        updateDailyMissionProgress({ notify: false, persist: false, render: false });
+        const level = getPlayerLevel(state.progression.xp);
+        const xpProgress = getLevelProgress(state.progression.xp);
+        const slots = getUnlockedBusinessSlots(level);
+        const cards = state.progression.missions.map((item) => {
+          const target = Math.max(1, Number(item.target) || 1);
+          const progress = Math.min(target, Math.max(0, Number(item.progress) || 0));
+          const pct = Math.min(100, progress / target * 100);
+          const progressLabel = item.kind === 'cash'
+            ? `Rp ${fmtRp(progress)} / Rp ${fmtRp(target)}`
+            : item.kind === 'rooms'
+              ? `${progress}/${target} kamar terisi`
+              : `${progress}/${target}`;
+          const action = item.claimed
+            ? '<span class="rounded-lg bg-slate-700 px-2 py-1 text-[9px] font-bold text-slate-300">Sudah diklaim</span>'
+            : item.completed
+              ? `<button data-claim-mission="${escapeHtml(item.id)}" class="game-btn rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[9px] font-black text-slate-950 hover:bg-emerald-300">Klaim Rp ${fmtRp(item.reward)} +${item.xpReward} XP</button>`
+              : `<span class="rounded-lg bg-slate-700/80 px-2 py-1 text-[9px] font-bold text-slate-300">Rp ${fmtRp(item.reward)} +${item.xpReward} XP</span>`;
+          return `<article class="rounded-2xl border ${item.completed ? 'border-emerald-400/40 bg-emerald-950/25' : 'border-white/10 bg-slate-950/65'} p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[11px] font-extrabold text-white">${escapeHtml(item.title)}</div><div class="mt-1 text-[9px] leading-relaxed text-slate-300">${escapeHtml(item.description)}</div></div>${action}</div>
+            <div class="flex items-center justify-between text-[9px] text-slate-400"><span>${progressLabel}</span><span>${item.completed ? 'Selesai' : 'Misi harian'}</span></div>
+            <div class="h-1.5 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-amber-300'}" style="width:${pct}%"></div></div>
+          </article>`;
+        }).join('');
+        root.innerHTML = `<header class="shrink-0 bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-3 text-slate-950">
+          <div class="flex items-center justify-between gap-2"><div><div class="text-sm font-black">Misi Harian &amp; Level ${level}</div><div class="text-[9px] font-bold">Hari game ${state.day} · ${xpProgress}/${XP_PER_LEVEL} XP ke level berikutnya</div></div><button id="missions-home-btn" class="game-btn rounded-lg bg-slate-950/15 px-2 py-1 text-[9px] font-extrabold">HP utama</button></div>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-950/20"><div class="h-full rounded-full bg-white" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
+        </header>
+        <div class="flex-1 overflow-y-auto phone-scroll space-y-2.5 p-3">
+          <section class="rounded-xl border border-sky-300/20 bg-sky-950/35 p-2.5 text-[9px] leading-relaxed text-sky-100"><b class="text-white">Usaha cabang di map baru:</b> ${slots} slot terbuka. Satu slot terbuka setiap 5 level; slot dapat dipakai saat map usaha baru tersedia.</section>
+          ${cards}
+        </div>`;
+        root.querySelector('#missions-home-btn')?.addEventListener('click', () => { state.phoneApp = 'home'; renderPhone(); });
+        root.querySelectorAll('[data-claim-mission]').forEach((button) => {
+          button.addEventListener('click', () => claimDailyMission(button.dataset.claimMission));
         });
         return;
       }
@@ -10375,6 +10520,10 @@
       });
 
       document.getElementById('btn-open-phone')?.addEventListener('click', () => togglePhone());
+      document.getElementById('btn-open-missions-hud')?.addEventListener('click', () => {
+        state.phoneApp = 'missions';
+        togglePhone(true);
+      });
       document.getElementById('hud-gold-market')?.addEventListener('click', () => {
         state.phoneApp = 'bank';
         state.bankTab = 'emas';
@@ -10598,6 +10747,8 @@
             resetDailyKavlingMood();
             updateGoldMarket(newDay);
             generateWeeklyRentBill(newDay);
+            ensureDailyMissionBoard();
+            updateDailyMissionProgress();
             checkMonthRollover(newDay);
             processLoanDay(newDay);
             const cEl = document.getElementById('hud-clock');
@@ -11336,6 +11487,11 @@
           lastDate: state.dailyCheckIn.lastDate,
           day: state.dailyCheckIn.day
         },
+        progression: {
+          xp: state.progression.xp,
+          missionDay: state.progression.missionDay,
+          missions: state.progression.missions.map((item) => ({ ...item }))
+        },
         savedAt: new Date().toISOString(),
         settings: { ...state.settings },
         accountHistory: Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory.slice(-10) : [],
@@ -11580,6 +11736,9 @@
             lastDate: typeof save.dailyCheckIn.lastDate === 'string' ? save.dailyCheckIn.lastDate : '',
             day: Math.max(0, Math.min(DAILY_CHECKIN_DAYS, Math.floor(Number(save.dailyCheckIn.day) || 0)))
           };
+        }
+        if (save.progression && typeof save.progression === 'object') {
+          state.progression = sanitizeProgression(save.progression);
         }
         if (save.time) {
           const t = save.time;

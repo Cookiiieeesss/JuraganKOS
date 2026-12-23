@@ -36,10 +36,21 @@ test('the blue outline defines a compact map with four side plots and three back
   assert.match(indexHtml, /new THREE\.BoxGeometry\(curbWidth, curbHeight, length\)/);
   assert.match(indexHtml, /MAT\.kanstin/);
   assert.doesNotMatch(indexHtml, /const hGateXs = \[KAMPUNG_MAP_BOUNDS\.minX, KAMPUNG_MAP_BOUNDS\.maxX\]/);
-  assert.match(indexHtml, /Frame Kos plus the nearest 3 back plots and 4 side plots per side/);
-  assert.match(indexHtml, /return new THREE\.Vector3\(62 \* scale, 92 \* scale, 103 \* scale\)/);
-  assert.match(indexHtml, /const getCameraBackstopDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\) \+ 18/);
+  assert.match(indexHtml, /Match the closer Kos and night-market framing from the supplied screenshot/);
+  assert.match(indexHtml, /return new THREE\.Vector3\(36 \* scale, 54 \* scale, 63 \* scale\)/);
+  assert.match(indexHtml, /const DEFAULT_CAM_TGT = new THREE\.Vector3\(1\.0, 0\.5, -14\.0\)/);
+  assert.match(indexHtml, /const getCameraBackstopDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\) \+ 12/);
   assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\)/);
   assert.match(indexHtml, /getResponsiveCamOffset\(\)\.multiplyScalar\(0\.45\)/);
   assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\);\s*renderer\.setSize/);
+});
+
+test('level and daily mission progress are visible and saved with the game', () => {
+  assert.match(indexHtml, /id="btn-open-missions-hud"/);
+  assert.match(indexHtml, /if \(state\.phoneApp === 'missions'\)/);
+  assert.match(indexHtml, /data-claim-mission/);
+  assert.match(indexHtml, /progression:\s*\{\s*xp: state\.progression\.xp,\s*missionDay: state\.progression\.missionDay/);
+  assert.match(indexHtml, /state\.progression = sanitizeProgression\(save\.progression\)/);
+  assert.match(indexHtml, /createDailyMissionBoard\(\{/);
+  assert.match(indexHtml, /getUnlockedBusinessSlots\(level\)/);
 });
