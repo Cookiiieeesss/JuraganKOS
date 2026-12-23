@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Misi dan Level Juragan Kos</title>
+  <rect width="512" height="512" rx="56" fill="#214e69"/>
+  <g fill="none" stroke="#39afbd" stroke-linecap="round">
+    <circle cx="242" cy="288" r="190" stroke-width="54"/>
+    <circle cx="242" cy="288" r="126" stroke-width="42"/>
+    <circle cx="242" cy="288" r="64" stroke-width="34"/>
+  </g>
+  <path d="m238 286 191-204 35 35-204 191a25 25 0 0 1-35-22Z" fill="#39afbd" stroke="#214e69" stroke-width="12" stroke-linejoin="round"/>
+  <path d="m420 72 23-22 42 42-22 23Z" fill="#39afbd"/>
+</svg>

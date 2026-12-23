@@ -431,12 +431,12 @@
         </div>
       </div>
 
-      <button id="btn-open-missions-hud" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-amber-400/10" title="Buka level dan misi harian">
-        <span class="text-sm">★</span>
+      <button id="btn-open-missions-hud" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-cyan-400/10" title="Buka level dan misi harian">
+        <img src="./assets/mission-level-logo.svg" alt="" class="h-5 w-5 rounded-md" />
         <div class="leading-tight text-left">
-          <div class="text-[9px] uppercase tracking-wider text-amber-200 font-semibold">Level</div>
+          <div class="text-[9px] uppercase tracking-wider text-cyan-200 font-semibold">Level</div>
           <div class="flex items-center gap-1"><b id="hud-level" class="text-xs font-extrabold text-white tabular-nums">1</b><span id="hud-xp-label" class="text-[8px] text-slate-400">0/500 XP</span></div>
-          <div class="mt-0.5 h-1 w-12 overflow-hidden rounded-full bg-slate-700"><span id="hud-xp-bar" class="block h-full rounded-full bg-amber-300" style="width:0%"></span></div>
+          <div class="mt-0.5 h-1 w-12 overflow-hidden rounded-full bg-slate-700"><span id="hud-xp-bar" class="block h-full rounded-full bg-cyan-300" style="width:0%"></span></div>
         </div>
       </button>
 
@@ -1811,7 +1811,7 @@
       // Match the closer Kos and night-market framing from the supplied screenshot.
       return new THREE.Vector3(36 * scale, 54 * scale, 63 * scale);
     };
-    const getCameraBackstopDistance = () => getResponsiveCamOffset().length() + 12;
+    const getPinnedCameraDistance = () => getResponsiveCamOffset().length();
     const DEFAULT_CAM_TGT = new THREE.Vector3(1.0, 0.5, -14.0);
     const DEFAULT_CAM_POS = DEFAULT_CAM_TGT.clone().add(getResponsiveCamOffset());
     camera.position.copy(DEFAULT_CAM_POS);
@@ -1821,14 +1821,14 @@
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enableRotate = false;
+    controls.enableZoom = false;
     controls.enablePan = true;
     controls.screenSpacePanning = false;
     controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.maxPolarAngle = Math.PI * 0.48;
-    controls.minDistance = 12;
-    // Allow a small final zoom-out after the full map and mountain skyline fit.
-    controls.maxDistance = getCameraBackstopDistance();
+    controls.minDistance = getPinnedCameraDistance();
+    controls.maxDistance = getPinnedCameraDistance();
     controls.update();
 
     const RAIN_DROP_COUNT = 220;
@@ -1930,7 +1930,8 @@
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
       camera.updateProjectionMatrix();
-      controls.maxDistance = getCameraBackstopDistance();
+      controls.minDistance = getPinnedCameraDistance();
+      controls.maxDistance = getPinnedCameraDistance();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -4141,7 +4142,7 @@
       }
       const target = new THREE.Vector3(plot.x, 0.8, plot.z);
       state.camGoalTarget = target.clone();
-      state.camGoalPos = target.clone().add(getResponsiveCamOffset().multiplyScalar(0.72));
+      state.camGoalPos = target.clone().add(getResponsiveCamOffset());
       if (openCard) updateKavlingCard(plot);
     }
 
@@ -5261,7 +5262,7 @@
         document.getElementById('walk-hint').classList.add('hidden');
       }
       const target = new THREE.Vector3(b.xCenter, 0.6, b.zCenter + 0.5);
-      const offset = getResponsiveCamOffset().multiplyScalar(0.45);
+      const offset = getResponsiveCamOffset();
       state.camGoalTarget = target.clone();
       state.camGoalPos = target.clone().add(offset);
 
@@ -9208,8 +9209,8 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
                 <span class="text-xs font-bold text-white">Ranking</span>
               </button>
-              <button data-app="missions" class="ph-app relative rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center text-2xl shadow-lg">LVL</div>
+              <button data-app="missions" class="ph-app relative rounded-3xl bg-cyan-950/35 hover:bg-cyan-900/55 border border-cyan-300/30 p-4 flex flex-col items-center gap-2 transition">
+                <img src="./assets/mission-level-logo.svg" alt="" class="h-12 w-12 rounded-2xl border border-cyan-200/30 shadow-lg" />
                 <span class="text-xs font-bold text-white">Misi &amp; Level</span>
                 ${state.progression.missions.some((item) => item.completed && !item.claimed) ? '<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center">!</span>' : ''}
               </button>
@@ -9253,12 +9254,12 @@
           return `<article class="rounded-2xl border ${item.completed ? 'border-emerald-400/40 bg-emerald-950/25' : 'border-white/10 bg-slate-950/65'} p-3 space-y-2">
             <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[11px] font-extrabold text-white">${escapeHtml(item.title)}</div><div class="mt-1 text-[9px] leading-relaxed text-slate-300">${escapeHtml(item.description)}</div></div>${action}</div>
             <div class="flex items-center justify-between text-[9px] text-slate-400"><span>${progressLabel}</span><span>${item.completed ? 'Selesai' : 'Misi harian'}</span></div>
-            <div class="h-1.5 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-amber-300'}" style="width:${pct}%"></div></div>
+            <div class="h-1.5 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-cyan-300'}" style="width:${pct}%"></div></div>
           </article>`;
         }).join('');
-        root.innerHTML = `<header class="shrink-0 bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-3 text-slate-950">
+        root.innerHTML = `<header class="shrink-0 bg-gradient-to-r from-[#214e69] to-[#39afbd] px-3.5 py-3 text-white">
           <div class="flex items-center justify-between gap-2"><div><div class="text-sm font-black">Misi Harian &amp; Level ${level}</div><div class="text-[9px] font-bold">Hari game ${state.day} · ${xpProgress}/${XP_PER_LEVEL} XP ke level berikutnya</div></div><button id="missions-home-btn" class="game-btn rounded-lg bg-slate-950/15 px-2 py-1 text-[9px] font-extrabold">HP utama</button></div>
-          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-950/20"><div class="h-full rounded-full bg-white" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-950/25"><div class="h-full rounded-full bg-cyan-100" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
         </header>
         <div class="flex-1 overflow-y-auto phone-scroll space-y-2.5 p-3">
           <section class="rounded-xl border border-sky-300/20 bg-sky-950/35 p-2.5 text-[9px] leading-relaxed text-sky-100"><b class="text-white">Usaha cabang di map baru:</b> ${slots} slot terbuka. Satu slot terbuka setiap 5 level; slot dapat dipakai saat map usaha baru tersedia.</section>

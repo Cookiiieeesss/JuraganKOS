@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const missionLevelLogo = await readFile(new URL('../assets/mission-level-logo.svg', import.meta.url), 'utf8');
 
 test('game HUD stays as one screen-space panel and the menu opens settings directly', () => {
   assert.match(indexHtml, /<header id="hud-top"[^>]*hud-pill/);
@@ -39,10 +40,12 @@ test('the blue outline defines a compact map with four side plots and three back
   assert.match(indexHtml, /Match the closer Kos and night-market framing from the supplied screenshot/);
   assert.match(indexHtml, /return new THREE\.Vector3\(36 \* scale, 54 \* scale, 63 \* scale\)/);
   assert.match(indexHtml, /const DEFAULT_CAM_TGT = new THREE\.Vector3\(1\.0, 0\.5, -14\.0\)/);
-  assert.match(indexHtml, /const getCameraBackstopDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\) \+ 12/);
-  assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\)/);
-  assert.match(indexHtml, /getResponsiveCamOffset\(\)\.multiplyScalar\(0\.45\)/);
-  assert.match(indexHtml, /controls\.maxDistance = getCameraBackstopDistance\(\);\s*renderer\.setSize/);
+  assert.match(indexHtml, /const getPinnedCameraDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\)/);
+  assert.match(indexHtml, /controls\.enableZoom = false/);
+  assert.match(indexHtml, /controls\.minDistance = getPinnedCameraDistance\(\)/);
+  assert.match(indexHtml, /controls\.maxDistance = getPinnedCameraDistance\(\)/);
+  assert.match(indexHtml, /const offset = getResponsiveCamOffset\(\)/);
+  assert.match(indexHtml, /controls\.minDistance = getPinnedCameraDistance\(\);\s*controls\.maxDistance = getPinnedCameraDistance\(\)/);
 });
 
 test('level and daily mission progress are visible and saved with the game', () => {
@@ -53,4 +56,7 @@ test('level and daily mission progress are visible and saved with the game', () 
   assert.match(indexHtml, /state\.progression = sanitizeProgression\(save\.progression\)/);
   assert.match(indexHtml, /createDailyMissionBoard\(\{/);
   assert.match(indexHtml, /getUnlockedBusinessSlots\(level\)/);
+  assert.match(indexHtml, /src="\.\/assets\/mission-level-logo\.svg"/);
+  assert.match(missionLevelLogo, /#214e69/);
+  assert.match(missionLevelLogo, /#39afbd/);
 });
