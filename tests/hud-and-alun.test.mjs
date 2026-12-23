@@ -77,6 +77,23 @@ test('built businesses restore reusable visitors with shop, prayer, and sports r
   assert.match(indexHtml, /ensureKavlingBusinessVisitors\(p\)/);
 });
 
+test('Ojol leaves each order at the shared Pos Security boundary and tenants collect it', () => {
+  assert.match(indexHtml, /function getFoodDeliveryBoundaryPoint\(y = 0\.05\)/);
+  assert.match(indexHtml, /getFoodDeliveryBoundaryPoint\(0\.06\)/);
+  assert.match(indexHtml, /pickupMethod: state\.securityLevel === 0 \? 'meet-at-foundation' : 'meet-at-post'/);
+  assert.match(indexHtml, /delivery\.pickupMethod === 'meet-at-foundation'/);
+  assert.match(indexHtml, /createFoodParcelMesh\(getFoodDeliveryBoundaryPoint\(0\.25\)\)/);
+});
+
+test('built business customer activity records KosBank revenue and fades a floating receipt', () => {
+  assert.match(indexHtml, /function recordKavlingBusinessTransaction\(plot, amount, action\)/);
+  assert.match(indexHtml, /recordTransaction\(amount, `\$\{action\} — \$\{name\} Kavling #\$\{plot\.num\}`, 'income', 'rev'\)/);
+  assert.match(indexHtml, /function showBusinessTransactionBubble\(plot, amount\)/);
+  assert.match(indexHtml, /function updateBusinessTransactionBubbles\(dt\)/);
+  assert.match(indexHtml, /updateBusinessTransactionBubbles\(realDt\)/);
+  assert.doesNotMatch(indexHtml, /Pendapatan Usaha Kavling Bulan/);
+});
+
 test('tenant room labels and detail card show a saved satisfaction indicator', () => {
   assert.match(indexHtml, /id="npc-satisfaction-box"/);
   assert.match(indexHtml, /id="npc-card-satisfaction-value"/);

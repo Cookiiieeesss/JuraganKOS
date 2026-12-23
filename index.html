@@ -1381,7 +1381,7 @@
       pts.push(
         new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z),
         new THREE.Vector3(GATE_CENTER_X, 0.06, PORTAL_EXIT_STOP_Z),
-        new THREE.Vector3(POS_SECURITY_FRONT_X, 0.06, PORTAL_EXIT_STOP_Z + 0.45)
+        getFoodDeliveryBoundaryPoint(0.06)
       );
       return pts;
     }
@@ -2638,6 +2638,7 @@
     const clickables = [];
     const blockClickables = [];
     const kavlingClickables = [];
+    const businessTransactionBubbles = [];
     const securityPostClickables = [];
     const securityRebarMeshes = [];
     let securityPostGroup = null;
@@ -4564,6 +4565,7 @@
       const count = type === 'mushola' ? 3 : isSport ? 4 : 2;
       plot.businessActors = Array.from({ length: count }, (_, index) => createFacilityVisitor(plot, index, count, isSport ? 'game' : 'idle'));
       if (isSport) {
+        plot.nextBusinessSaleAt = state.simSeconds + rand(80, 140);
         plot.businessActors.forEach((actor, index) => {
           actor.mesh.visible = true;
           const paddle = new THREE.Group();
@@ -4607,12 +4609,84 @@
       if (plot.businessBall?.parent) plot.businessBall.parent.remove(plot.businessBall);
       plot.businessActors = null;
       plot.businessBall = null;
+      delete plot.nextBusinessSaleAt;
+    }
+
+    function getKavlingBusinessTransactionAmount(type) {
+      const ranges = {
+        warung: [14_000, 26_000], indomart: [65_000, 125_000], alfa: [65_000, 130_000],
+        mushola: [1_000, 2_000], padel: [210_000, 290_000], futsal: [270_000, 370_000],
+        minisoccer: [500_000, 650_000]
+      };
+      const [min, max] = ranges[type] || [10_000, 25_000];
+      return Math.round(rand(min, max) / 1_000) * 1_000;
+    }
+
+    function showBusinessTransactionBubble(plot, amount) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const x = 10, y = 10, w = 492, h = 108, r = 32;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+      const bg = ctx.createLinearGradient(0, 0, 512, 128);
+      bg.addColorStop(0, '#052e24'); bg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = bg; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(52, 211, 153, 0.95)'; ctx.stroke();
+      ctx.fillStyle = '#6ee7b7'; ctx.font = '800 24px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('KOSBANK', 256, 39);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 38px Inter, Arial, sans-serif';
+      ctx.fillText(`+Rp ${fmtRp(amount)}`, 256, 82);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
+      const sprite = new THREE.Sprite(material);
+      const isTall = plot.builtType === 'mushola' || plot.builtType === 'minisoccer';
+      sprite.position.set(plot.x, isTall ? 7.0 : ['padel', 'futsal'].includes(plot.builtType) ? 5.8 : 4.8, plot.z);
+      sprite.scale.set(5.6, 1.4, 1);
+      sprite.renderOrder = 30;
+      scene.add(sprite);
+      businessTransactionBubbles.push({ sprite, texture, material, life: 2.8, startY: sprite.position.y });
+    }
+
+    function recordKavlingBusinessTransaction(plot, amount, action) {
+      if (!plot || plot.status !== 'built' || !Number.isSafeInteger(amount) || amount <= 0) return false;
+      const name = KAVLING_UPGRADES[plot.builtType]?.name || 'Usaha';
+      recordTransaction(amount, `${action} — ${name} Kavling #${plot.num}`, 'income', 'rev');
+      showBusinessTransactionBubble(plot, amount);
+      updateHUD();
+      renderPhoneIfOpen(true);
+      return true;
+    }
+
+    function updateBusinessTransactionBubbles(dt) {
+      for (let index = businessTransactionBubbles.length - 1; index >= 0; index--) {
+        const bubble = businessTransactionBubbles[index];
+        bubble.life -= dt;
+        const elapsed = 2.8 - bubble.life;
+        bubble.sprite.position.y = bubble.startY + Math.min(1.25, elapsed * 0.48);
+        bubble.material.opacity = Math.min(1, bubble.life / 0.45);
+        if (bubble.life > 0) continue;
+        scene.remove(bubble.sprite);
+        bubble.texture.dispose();
+        bubble.material.dispose();
+        businessTransactionBubbles.splice(index, 1);
+      }
+    }
+
+    function getMusholaPrayerIndex(hour) {
+      const windows = [[4.8, 5.5], [11.8, 13.1], [14.8, 16.0], [17.7, 19.0], [19.4, 21.4]];
+      return windows.findIndex(([start, end]) => hour >= start && hour < end);
     }
 
     function isMusholaPrayerTime(hour) {
-      return (hour >= 4.8 && hour < 5.5) || (hour >= 11.8 && hour < 13.1)
-        || (hour >= 14.8 && hour < 16.0) || (hour >= 17.7 && hour < 19.0)
-        || (hour >= 19.4 && hour < 21.4);
+      return getMusholaPrayerIndex(hour) >= 0;
     }
 
     function moveFacilityVisitor(actor, target, dt, speed = actor.speed) {
@@ -4641,7 +4715,8 @@
         if (!actors.length) return;
 
         if (type === 'mushola') {
-          const prayerActive = isMusholaPrayerTime(hour);
+          const prayerIndex = getMusholaPrayerIndex(hour);
+          const prayerActive = prayerIndex >= 0;
           actors.forEach((actor, index) => {
             actor.mesh.visible = prayerActive;
             if (!prayerActive) return;
@@ -4650,6 +4725,15 @@
             actor.mesh.rotation.y = (plot.rot || 0) + Math.PI;
             actor.activity = 'pray';
             animateHuman(actor, dt);
+            const prayerKey = `${state.day}-${prayerIndex}`;
+            if (actor.lastPrayerTransactionKey !== prayerKey) {
+              actor.lastPrayerTransactionKey = prayerKey;
+              const amount = getKavlingBusinessTransactionAmount(type);
+              const action = `Infak sholat ke-${prayerIndex + 1} hari ${state.day} pengunjung ${index + 1}`;
+              const transactionDescription = `${action} — ${KAVLING_UPGRADES[type].name} Kavling #${plot.num}`;
+              const alreadyRecorded = state.transactions.some((transaction) => transaction?.desc === transactionDescription);
+              if (!alreadyRecorded) recordKavlingBusinessTransaction(plot, amount, action);
+            }
           });
           return;
         }
@@ -4680,6 +4764,11 @@
             const second = actors[1].mesh.position;
             plot.businessBall.position.set((first.x + second.x) / 2, 0.48 + Math.abs(Math.sin(state.simSeconds * 0.04)) * 0.22, (first.z + second.z) / 2);
           }
+          if (open && state.simSeconds >= (plot.nextBusinessSaleAt ?? 0)) {
+            const amount = getKavlingBusinessTransactionAmount(type);
+            recordKavlingBusinessTransaction(plot, amount, `Sewa lapangan — sesi olahraga`);
+            plot.nextBusinessSaleAt = state.simSeconds + rand(160, 220);
+          }
           return;
         }
 
@@ -4707,6 +4796,8 @@
               actor.mesh.rotation.y = (plot.rot || 0) + Math.PI;
               actor.facilityPhase = 'buying';
               actor.facilityTimer = rand(3.2, 6.4);
+              const action = type === 'warung' ? 'Pembelian kebutuhan' : 'Transaksi belanja';
+              recordKavlingBusinessTransaction(plot, getKavlingBusinessTransactionAmount(type), action);
             }
             actor.activity = 'walk';
           } else if (actor.facilityPhase === 'buying') {
@@ -8036,12 +8127,16 @@
       audio.warn();
     }
 
-    function createFoodParcelMesh() {
+    function getFoodDeliveryBoundaryPoint(y = 0.05) {
+      return new THREE.Vector3(POS_SECURITY_FRONT_X, y, PORTAL_EXIT_STOP_Z + 0.45);
+    }
+
+    function createFoodParcelMesh(boundary = getFoodDeliveryBoundaryPoint(0.25)) {
       const parcel = new THREE.Mesh(
         new THREE.BoxGeometry(0.44, 0.38, 0.36),
         new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.78 })
       );
-      parcel.position.set(POS_SECURITY_FRONT_X + 0.35, 0.25, PORTAL_EXIT_STOP_Z + 0.45);
+      parcel.position.copy(boundary);
       parcel.castShadow = true;
       scene.add(parcel);
       return parcel;
@@ -8090,14 +8185,15 @@
       courier.motoMesh = motorcycle;
       courier.isFoodCourier = true;
       courier.deliveryPhase = 'arriving';
+      const securityBoundary = getFoodDeliveryBoundaryPoint();
       courier.speed = 6.2;
       courier.walkQueue = [
         new THREE.Vector3(POS_SECURITY_FRONT_X, 0.05, 18.25),
         new THREE.Vector3(GATE_CENTER_X, 0.05, 18.25),
         new THREE.Vector3(GATE_CENTER_X, 0.05, 12.60),
         new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_ENTRY_STOP_Z),
-        new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_EXIT_STOP_Z + 0.45),
-        new THREE.Vector3(POS_SECURITY_FRONT_X, 0.05, PORTAL_EXIT_STOP_Z + 0.45)
+        new THREE.Vector3(GATE_CENTER_X, 0.05, securityBoundary.z),
+        securityBoundary
       ];
       scene.add(motoGroup);
       state.npcs.push(courier);
@@ -8107,6 +8203,7 @@
         tenantId: tenant.id,
         tenantName: tenant.name,
         foodName,
+        pickupMethod: state.securityLevel === 0 ? 'meet-at-foundation' : 'meet-at-post',
         phase: 'courier',
         pickupDelay: 0,
         courierNpc: courier,
@@ -8150,7 +8247,7 @@
           }
           delivery.phase = 'waiting';
           delivery.pickupDelay = 5;
-          delivery.packageMesh = createFoodParcelMesh();
+          delivery.packageMesh = createFoodParcelMesh(getFoodDeliveryBoundaryPoint(0.25));
           courier.deliveryPhase = 'dropping';
           courier.routineTimer = 0.8;
           courier.currentActivityLabel = 'Menitipkan pesanan di Pos Security 📦';
@@ -8209,9 +8306,14 @@
       tenant.foodOrderName = delivery.foodName;
       tenant.currentActivityLabel = 'Berjalan mengambil pesanan makanan 📦';
       tenant.routineState = 'food_delivery';
+      tenant.currentActivityLabel = delivery.pickupMethod === 'meet-at-foundation'
+        ? 'Berjalan menjemput Ojol di batas fondasi Pos Security'
+        : 'Berjalan mengambil pesanan di batas Pos Security';
       tenant.walkQueue = buildPathToSecurityPost(room, tenant.mesh.position);
       tenant.speed = 2.8;
-      addPrivateMessage(tenant, 'Saya keluar sebentar untuk mengambil pesanan di Pos Security ya.');
+      addPrivateMessage(tenant, delivery.pickupMethod === 'meet-at-foundation'
+        ? 'Saya keluar sendiri untuk menjemput Ojol di batas fondasi Pos Security.'
+        : 'Saya keluar sendiri untuk mengambil pesanan di batas Pos Security.');
     }
 
     function updateTenantFoodDelivery(tenant, room, dt) {
@@ -8969,18 +9071,7 @@
       if (newMonth > state.month) {
         // Sewa kos sudah ditagih mingguan melalui tombol Collect, jadi tidak ditagih ganda di sini
         const occCount = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
-        // Pendapatan pasif usaha di kavling kampung (Warung / Mushola / Padel / Futsal / Mini Soccer)
-        let kavRev = 0;
-        let kavCount = 0;
-        state.kavlingPlots.forEach((p) => {
-          if (p.status === 'built' && KAVLING_UPGRADES[p.builtType]) {
-            kavRev += KAVLING_UPGRADES[p.builtType].monthlyRev;
-            kavCount++;
-          }
-        });
-        if (kavRev > 0) {
-          recordTransaction(kavRev, `Pendapatan Usaha Kavling Bulan ${newMonth} (${kavCount} Unit)`, 'income', 'rev');
-        }
+        // Pendapatan usaha kavling sudah tercatat satu per satu saat ada pembelian, infak, atau sesi olahraga.
         if (state.securityHired) {
           recordTransaction(-SECURITY_MONTHLY_SALARY, `Gaji Bulanan Security (${state.securityNpc?.name || 'Satpam'})`, 'expense', 'opex');
         }
@@ -11381,6 +11472,7 @@
           }
 
           updateKavlingBusinessVisitors(realDt);
+          updateBusinessTransactionBubbles(realDt);
 
           // Update warga kampung (selalu di luar area kos)
           for (let i = 0; i < state.villagers.length; i++) {
