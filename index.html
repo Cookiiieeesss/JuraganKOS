@@ -189,6 +189,13 @@
         width: 100%;
         justify-content: center;
       }
+      #hud-top > div:last-child {
+        padding-right: 84px;
+      }
+      #hud-top > div:last-child > .hud-pill {
+        min-width: 0;
+        max-width: calc(100vw - 104px);
+      }
       #btn-open-menu {
         top: 8px;
         right: 8px;
@@ -215,7 +222,7 @@
     }
     @media (min-width: 641px) {
       #hud-top > div:last-child {
-        padding-right: 52px;
+        padding-right: 84px;
       }
     }
     /* Area mini-game kerja ramah sentuhan cepat di mobile */
