@@ -105,18 +105,24 @@ test('tenants pay weekly rent seven days after their own move-in day', () => {
   assert.doesNotMatch(indexHtml, /newDay % RENT_BILL_INTERVAL_DAYS/);
 });
 
-test('each Kos block has a trash center and tenants carry collected trash there', () => {
+test('Trash Center is an additional paid block upgrade and tenants carry collected trash there', () => {
   assert.match(indexHtml, /function buildBlockTrashCenterMesh\(blockId\)/);
-  assert.match(indexHtml, /state\.blocks\.forEach\(\(block\) => \{/);
+  assert.match(indexHtml, /function installBlockTrashCenter\(block, \{ silent = false \} = \{\}\)/);
+  assert.match(indexHtml, /data-trash-center="\$\{block\.id\}"/);
+  assert.match(indexHtml, /const TRASH_CENTER_INSTALL_COST = 3_600_000/);
+  assert.match(indexHtml, /b\.trashCenterPurchased = typeof sb\.trashCenterPurchased === 'boolean'/);
   assert.match(indexHtml, /rm\.cleaningActive = true/);
   assert.match(indexHtml, /t\.mesh\.add\(pile\)/);
   assert.match(indexHtml, /depositTrashAtBlockCenter\(block\)/);
   assert.match(indexHtml, /trashCenterCount: Math\.max\(0, Math\.floor\(Number\(b\.trashCenterCount\)/);
+  assert.match(indexHtml, /Maaf Pak, saya rapikan ya\. Kalau boleh usul, bisa disediakan Trash Center/);
 });
 
 test('kampung motorcycles use continuous road loops with a highway connection', () => {
   assert.match(indexHtml, /const forwardLoop = \(westX, eastX\) => \[/);
-  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.25\)/);
+  assert.match(indexHtml, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 10\.15\)/);
+  assert.match(indexHtml, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 12\.15\)/);
+  assert.match(indexHtml, /\(KAMPUNG_V_ROADS\.length - 1\) \* 2/);
   assert.match(indexHtml, /pathPoints, pathIndex, speed/);
   assert.match(indexHtml, /kr\.pathIndex = \(kr\.pathIndex \+ 1\) % kr\.pathPoints\.length/);
   assert.doesNotMatch(indexHtml, /kr\.axis === 'z'/);

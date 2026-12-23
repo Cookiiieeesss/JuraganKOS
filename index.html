@@ -901,6 +901,19 @@
           </div>
         </div>
 
+        <div class="rounded-2xl border border-amber-300/35 bg-gradient-to-br from-amber-950/75 via-slate-900 to-orange-950/55 p-3.5 shadow-lg shadow-amber-950/20">
+          <div class="flex items-center gap-2">
+            <span class="grid h-9 w-9 place-items-center rounded-xl bg-amber-300/15 text-xl">☕</span>
+            <div class="min-w-0">
+              <div class="text-xs font-black text-amber-100">Dukung pengembangan Juragan Kos</div>
+              <div class="mt-0.5 text-[10px] leading-relaxed text-amber-100/70">Kalau game ini menemani waktu luangmu, dukunganmu membantu pengembang terus membuatnya lebih seru.</div>
+            </div>
+          </div>
+          <a href="https://saweria.co/Cookiiieeesss" target="_blank" rel="noopener noreferrer" class="game-btn mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-400 to-orange-400 px-3 py-2.5 text-xs font-black text-slate-950 shadow-md shadow-amber-950/30 hover:brightness-110">
+            ☕ Support Aku
+          </a>
+        </div>
+
         <div class="rounded-2xl bg-slate-800/75 border border-sky-400/25 p-3 space-y-2">
           <div class="flex items-center justify-between"><span class="text-slate-400">Akun Player</span><b id="set-account-lbl" class="text-sky-300">-</b></div>
           <div class="flex items-center justify-between"><span class="text-slate-400">Database</span><b id="set-source-lbl" class="text-emerald-300">Supabase</b></div>
@@ -1460,6 +1473,8 @@
       wifi:   { name: 'WiFi',       icon: '📶', cost: 1_200_000, rentAdd: 120_000 },
       kompor: { name: 'Kompor',     icon: '🍳', cost: 1_900_000, rentAdd: 130_000 }
     };
+    // Harga item: bak sampah outdoor 660 L, acuan katalog penjual Rp 3.600.000.
+    const TRASH_CENTER_INSTALL_COST = 3_600_000;
 
     const SECURITY_POST_UPGRADES = [
       { name: 'Pos Tertutup', cost: 12_000_000, desc: 'Bangun dinding permanen, atap, jendela kaca, pintu, & meja jaga. Membuka hire security & portal.' },
@@ -1685,8 +1700,17 @@
           id: 'group', name: 'Kos Sejahtera 🏠', isGroup: true, unread: 1, avatar: '',
           messages: [
             { from: 'system', sender: 'Sistem', text: 'Grup resmi penghuni Kos Sejahtera. Semua kamar dilengkapi WC & kamar mandi dalam!', time: 'H1 07:00' },
-            { from: 'them', sender: 'Pak Slamet (Penjaga)', text: 'Selamat pagi Pak/Bu Pemilik! Jam 07:00 lingkungan & jalan kampung sudah bersih, kamar masih kosong 4/4 (0/4 terisi).', time: 'H1 07:00' }
+            { from: 'them', sender: 'Pak Slamet (Penjaga)', text: 'Pagi, Pak/Bu! Saya tadi sudah muter sebentar, jalan kampung kelihatan bersih. Semua kamar masih kosong, 4 dari 4.', time: 'H1 07:00', naturalized: true }
           ]
+        },
+        {
+          id: 'developer-support', name: 'Developer Juragan Kos', isGroup: false, unread: 1, avatar: '', priority: true,
+          developerMessageRead: false,
+          supportLaterSent: false,
+          messages: [{
+            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 07:00',
+            text: 'Halo kak 👋!\n\nMakasih ya sudah bermain Juragan Kos. Semoga game ini bisa menemani kakak saat sedang bosan dan membuat waktu luang kakak terasa lebih seru.\n\nKalau kakak berkenan, bantu support aku lewat Saweria ya. Dukungan kakak bikin aku makin semangat mengembangkan game ini supaya makin seru dan lebih bagus lagi. Makasih banyak! 💛'
+          }]
         }
       ],
       lastGroupMessageDay: 0,
@@ -2648,6 +2672,7 @@
     const businessTransactionBubbles = [];
     const securityPostClickables = [];
     const securityRebarMeshes = [];
+    const npcEnvironmentCollisionBoxes = [];
     let securityPostGroup = null;
     let securityPostUpgradeGroup = null;
     let securitySandMesh = null;
@@ -2659,6 +2684,134 @@
 
     function registerRoadRect(minX, maxX, minZ, maxZ) {
       protectedRoadRects.push({ minX, maxX, minZ, maxZ });
+    }
+
+    // Cache only low, solid environment geometry. Road planes and scenery instancing stay walkable;
+    // house plots use their own rotated bounds so their doors can be handled intentionally.
+    function cacheNpcEnvironmentCollisionBoxes() {
+      npcEnvironmentCollisionBoxes.length = 0;
+      scene.updateMatrixWorld(true);
+      scene.traverse((object) => {
+        if (!object.isMesh || object.isInstancedMesh || !object.geometry || object.visible === false) return;
+        let insideKosBlock = false;
+        for (let parent = object; parent; parent = parent.parent) {
+          if (parent.visible === false || parent.userData?.npcCollisionIgnore || parent.userData?.npcPlotId || parent.userData?.blockId) return;
+          if (parent.userData?.npcBlockArchitecture) insideKosBlock = true;
+        }
+        if (insideKosBlock && !object.userData?.npcCollisionWall) return;
+        object.geometry.computeBoundingBox?.();
+        const box = new THREE.Box3().setFromObject(object);
+        const size = box.getSize(new THREE.Vector3());
+        if (size.y < 0.34 || size.x > 28 || size.z > 28 || box.max.y < 0.20 || box.min.y > 2.45) return;
+        npcEnvironmentCollisionBoxes.push({
+          minX: box.min.x, maxX: box.max.x, minY: box.min.y, maxY: box.max.y,
+          minZ: box.min.z, maxZ: box.max.z
+        });
+      });
+    }
+
+    function markNpcCollisionWall(mesh) {
+      mesh.userData.npcCollisionWall = true;
+      return mesh;
+    }
+
+    function isNpcGroundStepBlocked(actor, from, to, allowedPlotId = null, mover = actor?.mesh) {
+      const bodyRadius = mover !== actor?.mesh ? 0.62 : actor?.isTenant ? 0.22 : 0.38;
+      const bodyBottom = Math.min(from.y || 0, to.y || 0) + 0.08;
+      const bodyTop = bodyBottom + 1.62;
+      const distance = Math.hypot(to.x - from.x, to.z - from.z);
+      const steps = Math.max(1, Math.ceil(distance / 0.22));
+      for (let step = 1; step <= steps; step++) {
+        const progress = step / steps;
+        const x = from.x + (to.x - from.x) * progress;
+        const z = from.z + (to.z - from.z) * progress;
+        for (let i = 0; i < npcEnvironmentCollisionBoxes.length; i++) {
+          const box = npcEnvironmentCollisionBoxes[i];
+          if (box.maxY <= bodyBottom || box.minY >= bodyTop) continue;
+          const minX = box.minX - bodyRadius, maxX = box.maxX + bodyRadius;
+          const minZ = box.minZ - bodyRadius, maxZ = box.maxZ + bodyRadius;
+          if (x > minX && x < maxX && z > minZ && z < maxZ) {
+            const startedInside = from.x > minX && from.x < maxX && from.z > minZ && from.z < maxZ;
+            const boxCenterX = (minX + maxX) / 2;
+            const boxCenterZ = (minZ + maxZ) / 2;
+            const startDistance = Math.hypot(from.x - boxCenterX, from.z - boxCenterZ);
+            const endDistance = Math.hypot(to.x - boxCenterX, to.z - boxCenterZ);
+            if (!startedInside || endDistance <= startDistance + 0.015) return true;
+            break; // The NPC was already clipped by a prior route; allow it to step out.
+          }
+        }
+        for (let i = 0; i < state.kavlingPlots.length; i++) {
+          const plot = state.kavlingPlots[i];
+          if (plot.id === allowedPlotId || plot.mergedInto) continue;
+          const dx = x - plot.x;
+          const dz = z - plot.z;
+          const c = Math.cos(-(plot.rot || 0));
+          const s = Math.sin(-(plot.rot || 0));
+          const localX = dx * c - dz * s;
+          const localZ = dx * s + dz * c;
+          const width = Math.max(plot.w || 0, plot.spanW || 0);
+          const depth = Math.max(plot.d || 0, plot.spanD || 0);
+          if (Math.abs(localX) < width / 2 + bodyRadius && Math.abs(localZ) < depth / 2 + bodyRadius) return true;
+        }
+      }
+      if (mover === actor?.mesh) {
+        const actors = new Set([
+          ...(state.npcs || []),
+          ...(state.kavlingPlots || []).flatMap((plot) => [plot.businessWorker, ...(plot.businessActors || [])].filter(Boolean))
+        ]);
+        const currentRadius = actor?.isTenant ? 0.25 : 0.43;
+        for (const other of actors) {
+          if (other === actor || !other.mesh?.visible || other.despawning) continue;
+          const otherPos = other.motoGroup?.position || other.mesh.position;
+          const otherRadius = other.motoGroup ? 0.68 : other.isTenant ? 0.25 : 0.43;
+          const minimumGap = currentRadius + otherRadius;
+          const beforeGap = Math.hypot(from.x - otherPos.x, from.z - otherPos.z);
+          const afterGap = Math.hypot(to.x - otherPos.x, to.z - otherPos.z);
+          if (afterGap < minimumGap && afterGap < beforeGap - 0.01) return true;
+        }
+      }
+      return false;
+    }
+
+    function moveNpcTowardPoint(actor, target, dt, speed = actor.speed, allowedPlotId = null, mover = actor.mesh) {
+      const position = mover.position;
+      const dx = target.x - position.x;
+      const dz = target.z - position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.16) {
+        position.y += (target.y - position.y) * Math.min(1, dt * 8);
+        return true;
+      }
+      const step = Math.min(distance, speed * dt);
+      const directionX = dx / distance;
+      const directionZ = dz / distance;
+      const sideX = -directionZ;
+      const sideZ = directionX;
+      // Keep the passing side consistent so two NPCs walking toward each other
+      // choose opposite world-space sides instead of mirroring into a deadlock.
+      const side = 1;
+      const detourStep = step * 0.72;
+      const candidates = [
+        { x: position.x + directionX * step, z: position.z + directionZ * step },
+        { x: position.x + directionX * step * 0.7 + sideX * detourStep, z: position.z + directionZ * step * 0.7 + sideZ * detourStep },
+        { x: position.x + sideX * detourStep, z: position.z + sideZ * detourStep },
+        { x: position.x + directionX * step * 0.7 - sideX * detourStep, z: position.z + directionZ * step * 0.7 - sideZ * detourStep },
+        { x: position.x - sideX * detourStep, z: position.z - sideZ * detourStep },
+        { x: position.x + directionX * step, z: position.z },
+        { x: position.x, z: position.z + directionZ * step }
+      ];
+      const from = position.clone();
+      const next = candidates.find((candidate) => !isNpcGroundStepBlocked(actor, from, { ...candidate, y: target.y }, allowedPlotId, mover));
+      if (!next) {
+        actor.pathBlockedTime = (actor.pathBlockedTime || 0) + dt;
+        return false;
+      }
+      actor.pathBlockedTime = 0;
+      position.x = next.x;
+      position.z = next.z;
+      position.y += (target.y - position.y) * Math.min(1, dt * 8);
+      mover.rotation.y = Math.atan2(next.x - from.x, next.z - from.z);
+      return Math.hypot(target.x - position.x, target.z - position.z) < 0.16;
     }
     function isSafeForTree(x, z, pad = 2.0) {
       for (let i = 0; i < protectedRoadRects.length; i++) {
@@ -3665,6 +3818,7 @@
         const householdWindow = addHouseholdActivityWindow(h, detailed);
 
         const pId = uid('kav');
+        h.userData.npcPlotId = pId;
         const pers = pick(OWNER_PERSONALITIES);
         const isF = Math.random() < 0.45;
         const ownerName = `${pick(isF ? OWNER_PREFIX_F : OWNER_PREFIX_M)} ${pick(isF ? FIRST_NAMES_F : FIRST_NAMES_M)}`;
@@ -4515,6 +4669,7 @@
       const bMesh = createBuiltFacilityMesh(plot.builtType, plot.spanW, plot.spanD);
       bMesh.position.set(plot.x, 0, plot.z);
       bMesh.rotation.y = plot.rot;
+      bMesh.userData.npcPlotId = plot.id;
       scene.add(bMesh);
       plot.mesh = bMesh;
       ensureKavlingBusinessVisitors(plot);
@@ -4558,6 +4713,7 @@
       visitor.mesh.visible = false;
       visitor.facilityIndex = index;
       visitor.facilityCount = count;
+      visitor.businessPlotId = plot.id;
       visitor.facilityPhase = 'waiting';
       visitor.facilityTimer = 0;
       visitor.nextFacilityVisit = state.simSeconds + rand(15, 110) + index * 32;
@@ -4578,6 +4734,7 @@
         worker.role = 'Pekerja Usaha';
         worker.job = KAVLING_UPGRADES[type].name;
         worker.businessEmployee = true;
+        worker.businessPlotId = plot.id;
         worker.mesh.visible = true;
         worker.speed = 1.2;
         worker.currentActivityLabel = 'Menjaga usaha';
@@ -4591,6 +4748,8 @@
       if (!isGathering || plot.businessActors) return;
       const count = type === 'mushola' ? 3 : 4;
       plot.businessActors = Array.from({ length: count }, (_, index) => createFacilityVisitor(plot, index, count, isSport ? 'game' : 'idle'));
+      // Padel/futsal are open courts; the only NPC allowed through an enclosed shop is its worker.
+      if (isSport) plot.businessActors.forEach((actor) => { actor.facilityOpenAccess = true; });
       if (isSport) {
         plot.nextBusinessSaleAt = state.simSeconds + rand(80, 140);
         plot.businessActors.forEach((actor, index) => {
@@ -4719,19 +4878,8 @@
     }
 
     function moveFacilityVisitor(actor, target, dt, speed = actor.speed) {
-      const dx = target.x - actor.mesh.position.x;
-      const dz = target.z - actor.mesh.position.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance < 0.16) {
-        actor.mesh.position.y += (target.y - actor.mesh.position.y) * Math.min(1, dt * 8);
-        return true;
-      }
-      const step = Math.min(distance, speed * dt);
-      actor.mesh.position.x += (dx / distance) * step;
-      actor.mesh.position.z += (dz / distance) * step;
-      actor.mesh.position.y += (target.y - actor.mesh.position.y) * Math.min(1, dt * 8);
-      actor.mesh.rotation.y = Math.atan2(dx, dz);
-      return false;
+      const allowedPlotId = actor.businessEmployee || actor.facilityOpenAccess ? actor.businessPlotId : null;
+      return moveNpcTowardPoint(actor, target, dt, speed, allowedPlotId);
     }
 
     function updateKavlingBusinessVisitors(dt) {
@@ -5311,6 +5459,7 @@
      * ===================================================================== */
     function createFoundationBlock(blockDef, firstRoomIndex = 0, includeHitbox = true) {
       const grp = new THREE.Group();
+      grp.userData.npcBlockArchitecture = true;
       const remainingRoomCount = MAX_ROOMS_PER_BLOCK - firstRoomIndex;
       const w = ROOM_WIDTH * remainingRoomCount;
       const d = ROOM_DEPTH;
@@ -5319,15 +5468,15 @@
 
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, d + 1.4), MAT.concrete);
       slab.position.set(0, 0.12, 0.65); slab.receiveShadow = true; grp.add(slab);
-      const backBrick = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.22), MAT.brick);
+      const backBrick = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.22), MAT.brick));
       backBrick.position.set(0, 0.72, -d / 2 + 0.12); backBrick.castShadow = true; grp.add(backBrick);
-      const backLeft = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.85, 0.20), MAT.wall);
+      const backLeft = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.85, 0.20), MAT.wall));
       backLeft.position.set(-w * 0.27, 0.62, -d / 2 + 0.12); grp.add(backLeft);
 
       for (let i = 0; i <= 4; i++) {
         const cx = -w / 2 + i * ROOM_WIDTH;
         [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
-          const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.24), MAT.concrete);
+          const col = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.24), MAT.concrete));
           col.position.set(cx, 0.92, cz); col.castShadow = true; grp.add(col);
           for (let r = 0; r < 2; r++) {
             const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 5), MAT.rebar);
@@ -5371,6 +5520,7 @@
 
     function createCompletedBlock(blockDef, roomCount = MAX_ROOMS_PER_BLOCK) {
       const grp = new THREE.Group();
+      grp.userData.npcBlockArchitecture = true;
       const totalW = ROOM_WIDTH * roomCount;
       const centerOffsetX = (roomCount - MAX_ROOMS_PER_BLOCK) * ROOM_WIDTH / 2;
       const zC = blockDef.zCenter;
@@ -5380,11 +5530,11 @@
       slab.position.set(0, FLOOR_Y / 2, 0.65); slab.receiveShadow = true; slab.castShadow = true; grp.add(slab);
       const terraceFloor = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.3, 0.06, 1.38), MAT.tile);
       terraceFloor.position.set(0, FLOOR_Y + 0.03, ROOM_DEPTH / 2 + 0.68); terraceFloor.receiveShadow = true; grp.add(terraceFloor);
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.16, ROOM_HEIGHT, 0.18), MAT.wall);
+      const backWall = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.16, ROOM_HEIGHT, 0.18), MAT.wall));
       backWall.position.set(0, FLOOR_Y + ROOM_HEIGHT / 2, -ROOM_DEPTH / 2); backWall.castShadow = true; backWall.receiveShadow = true; grp.add(backWall);
-      const endWallL = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall);
+      const endWallL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall));
       endWallL.position.set(-totalW / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); endWallL.castShadow = true; grp.add(endWallL);
-      const endWallR = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall);
+      const endWallR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall));
       endWallR.position.set(totalW / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); endWallR.castShadow = true; grp.add(endWallR);
 
       const rooms = [];
@@ -5401,31 +5551,31 @@
         rFloor.position.set(0, FLOOR_Y + 0.025, 0); rFloor.receiveShadow = true; roomGroup.add(rFloor);
 
         if (i < roomCount - 1) {
-          const part = new THREE.Mesh(new THREE.BoxGeometry(0.14, ROOM_HEIGHT, ROOM_DEPTH), MAT.wallInner);
+          const part = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.14, ROOM_HEIGHT, ROOM_DEPTH), MAT.wallInner));
           part.position.set(ROOM_WIDTH / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); roomGroup.add(part);
         }
 
         // Dinding depan terpotong pintu (-0.95..-0.15) dan jendela (+0.35..+1.45)
         const fZ = ROOM_DEPTH / 2;
-        const segL = new THREE.Mesh(new THREE.BoxGeometry(0.95, ROOM_HEIGHT, 0.16), MAT.wall);
+        const segL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.95, ROOM_HEIGHT, 0.16), MAT.wall));
         segL.position.set(-1.425, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segL.castShadow = true; roomGroup.add(segL);
-        const segM = new THREE.Mesh(new THREE.BoxGeometry(0.50, ROOM_HEIGHT, 0.16), MAT.wall);
+        const segM = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.50, ROOM_HEIGHT, 0.16), MAT.wall));
         segM.position.set(0.10, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segM.castShadow = true; roomGroup.add(segM);
-        const segR = new THREE.Mesh(new THREE.BoxGeometry(0.45, ROOM_HEIGHT, 0.16), MAT.wall);
+        const segR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.45, ROOM_HEIGHT, 0.16), MAT.wall));
         segR.position.set(1.675, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segR.castShadow = true; roomGroup.add(segR);
-        const doorTop = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.85, 0.16), MAT.wall);
+        const doorTop = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.85, 0.16), MAT.wall));
         doorTop.position.set(-0.55, FLOOR_Y + 2.525, fZ); doorTop.castShadow = true; roomGroup.add(doorTop);
-        const winBot = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.96, 0.16), MAT.wall);
+        const winBot = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.96, 0.16), MAT.wall));
         winBot.position.set(0.90, FLOOR_Y + 0.48, fZ); winBot.castShadow = true; roomGroup.add(winBot);
-        const winTop = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.82, 0.16), MAT.wall);
+        const winTop = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.82, 0.16), MAT.wall));
         winTop.position.set(0.90, FLOOR_Y + 2.54, fZ); winTop.castShadow = true; roomGroup.add(winTop);
         const hood = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.42), MAT.accent);
         hood.position.set(0.90, FLOOR_Y + 2.22, fZ + 0.18); hood.castShadow = true; roomGroup.add(hood);
 
         // Kusen & Daun Pintu
-        const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark); frameL.position.set(-0.95, FLOOR_Y + 1.06, fZ); roomGroup.add(frameL);
-        const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark); frameR.position.set(-0.15, FLOOR_Y + 1.06, fZ); roomGroup.add(frameR);
-        const frameT = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.20), MAT.woodDark); frameT.position.set(-0.55, FLOOR_Y + 2.10, fZ); roomGroup.add(frameT);
+        const frameL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameL.position.set(-0.95, FLOOR_Y + 1.06, fZ); roomGroup.add(frameL);
+        const frameR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameR.position.set(-0.15, FLOOR_Y + 1.06, fZ); roomGroup.add(frameR);
+        const frameT = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.20), MAT.woodDark)); frameT.position.set(-0.55, FLOOR_Y + 2.10, fZ); roomGroup.add(frameT);
 
         const doorPivot = new THREE.Group();
         doorPivot.position.set(-0.92, FLOOR_Y, fZ + 0.04);
@@ -5730,14 +5880,65 @@
         }
       });
       state.blocks.forEach((block) => {
-        const center = buildBlockTrashCenterMesh(block.id);
-        center.position.set(block.xCenter, 0, block.zCenter + ROOM_DEPTH / 2 + 3.7);
-        center.castShadow = true;
-        scene.add(center);
-        block.trashCenter = center;
-        block.trashCenterPoint = new THREE.Vector3(block.xCenter, 0.08, center.position.z + 1.0);
+        block.trashCenter = null;
+        block.trashCenterPoint = null;
+        block.trashCenterPurchased = false;
         block.trashCenterCount = 0;
       });
+    }
+
+    function installBlockTrashCenter(block, { silent = false } = {}) {
+      if (!block || block.trashCenterPurchased || getBlockRoomCount(block) <= 0) return false;
+      block.trashCenterPurchased = true;
+      const center = buildBlockTrashCenterMesh(block.id);
+      center.userData.npcCollisionIgnore = true;
+      const blockRightX = block.xCenter + ROOM_WIDTH * MAX_ROOMS_PER_BLOCK / 2;
+      center.position.set(blockRightX + 0.98, 0, block.zCenter + 0.45);
+      center.rotation.y = Math.PI / 2;
+      center.castShadow = true;
+      scene.add(center);
+      block.trashCenter = center;
+      block.trashCenterPoint = new THREE.Vector3(center.position.x + 1.05, 0.08, center.position.z);
+      updateBlockTrashCenter(block);
+      state.rooms.filter((room) => room.blockId === block.id && room.trashPiles?.length).forEach((room) => {
+        room.cleaningActive = true;
+      });
+      if (!silent) {
+        audio.build();
+        showToast(`🗑️ Trash Center Blok ${block.id} terpasang.`, 'success');
+        updateHUD();
+        renderPhoneIfOpen(true);
+        scheduleAutoSave();
+      }
+      return true;
+    }
+
+    function buyBlockTrashCenter(blockId) {
+      const block = state.blocks.find((item) => item.id === blockId);
+      if (!block || block.trashCenterPurchased) return;
+      if (getBlockRoomCount(block) <= 0) {
+        showToast(`Bangun kamar di Blok ${block.id} sebelum memasang Trash Center.`, 'warn');
+        return;
+      }
+      if (state.money < TRASH_CENTER_INSTALL_COST) {
+        showToast(`Saldo kurang! Butuh Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}.`, 'danger');
+        return;
+      }
+      recordTransaction(-TRASH_CENTER_INSTALL_COST, `Upgrade Tambahan: Trash Center Blok ${block.id}`, 'expense', 'capex');
+      installBlockTrashCenter(block);
+    }
+
+    function buildTrashCenterPath(room) {
+      const block = state.blocks.find((item) => item.id === room.blockId);
+      if (!block?.trashCenterPoint) return [];
+      const doorFront = new THREE.Vector3(room.cx - 0.55, FLOOR_Y, room.doorZ + 0.68);
+      const frontWalkZ = room.blockZ + ROOM_DEPTH / 2 + 1.85;
+      return [
+        doorFront,
+        new THREE.Vector3(doorFront.x, 0.08, frontWalkZ),
+        new THREE.Vector3(block.trashCenterPoint.x, 0.08, frontWalkZ),
+        block.trashCenterPoint.clone()
+      ].filter((point, index, points) => index === 0 || point.distanceToSquared(points[index - 1]) > 0.04);
     }
 
     function focusBlock(blockId, openCard = true) {
@@ -5927,6 +6128,7 @@
         room.doorPivot.rotation.y = previous.doorPivot.rotation.y;
       });
       b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh;
+      cacheNpcEnvironmentCollisionBoxes();
       state.rooms.push(...built.rooms);
       audio.cash();
       showToast(`🎉 ${b.name} selesai! ${addedRoomCount} kamar baru siap disewa.`, 'success');
@@ -6662,16 +6864,11 @@
       }
       if (v.walkQueue.length > 0 && v.speed > 0) {
         const tgt = v.walkQueue[0];
-        const dx = tgt.x - v.mesh.position.x, dz = tgt.z - v.mesh.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.35) {
+        const dist = Math.hypot(tgt.x - v.mesh.position.x, tgt.z - v.mesh.position.z);
+        if (dist < 0.35 || moveNpcTowardPoint(v, tgt, dt, v.speed)) {
           v.walkQueue.shift();
           v.stuckTimer = 0;
         } else {
-          const step = Math.min(dist, v.speed * dt);
-          v.mesh.position.x += (dx / dist) * step;
-          v.mesh.position.z += (dz / dist) * step;
-          v.mesh.rotation.y = Math.atan2(dx, dz);
           const moved = v.mesh.position.distanceTo(v.lastPos);
           if (moved < 0.008) {
             v.stuckTimer += dt;
@@ -6799,7 +6996,7 @@
       const variants = ['mpv', 'hatch', 'sedan', 'pickup'];
       for (let i = 0; i < 6; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneZ = dir === 1 ? 18.25 : 14.75;
+        const laneZ = dir === 1 ? 18.15 : 14.95;
         const mesh = buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
         mesh.position.set(-70 + i * 28, 0.02, laneZ);
         mesh.rotation.y = dir === 1 ? 0 : Math.PI;
@@ -6809,7 +7006,7 @@
       }
       for (let i = 0; i < 4; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneZ = dir === 1 ? 19.35 : 13.65;
+        const laneZ = dir === 1 ? 20.0 : 13.30;
         const moto = buildMotorcycleMesh(pick([0xdc2626, 0x0f172a, 0x0284c7, 0xf59e0b]));
         const rider = createRealisticHuman({
           name: 'Pengendara', role: 'Pengendara Jalan Raya', room: 'Jalan Raya',
@@ -6835,8 +7032,8 @@
       const forwardLoop = (westX, eastX) => [
         new THREE.Vector3(westX - 0.78, 0.08, -108),
         new THREE.Vector3(westX - 0.78, 0.08, 9.4),
-        new THREE.Vector3(westX - 0.78, 0.08, 18.25),
-        new THREE.Vector3(eastX + 0.78, 0.08, 18.25),
+        new THREE.Vector3(westX - 0.78, 0.08, 10.15),
+        new THREE.Vector3(eastX + 0.78, 0.08, 10.15),
         new THREE.Vector3(eastX + 0.78, 0.08, 9.4),
         new THREE.Vector3(eastX + 0.78, 0.08, -108),
         new THREE.Vector3(eastX + 0.78, 0.08, -110.18),
@@ -6845,17 +7042,17 @@
       const reverseLoop = (westX, eastX) => [
         new THREE.Vector3(eastX - 0.78, 0.08, -108),
         new THREE.Vector3(eastX - 0.78, 0.08, 9.4),
-        new THREE.Vector3(eastX - 0.78, 0.08, 14.75),
-        new THREE.Vector3(westX + 0.78, 0.08, 14.75),
+        new THREE.Vector3(eastX - 0.78, 0.08, 12.15),
+        new THREE.Vector3(westX + 0.78, 0.08, 12.15),
         new THREE.Vector3(westX + 0.78, 0.08, 9.4),
         new THREE.Vector3(westX + 0.78, 0.08, -108),
         new THREE.Vector3(westX + 0.78, 0.08, -108.62),
         new THREE.Vector3(eastX - 0.78, 0.08, -108.62)
       ];
 
-      // 16 pengendara tersebar pada lima pasang gang dan lewat jalan raya.
-      for (let i = 0; i < 16; i++) {
-        const pairIndex = Math.floor(i / 2) % (KAMPUNG_V_ROADS.length - 1);
+      // Sepuluh pengendara, satu per arah pada setiap loop, menjaga persimpangan tetap lancar.
+      for (let i = 0; i < (KAMPUNG_V_ROADS.length - 1) * 2; i++) {
+        const pairIndex = Math.floor(i / 2);
         const westX = KAMPUNG_V_ROADS[pairIndex];
         const eastX = KAMPUNG_V_ROADS[pairIndex + 1];
         const pathPoints = i % 2 === 0 ? forwardLoop(westX, eastX) : reverseLoop(westX, eastX);
@@ -7062,16 +7259,7 @@
     function updateDebtCollector(npc, dt) {
       if (npc.walkQueue.length > 0) {
         const target = npc.walkQueue[0];
-        const dx = target.x - npc.mesh.position.x;
-        const dz = target.z - npc.mesh.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.3) npc.walkQueue.shift();
-        else {
-          const step = Math.min(dist, npc.speed * dt);
-          npc.mesh.position.x += dx / dist * step;
-          npc.mesh.position.z += dz / dist * step;
-          npc.mesh.rotation.y = Math.atan2(dx, dz);
-        }
+        if (Math.hypot(target.x - npc.mesh.position.x, target.z - npc.mesh.position.z) < 0.3 || moveNpcTowardPoint(npc, target, dt, npc.speed)) npc.walkQueue.shift();
         npc.activity = 'walk';
         animateHuman(npc, dt);
         return;
@@ -7841,8 +8029,91 @@
       }
     }
 
+    function naturalizeTenantWhatsAppText(tenant, text) {
+      const source = String(text || '').trim();
+      if (!source || /^(?:maaf|waalaikumsalam|halo|hai|selamat (?:pagi|siang|sore|malam)|sama-sama|hmm|boleh|maksudnya)/i.test(source)) return source;
+      const core = source.replace(/^(?:oh iya, makasih sudah ngabarin, pak\.?\s*|waduh, baik pak\.?\s*|siap pak,?\s*|iya pak,?\s*|oke pak,?\s*|hehe iya,?\s*|baik pak,?\s*)/i, '').trim();
+      if (!core) return source;
+      const openers = {
+        jorok: ['Hehe, iya Pak.', 'Iya Pak, nanti saya rapikan ya.'],
+        pasangan: ['Iya Pak, makasih sudah ngabarin.', 'Baik Pak, saya paham.'],
+        begadang: ['Oke Pak, baru sempat balas ya.', 'Iya Pak, saya jawab sekarang.'],
+        gamer: ['Siap Pak, noted ya.', 'Oke Pak, saya nangkep.'],
+        masak: ['Iya Pak, siap ya.', 'Baik Pak, makasih infonya.'],
+        rajin: ['Baik Pak, langsung saya urus.', 'Siap Pak, nanti saya bereskan.'],
+        tenang: ['Baik Pak, saya catat ya.', 'Iya Pak, saya mengerti.']
+      };
+      const options = openers[tenant?.habit?.id] || openers.tenang;
+      const sentence = `${core.charAt(0).toLocaleUpperCase('id-ID')}${core.slice(1)}`;
+      return `${pick(options)} ${sentence}`;
+    }
+
+    function naturalizeGuardWhatsAppText(text) {
+      let detail = String(text || '').trim().replace(/^[^\p{L}\p{N}]+/u, '');
+      detail = detail.replace(/^(?:Info Juragan:\s*|LAPORAN MOTOR HILANG!\s*)/i, '');
+      if (!detail) return String(text || '');
+      if (/^kurir ojek online menitipkan/i.test(detail)) return `Pak/Bu Juragan, kurir baru menitipkan pesanan ${detail.replace(/^kurir ojek online menitipkan\s*/i, '')} ya.`;
+      if (/^percobaan pencurian/i.test(detail)) return `Pak/Bu Juragan, tadi ada yang mencoba mencuri motor, tapi berhasil saya gagalkan. ${detail.replace(/^percobaan pencurian[^.!?]*[.!]?\s*/i, '')}`.trim();
+      const sentence = `${detail.charAt(0).toLocaleUpperCase('id-ID')}${detail.slice(1)}`;
+      return `Pak/Bu Juragan, izin kasih kabar ya. ${sentence}`;
+    }
+
+    function naturalizeNpcWhatsAppText(chat, sender, text) {
+      if (!chat || chat.id === 'developer-support' || sender === 'Sistem' || sender === 'Juragan') return text;
+      if (chat.id === 'loan-bank-chat') {
+        if (/^(?:halo kak|selamat beraktivitas, kak)/i.test(text)) return text;
+        return `${pick(['Halo Kak, dari KosBank mau mengabarkan ya.', 'Selamat beraktivitas, Kak. Kami ingin mengingatkan:'])} ${text}`;
+      }
+      if (chat.id === 'loan-pinjol-chat') {
+        if (/^(?:kak, aku|hai kak)/i.test(text)) return text;
+        return `${pick(['Kak, aku mau mengingatkan ya:', 'Hai Kak, aku kasih info dulu ya:'])} ${text}`;
+      }
+      if (chat.id === 'group' && (sender.includes('Pak Slamet') || sender === 'Pos Security' || sender === state.securityNpc?.name)) {
+        return naturalizeGuardWhatsAppText(text);
+      }
+      const groupTenantName = chat.id === 'group' ? sender.replace(/\s+\([A-E]\d{2}\)$/, '') : '';
+      const room = chat.id === 'group'
+        ? state.rooms.find((candidate) => candidate.tenant?.name === groupTenantName)
+        : state.rooms.find((candidate) => candidate.tenant?.id === chat.id);
+      return room?.tenant ? naturalizeTenantWhatsAppText(room.tenant, text) : text;
+    }
+
+    const developerSupportReplyTimers = new Map();
+
+    function scheduleDeveloperSupportReply(chat) {
+      if (!chat?.supportReplyPending || chat.supportReplySent || developerSupportReplyTimers.has(chat.id)) return;
+      const delay = Math.max(0, (Number(chat.supportReplyDueAt) || Date.now()) - Date.now());
+      const timerId = setTimeout(() => {
+        developerSupportReplyTimers.delete(chat.id);
+        const currentChat = state.chats.find((item) => item.id === chat.id);
+        if (!currentChat?.supportReplyPending || currentChat.supportReplySent) return;
+        currentChat.supportReplyPending = false;
+        currentChat.supportReplySent = true;
+        currentChat.supportReplyDueAt = 0;
+        addChatMessage(currentChat, 'Developer', 'Oke kak, Semoga kakak suka sama game aku ya', 'them');
+        scheduleAutoSave();
+      }, delay);
+      developerSupportReplyTimers.set(chat.id, timerId);
+    }
+
+    function resumeDeveloperSupportReply() {
+      const chat = state.chats.find((item) => item.id === 'developer-support');
+      if (chat?.supportReplyPending) scheduleDeveloperSupportReply(chat);
+    }
+
+    function sendDeveloperSupportLater(chat) {
+      if (!chat || chat.id !== 'developer-support' || chat.supportLaterSent) return;
+      chat.supportLaterSent = true;
+      chat.supportReplyPending = true;
+      chat.supportReplyDueAt = Date.now() + 3000;
+      addChatMessage(chat, 'Juragan', 'Aku supportnya nanti ya', 'me');
+      scheduleDeveloperSupportReply(chat);
+      scheduleAutoSave();
+    }
+
     function addChatMessage(chat, sender, text, from = 'them') {
-      chat.messages.push({ from, sender, text, time: fmtStamp() });
+      const displayText = from === 'them' ? naturalizeNpcWhatsAppText(chat, sender, text) : text;
+      chat.messages.push({ from, sender, text: displayText, naturalized: from === 'them', time: fmtStamp() });
       if (chat.messages.length > 60) chat.messages.shift();
       if (chat.id === 'group') state.lastGroupMessageDay = state.day;
       if (!(state.phoneOpen && state.phoneApp === 'wassap' && state.whatsappView === 'chat' && state.activeChatId === chat.id)) {
@@ -7852,6 +8123,15 @@
       updateBadge();
       renderPhoneIfOpen();
       scheduleAutoSave();
+    }
+
+    function naturalizeSavedChatHistory(chat) {
+      if (!chat || !Array.isArray(chat.messages)) return;
+      chat.messages.forEach((message) => {
+        if (message.from !== 'them' || message.naturalized || message.kind === 'developerSupport') return;
+        message.text = naturalizeNpcWhatsAppText(chat, message.sender || chat.name, message.text);
+        message.naturalized = true;
+      });
     }
 
     function addGroupMessage(sender, text, from = 'them') {
@@ -8449,10 +8729,7 @@
       if (dist < 0.3) {
         courier.walkQueue.shift();
       } else {
-        const step = Math.min(dist, courier.speed * dt);
-        mover.x += (dx / dist) * step;
-        mover.z += (dz / dist) * step;
-        mover.rotation.y = Math.atan2(dx, dz);
+        moveNpcTowardPoint(courier, target, dt, courier.speed, null, courier.motoGroup);
       }
       if (courier.deliveryPhase === 'arriving') courier.currentActivityLabel = 'Mengantar pesanan ke Pos Security 🛵';
       courier.activity = 'ride';
@@ -8532,15 +8809,8 @@
         tenant.activity = 'idle';
         return;
       }
-      if (dist < 0.25) {
+      if (dist < 0.25 || moveNpcTowardPoint(tenant, target, dt, tenant.speed)) {
         tenant.walkQueue.shift();
-        tenant.mesh.position.copy(target);
-      } else {
-        const step = Math.min(dist, tenant.speed * dt);
-        tenant.mesh.position.x += (dx / dist) * step;
-        tenant.mesh.position.z += (dz / dist) * step;
-        tenant.mesh.position.y += (target.y - tenant.mesh.position.y) * Math.min(1, dt * 8);
-        tenant.mesh.rotation.y = Math.atan2(dx, dz);
       }
       tenant.activity = 'walk';
     }
@@ -8637,10 +8907,7 @@
           const dist = Math.hypot(dx, dz);
           if (dist < 0.35) thief.walkQueue.shift();
           else {
-            const step = Math.min(dist, thief.speed * dt);
-            thief.mesh.position.x += (dx / dist) * step;
-            thief.mesh.position.z += (dz / dist) * step;
-            thief.mesh.rotation.y = Math.atan2(dx, dz);
+            moveNpcTowardPoint(thief, tgt, dt, thief.speed);
           }
           thief.activity = 'jog';
           animateHuman(thief, dt);
@@ -8693,10 +8960,7 @@
           const dist = Math.hypot(dx, dz);
           if (dist < 0.45) thief.walkQueue.shift();
           else {
-            const step = Math.min(dist, thief.speed * dt);
-            mover.position.x += (dx / dist) * step;
-            mover.position.z += (dz / dist) * step;
-            mover.rotation.y = Math.atan2(dx, dz);
+            moveNpcTowardPoint(thief, tgt, dt, thief.speed, null, mover);
           }
           animateHuman(thief, dt);
         } else {
@@ -8727,10 +8991,16 @@
         did = true;
       }
       if (rm.trashPiles.length > 0 && !rm.cleaningActive) {
-        rm.cleaningActive = true;
         // Jeda waktu lama setelah ditegur (3–6 hari game!)
         rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
-        addGroupMessage(`${t.name} (${rm.label})`, `Saya bawa sampah ke Trash Center Blok ${rm.blockId} sekarang 🗑️`);
+        const block = state.blocks.find((item) => item.id === rm.blockId);
+        if (block?.trashCenterPurchased) {
+          rm.cleaningActive = true;
+          addGroupMessage(`${t.name} (${rm.label})`, `Maaf Pak, saya rapikan sekarang ya. Sampahnya nanti saya buang ke Trash Center Blok ${rm.blockId} 🙏`);
+        } else {
+          rm.cleaningActive = false;
+          addGroupMessage(`${t.name} (${rm.label})`, `Maaf Pak, saya rapikan ya. Kalau boleh usul, bisa disediakan Trash Center Blok ${rm.blockId} untuk tempat pembuangan sampahnya? 🙏`);
+        }
         did = true;
       }
       if (did) {
@@ -8925,10 +9195,7 @@
           if (dist < 0.25) {
             t.walkQueue.shift();
           } else {
-            const step = Math.min(dist, t.speed * dt);
-            t.motoGroup.position.x += (dx / dist) * step;
-            t.motoGroup.position.z += (dz / dist) * step;
-            t.motoGroup.rotation.y = Math.atan2(dx, dz);
+            moveNpcTowardPoint(t, tgt, dt, t.speed, null, t.motoGroup);
           }
           t.currentActivityLabel = 'Menuju Parkiran Kos 🛵';
           t.activity = 'ride';
@@ -8971,14 +9238,7 @@
             return;
           }
           rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.6 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.2;
-          if (dist < 0.25) t.walkQueue.shift();
-          else {
-            const step = Math.min(dist, t.speed * dt);
-            t.mesh.position.x += (dx / dist) * step;
-            t.mesh.position.z += (dz / dist) * step;
-            t.mesh.position.y += (tgt.y - t.mesh.position.y) * Math.min(1, dt * 8);
-            t.mesh.rotation.y = Math.atan2(dx, dz);
-          }
+          if (dist < 0.25 || moveNpcTowardPoint(t, tgt, dt, t.speed)) t.walkQueue.shift();
           t.activity = 'walk';
           animateHuman(t, dt);
         } else {
@@ -8995,23 +9255,20 @@
         const block = state.blocks.find((item) => item.id === rm.blockId);
         const trashCenter = block?.trashCenterPoint || new THREE.Vector3(rm.cx, FLOOR_Y, rm.blockZ + ROOM_DEPTH / 2 + 4.7);
         if (t.trashCarryPile) {
-          const dx = trashCenter.x - t.mesh.position.x;
-          const dz = trashCenter.z - t.mesh.position.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.8) {
-            const step = Math.min(dist, 2.3 * dt);
-            t.mesh.position.x += (dx / dist) * step;
-            t.mesh.position.z += (dz / dist) * step;
-            t.mesh.rotation.y = Math.atan2(dx, dz);
+          if (!t.trashCarryRoute) t.trashCarryRoute = buildTrashCenterPath(rm);
+          const nextTrashWaypoint = t.trashCarryRoute[0];
+          if (nextTrashWaypoint) {
+            if (moveNpcTowardPoint(t, nextTrashWaypoint, dt, 2.3)) t.trashCarryRoute.shift();
             t.activity = 'walk';
             t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
-          } else {
+          } else if (t.mesh.position.distanceTo(trashCenter) <= 0.8) {
             const carriedPileIndex = rm.trashPiles.indexOf(t.trashCarryPile);
             if (carriedPileIndex !== -1) rm.trashPiles.splice(carriedPileIndex, 1);
             t.mesh.remove(t.trashCarryPile);
             scene.remove(t.trashCarryPile);
             t.trashCarryPile = null;
             t.trashCarryRoomLabel = null;
+            t.trashCarryRoute = null;
             depositTrashAtBlockCenter(block);
             t.mesh.position.y = FLOOR_Y;
             t.activity = 'sweep';
@@ -9033,11 +9290,7 @@
         const dist = Math.hypot(dx, dz);
         t.mesh.rotation.x = 0;
         if (dist > 0.55) {
-          const step = Math.min(dist, 2.3 * dt);
-          t.mesh.position.x += (dx / dist) * step;
-          t.mesh.position.z += (dz / dist) * step;
-          t.mesh.position.y += (pile.position.y - t.mesh.position.y) * Math.min(1, dt * 8);
-          t.mesh.rotation.y = Math.atan2(dx, dz);
+          moveNpcTowardPoint(t, pile.position, dt, 2.3);
           t.activity = 'walk';
           rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.2;
         } else {
@@ -9050,6 +9303,7 @@
             t.mesh.add(pile);
             t.trashCarryPile = pile;
             t.trashCarryRoomLabel = rm.label;
+            t.trashCarryRoute = buildTrashCenterPath(rm);
             t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
             t.routineTimer = 0.9;
           }
@@ -9071,15 +9325,9 @@
         }
         rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
         t.mesh.rotation.x = 0;
-        if (dist < 0.25) {
+        if (dist < 0.25 || moveNpcTowardPoint(t, tgt, dt, 2.2)) {
           t.walkQueue.shift();
-          t.mesh.position.copy(tgt);
         } else {
-          const step = Math.min(dist, 2.2 * dt);
-          t.mesh.position.x += (dx / dist) * step;
-          t.mesh.position.z += (dz / dist) * step;
-          t.mesh.position.y += (tgt.y - t.mesh.position.y) * Math.min(1, dt * 8);
-          t.mesh.rotation.y = Math.atan2(dx, dz);
           t.activity = 'walk';
         }
       } else {
@@ -9341,6 +9589,7 @@
       if (state.timeSpeed === 0 && !state.rentModalOpen && !state.workModalOpen && !state.lateRentDecisionModalOpen && state.savedSpeedBeforePnl > 0) {
         setSpeed(state.savedSpeedBeforePnl);
       }
+      openPriorityDeveloperMessage();
     }
 
     let monthlyTransitionPromise = null;
@@ -10210,7 +10459,7 @@
           const safeAvatar = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(chat.avatar || '') ? chat.avatar : '';
           return safeAvatar
             ? `<img src="${safeAvatar}" alt="" class="${size} rounded-full object-cover" />`
-            : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.isGroup ? '👥' : '👤'}</div>`;
+            : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.id === 'developer-support' ? '☕' : chat.isGroup ? '👥' : '👤'}</div>`;
         };
 
         if (state.whatsappView !== 'chat') {
@@ -10219,7 +10468,7 @@
             if (filter === 'unread') return (chat.unread || 0) > 0;
             if (filter === 'groups') return chat.isGroup;
             return true;
-          });
+          }).sort((a, b) => Number(b.id === 'developer-support') - Number(a.id === 'developer-support'));
           root.innerHTML = `
             <div class="flex-1 min-h-0 flex flex-col bg-white text-[#111b21]">
               <header class="shrink-0 bg-[#075e54] text-white shadow-sm">
@@ -10252,7 +10501,7 @@
                       ${chatAvatar(chat)}
                       <span class="min-w-0 flex-1 py-3">
                         <span class="flex items-center justify-between gap-2">
-                          <span class="truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}</span>
+                          <span class="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}${chat.id === 'developer-support' && !chat.developerMessageRead ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Prioritas</span>' : ''}</span>
                           <span class="shrink-0 text-[10px] ${(chat.unread || 0) ? 'text-[#00a884]' : 'text-[#667781]'}">${escapeHtml(stamp)}</span>
                         </span>
                         <span class="mt-1 flex items-center justify-between gap-2">
@@ -10301,6 +10550,10 @@
         const ch = state.chats.find((chat) => chat.id === state.activeChatId) || state.chats[0];
         if (!ch) return;
         ch.unread = 0;
+        if (ch.id === 'developer-support' && !ch.developerMessageRead) {
+          ch.developerMessageRead = true;
+          scheduleAutoSave();
+        }
         updateBadge();
         root.innerHTML = `
           <div class="flex-1 min-h-0 flex flex-col bg-[#efeae2] text-[#111b21]">
@@ -10309,7 +10562,7 @@
               ${chatAvatar(ch, 'w-9 h-9')}
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[13px] font-semibold">${escapeHtml(ch.name)}</div>
-                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : 'Penghuni kos'}</div>
+                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : 'Penghuni kos'}</div>
               </div>
               <div class="flex items-center gap-3 pr-1 text-lg text-white/95" aria-hidden="true"><span>⌕</span><span>⋮</span></div>
             </header>
@@ -10318,17 +10571,27 @@
                 ? `<div class="mx-auto max-w-[92%] rounded-lg bg-[#fff4c4] px-2.5 py-1.5 text-center text-[10px] leading-relaxed text-[#54656f] shadow-sm">${escapeHtml(message.text)}</div>`
                 : `<div class="max-w-[84%] rounded-lg px-2.5 py-1.5 shadow-sm ${message.from === 'me' ? 'ml-auto rounded-tr-none bg-[#d9fdd3] text-[#111b21]' : 'mr-auto rounded-tl-none bg-white text-[#111b21]'}">
                     ${ch.isGroup && message.from !== 'me' ? `<div class="mb-0.5 text-[10px] font-semibold text-[#075e54]">${escapeHtml(message.sender)}</div>` : ''}
+                    ${message.priority ? '<div class="mb-1.5 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Pesan prioritas</div>' : ''}
                     <div class="whitespace-pre-wrap break-words text-[12px] leading-snug">${escapeHtml(message.text)}</div>
+                    ${message.kind === 'developerSupport' ? `
+                      <div class="mt-3 grid gap-1.5 border-t border-slate-200 pt-2">
+                        <a href="https://saweria.co/Cookiiieeesss" target="_blank" rel="noopener noreferrer" class="game-btn flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300">☕ Support Dev</a>
+                        <button data-dev-support-later="${escapeHtml(ch.id)}" ${ch.supportLaterSent ? 'disabled' : ''} class="game-btn rounded-lg border border-emerald-300/50 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-default disabled:opacity-60">${ch.supportLaterSent ? 'Aku Supportnya nanti ya ✓' : 'Aku Supportnya nanti ya'}</button>
+                      </div>` : ''}
                     <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? '<span class="text-[#53bdeb]">✓✓</span>' : ''}</div>
                   </div>`).join('')}
             </div>
-            <div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
+            ${ch.id === 'developer-support' ? '<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">Pilih balasan di pesan developer di atas.</div>' : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
               <div class="flex items-center gap-1.5">
                 <input id="wa-input" type="text" placeholder="Ketik pesan" class="min-w-0 flex-1 rounded-full border border-[#e9edef] bg-white px-3.5 py-2.5 text-[12px] text-[#111b21] outline-none placeholder:text-[#667781]" />
                 <button id="wa-send" class="h-9 w-9 shrink-0 rounded-full bg-[#00a884] text-white text-lg font-bold shadow-sm" aria-label="Kirim pesan">➤</button>
               </div>
-            </div>
+            </div>`}
           </div>`;
+
+        document.querySelectorAll('[data-dev-support-later]').forEach((button) => {
+          button.onclick = () => sendDeveloperSupportLater(ch);
+        });
 
         document.getElementById('wa-back').onclick = () => {
           state.whatsappView = 'list';
@@ -10437,6 +10700,29 @@
                 <p class="text-[9px] leading-relaxed text-slate-400">Harga acuan Emas mengikuti nilai per gram versi game. Perubahan harga bergerak acak tiap 7 hari game dan tidak mengambil data atau berita nyata.</p>
               </div>` : state.bankTab === 'kamar' ? `
               <div class="space-y-2.5">
+                <section class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950/65 via-slate-900 to-slate-800 p-3 space-y-2.5">
+                  <div class="flex items-start gap-2">
+                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-400/15 text-lg">🗑️</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[11px] font-black uppercase tracking-wide text-emerald-200">Upgrade Tambahan</div>
+                      <div class="text-[10px] font-bold text-white">Trash Center Blok • 660 L</div>
+                      <div class="mt-0.5 text-[9px] leading-relaxed text-slate-300">Tempat pembuangan besar di sisi kanan blok. Harga acuan unit outdoor 660 L.</div>
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    ${state.blocks.map((block) => {
+                      const active = Boolean(block.trashCenterPurchased);
+                      const available = getBlockRoomCount(block) > 0;
+                      return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
+                        <div class="min-w-0">
+                          <div class="text-[10px] font-bold text-white">${block.name}</div>
+                          <div class="text-[9px] ${active ? 'text-emerald-300' : 'text-slate-400'}">${active ? `Terpasang • ${block.trashCenterCount || 0} kantong` : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                        </div>
+                        <button data-trash-center="${block.id}" ${active || !available ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold ${active ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400'}">${active ? '✓ Aktif' : 'Pasang'}</button>
+                      </div>`;
+                    }).join('')}
+                  </div>
+                </section>
                 ${state.rooms.map((rm) => `
                   <div class="rounded-2xl bg-slate-800 border border-white/10 p-2.5 space-y-2">
                     <div class="flex items-center justify-between">
@@ -10484,6 +10770,9 @@
               </div>`}
           </div>`;
         root.querySelectorAll('[data-btab]').forEach((b) => { b.onclick = () => { state.bankTab = b.dataset.btab; renderPhone(); }; });
+        root.querySelectorAll('[data-trash-center]').forEach((button) => {
+          button.onclick = () => buyBlockTrashCenter(button.dataset.trashCenter);
+        });
         const goldTradeAmount = root.querySelector('#gold-trade-amount');
         const goldTradePreview = root.querySelector('#gold-trade-preview');
         const updateGoldTradePreview = () => {
@@ -11663,11 +11952,7 @@
                 } else {
                   if (dist < 0.3) n.walkQueue.shift();
                   else {
-                    const step = Math.min(dist, n.speed * realDt);
-                    n.mesh.position.x += (dx / dist) * step;
-                    n.mesh.position.z += (dz / dist) * step;
-                    n.mesh.position.y += (tgt.y - n.mesh.position.y) * Math.min(1, realDt * 8);
-                    n.mesh.rotation.y = Math.atan2(dx, dz);
+                    moveNpcTowardPoint(n, tgt, realDt, n.speed);
                   }
                   n.activity = 'walk';
                 }
@@ -11686,11 +11971,7 @@
                 } else {
                   if (dist < 0.28) n.walkQueue.shift();
                   else {
-                    const step = Math.min(dist, 2.4 * realDt);
-                    n.mesh.position.x += (dx / dist) * step;
-                    n.mesh.position.z += (dz / dist) * step;
-                    n.mesh.position.y += (tgt.y - n.mesh.position.y) * Math.min(1, realDt * 8);
-                    n.mesh.rotation.y = Math.atan2(dx, dz);
+                    moveNpcTowardPoint(n, tgt, realDt, 2.4);
                   }
                   n.activity = 'walk';
                 }
@@ -11745,7 +12026,7 @@
                 for (let otherIndex = 0; otherIndex < state.kampungRiders.length; otherIndex++) {
                   if (otherIndex === i) continue;
                   const other = state.kampungRiders[otherIndex];
-                  if (wouldOverlap(other.mesh.position, 1.7)) { blocked = true; break; }
+                  if (wouldOverlap(other.mesh.position, 1.3)) { blocked = true; break; }
                 }
               }
               if (blocked) break;
@@ -12462,6 +12743,7 @@
             buildRoomCount: b.building ? b.buildRoomCount : 0,
             buildLeft: b.building ? Math.max(0, b.buildLeft) : 0,
             buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1,
+            trashCenterPurchased: Boolean(b.trashCenterPurchased),
             trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0))
           };
         }),
@@ -12478,10 +12760,15 @@
           motoColor: a.motoColor, time: a.time
         })),
         chats: state.chats.slice().sort((a, b) => {
-          const loanPriority = (chat) => chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 1 : 0;
-          return loanPriority(b) - loanPriority(a);
+          const chatPriority = (chat) => chat.id === 'developer-support' ? 3 : chat.id === 'group' ? 2 : chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 1 : 0;
+          return chatPriority(b) - chatPriority(a);
         }).slice(0, 20).map((c) => ({
           id: c.id, name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0,
+          supportLaterSent: Boolean(c.supportLaterSent),
+          developerMessageRead: Boolean(c.developerMessageRead),
+          supportReplyPending: Boolean(c.supportReplyPending),
+          supportReplySent: Boolean(c.supportReplySent),
+          supportReplyDueAt: Number(c.supportReplyDueAt) || 0,
           messages: (c.messages || []).slice(-30)
         }))
       };
@@ -12712,7 +12999,9 @@
             const b = state.blocks.find((x) => x.id === sb.id);
             if (!b) return;
             b.trashCenterCount = Math.max(0, Math.floor(Number(sb.trashCenterCount) || 0));
-            updateBlockTrashCenter(b);
+            b.trashCenterPurchased = typeof sb.trashCenterPurchased === 'boolean'
+              ? sb.trashCenterPurchased
+              : Number(sb.roomCount || (sb.built ? MAX_ROOMS_PER_BLOCK : 0)) > 0;
             const savedRoomCount = Number(sb.roomCount);
             const roomCount = Number.isInteger(savedRoomCount)
               ? Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK, savedRoomCount))
@@ -12759,6 +13048,7 @@
                 ? Math.min(buildDuration, savedBuildLeft)
                 : buildDuration
               : 0;
+            if (b.trashCenterPurchased) installBlockTrashCenter(b, { silent: true });
           });
         }
 
@@ -12965,13 +13255,29 @@
               if (existing) {
                 existing.messages = sc.messages;
                 existing.unread = Number(sc.unread) || 0;
+                naturalizeSavedChatHistory(existing);
+                if (sc.id === 'developer-support') {
+                  existing.supportLaterSent = Boolean(sc.supportLaterSent);
+                  existing.developerMessageRead = Boolean(sc.developerMessageRead);
+                  existing.supportReplyPending = Boolean(sc.supportReplyPending);
+                  existing.supportReplySent = Boolean(sc.supportReplySent);
+                  existing.supportReplyDueAt = Number(sc.supportReplyDueAt) || 0;
+                }
               } else {
-                state.chats.push({ id: sc.id, name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: '', messages: sc.messages });
+                state.chats.push({
+                  id: sc.id, name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: '', messages: sc.messages,
+                  supportLaterSent: Boolean(sc.supportLaterSent), supportReplyPending: Boolean(sc.supportReplyPending),
+                  developerMessageRead: Boolean(sc.developerMessageRead),
+                  supportReplySent: Boolean(sc.supportReplySent), supportReplyDueAt: Number(sc.supportReplyDueAt) || 0
+                });
+                naturalizeSavedChatHistory(state.chats[state.chats.length - 1]);
               }
             }
           });
         }
 
+        cacheNpcEnvironmentCollisionBoxes();
+        resumeDeveloperSupportReply();
         applySettings(false);
         setSpeed(10);
         updateLighting(state.lightingTime, 0);
@@ -13223,6 +13529,7 @@
       updateHUD();
       updateBadge();
       maybeShowDailyCheckIn();
+      openPriorityDeveloperMessage();
     }
 
     function openNewGameNameModal() {
@@ -13312,6 +13619,15 @@
     }
     function closeSettingModal() { document.getElementById('setting-modal')?.classList.add('hidden'); }
 
+    function openPriorityDeveloperMessage() {
+      const chat = state.chats.find((item) => item.id === 'developer-support');
+      if (!chat || chat.developerMessageRead) return;
+      state.phoneApp = 'wassap';
+      state.whatsappView = 'chat';
+      state.activeChatId = chat.id;
+      togglePhone(true);
+    }
+
     /* =====================================================================
      * 19. INISIALISASI UTAMA SAAT HALAMAN SELESAI DIMUAT
      * ===================================================================== */
@@ -13322,6 +13638,7 @@
         buildKampungNeighborhood();
         buildRiceFieldsAndMountains();
         initBlocks();
+        cacheNpcEnvironmentCollisionBoxes();
         initNPCsAndTraffic();
         updateLighting(state.lightingTime, 0);
         wireEvents();
