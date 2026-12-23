@@ -14,6 +14,16 @@ test('game HUD stays as one screen-space panel and the menu opens settings direc
   assert.doesNotMatch(indexHtml, /#btn-open-menu\s*\{\s*position:\s*fixed/);
 });
 
+test('room labels share one baseline and the debt HUD sits below KosBank', () => {
+  assert.match(indexHtml, /id="hud-wallet-debt"[\s\S]{0,900}<div id="hud-debt"/);
+  assert.equal((indexHtml.match(/id="hud-debt"/g) || []).length, 1);
+  assert.match(indexHtml, /id="hud-monthly-debt"/);
+  assert.match(indexHtml, /id="hud-total-debt"/);
+  assert.match(indexHtml, /getElementById\('hud-monthly-debt'\)/);
+  assert.match(indexHtml, /getElementById\('hud-total-debt'\)/);
+  assert.match(indexHtml, /const alignedY = sortedY\.length[\s\S]{0,900}item\.el\.style\.top = `\$\{alignedY\}px`/);
+});
+
 test('tenant room labels and detail card show a saved satisfaction indicator', () => {
   assert.match(indexHtml, /id="npc-satisfaction-box"/);
   assert.match(indexHtml, /id="npc-card-satisfaction-value"/);

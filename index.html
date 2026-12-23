@@ -183,6 +183,9 @@
         width: 100%;
         justify-content: center;
       }
+      #hud-wallet-debt {
+        margin-right: auto;
+      }
       #hud-top > div:last-child > div {
         min-width: 0;
         flex: 1;
@@ -391,12 +394,18 @@
   <header id="hud-top" class="hidden fixed top-2 sm:top-3 inset-x-2 sm:inset-x-3 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 hud-pill pointer-events-none">
     <!-- Kiri: Statistik Utama -->
     <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <div id="hud-wallet-debt" class="flex flex-col items-start gap-1">
       <div class="rounded-xl px-1.5 py-1 flex items-center gap-2">
         <span class="text-sm sm:text-base">💰</span>
         <div class="leading-tight">
           <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Kas KosBank</div>
           <div class="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">Rp <span id="hud-money">25.000.000,-</span></div>
         </div>
+      </div>
+      <div id="hud-debt" class="w-full rounded-xl border border-rose-300/20 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100 tabular-nums space-y-0.5">
+        <div class="flex items-center justify-between gap-3"><span>UTANG/BLN</span><span id="hud-monthly-debt">Rp 0</span></div>
+        <div class="flex items-center justify-between gap-3"><span>TOTAL</span><span id="hud-total-debt">Rp 0</span></div>
+      </div>
       </div>
 
       <button id="hud-gold-market" class="game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-white/5" title="Buka KosBank dan lihat harga emas dalam game">
@@ -482,7 +491,6 @@
           </div>
           <span id="hud-speed-lbl" class="text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded-full tabular-nums">10×</span>
         </div>
-        <div id="hud-debt" class="text-[9px] font-bold text-rose-200 tabular-nums">UTANG/bln Rp 0 • Total Rp 0</div>
         <div class="w-full h-1 bg-slate-700/80 rounded-full overflow-hidden">
           <div id="hud-sec-bar" class="h-full bg-gradient-to-r from-amber-400 via-sky-400 to-indigo-400 rounded-full transition-[width] duration-150" style="width:29%"></div>
         </div>
@@ -8680,8 +8688,10 @@
       const repEl = document.getElementById('hud-rep');
       if (repEl) repEl.textContent = state.reputation.toFixed(1);
 
-      const debtEl = document.getElementById('hud-debt');
-      if (debtEl) debtEl.textContent = `UTANG/bln Rp ${fmtRp(getMonthlyDebtDue())} • Total Rp ${fmtRp(getTotalOutstandingDebt())}`;
+      const monthlyDebtEl = document.getElementById('hud-monthly-debt');
+      if (monthlyDebtEl) monthlyDebtEl.textContent = 'Rp ' + fmtRp(getMonthlyDebtDue());
+      const totalDebtEl = document.getElementById('hud-total-debt');
+      if (totalDebtEl) totalDebtEl.textContent = 'Rp ' + fmtRp(getTotalOutstandingDebt());
       const dEl = document.getElementById('hud-day');
       if (dEl) dEl.textContent = `Bln ${state.month} • Hr ${state.dayOfMonth}`;
       const cEl = document.getElementById('hud-clock');
@@ -8794,16 +8804,20 @@
         items.push({ el, sx, sy });
       });
 
-      // Pisahkan label kamar yang berdekatan secara vertikal agar tidak saling menimpa
+      // Keep every room label on the same horizontal baseline.
       items.sort((a, b) => a.sx - b.sx);
-      for (let i = 0; i < items.length; i++) {
-        for (let j = i - 1; j >= 0; j--) {
-          if (Math.abs(items[i].sx - items[j].sx) < 92 && Math.abs(items[i].sy - items[j].sy) < 26) {
-            items[i].sy = Math.max(minY, items[j].sy - 26);
-          }
-        }
-        items[i].el.style.left = `${items[i].sx}px`;
-        items[i].el.style.top = `${items[i].sy}px`;
+      const sortedY = items.map((item) => item.sy).sort((a, b) => a - b);
+      const middle = Math.floor(sortedY.length / 2);
+      const alignedY = sortedY.length
+        ? Math.max(minY, Math.min(maxY, sortedY.length % 2 ? sortedY[middle] : (sortedY[middle - 1] + sortedY[middle]) / 2))
+        : minY;
+      const minGap = Math.min(92, (window.innerWidth - 80) / Math.max(1, items.length - 1));
+      for (let i = 1; i < items.length; i++) items[i].sx = Math.max(items[i].sx, items[i - 1].sx + minGap);
+      const overflow = items.length ? Math.max(0, items[items.length - 1].sx - (window.innerWidth - 40)) : 0;
+      for (const item of items) {
+        item.sx -= overflow;
+        item.el.style.left = `${item.sx}px`;
+        item.el.style.top = `${alignedY}px`;
       }
     }
 
