@@ -279,10 +279,15 @@
 
   <div id="auth-screen" class="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-slate-950/95 p-4">
     <section class="w-full max-w-sm rounded-3xl border border-sky-400/35 bg-slate-900 p-5 text-center shadow-2xl">
-      <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-orange-600 text-3xl">🏠</div>
+      <div class="mx-auto mb-3 h-14 w-14 overflow-hidden rounded-2xl border border-amber-200/70 bg-gradient-to-br from-amber-300 to-orange-600 p-0.5 shadow-lg">
+        <img src="./logo-juragankos.jpg" alt="Logo Juragan Kos" class="h-full w-full rounded-[0.85rem] object-cover" />
+      </div>
       <h2 class="text-xl font-black text-white">Daftar / Masuk</h2>
       <p class="mt-1 text-xs leading-relaxed text-slate-300">Pilih akun sebelum masuk ke menu. Progres tersimpan di database player.</p>
-      <div id="google-signin-button" class="mt-5 flex min-h-11 justify-center"></div>
+      <div id="google-signin-button" class="mt-5 flex min-h-11 justify-center">
+        <button id="google-signin-placeholder" type="button" disabled class="min-h-11 w-full max-w-[280px] rounded-xl border border-white/15 bg-slate-800 px-4 text-xs font-extrabold text-slate-300 disabled:cursor-not-allowed">Menyiapkan Login Google...</button>
+      </div>
+      <p class="mt-1 text-[10px] font-semibold text-amber-200">Login pakai Google • bonus +5 Emas untuk akun baru (sekali per akun)</p>
       <div class="my-3 flex items-center gap-3 text-[10px] text-slate-500"><span class="h-px flex-1 bg-white/10"></span>ATAU<span class="h-px flex-1 bg-white/10"></span></div>
       <button id="guest-signin-btn" type="button" class="game-btn w-full rounded-xl bg-slate-700 px-4 py-3 text-xs font-extrabold text-white hover:bg-slate-600">Masuk sebagai Guest</button>
       <p class="mt-2 text-[10px] text-slate-400">Guest dikenali berdasarkan IP perangkat ini.</p>
@@ -413,7 +418,6 @@
           <span class="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Emas</span>
           <span class="flex items-center gap-1 whitespace-nowrap">
             <span id="hud-gold" class="text-xs sm:text-sm font-extrabold text-amber-200 tabular-nums">0</span>
-            <span id="hud-gold-price" class="text-[8px] font-semibold text-slate-300 tabular-nums">Rp 1.500.000/gr</span>
             <span id="hud-gold-trend" class="text-[8px] font-black text-slate-300">•</span>
           </span>
         </span>
@@ -913,6 +917,7 @@
     const GOLD_MARKET_MIN_PRICE = 900_000;
     const GOLD_MARKET_MAX_PRICE = 3_000_000;
     const GOLD_MARKET_UPDATE_INTERVAL_DAYS = 7;
+    const GOLD_MARKET_HISTORY_DAYS = 14;
     const TENANT_LATE_PAYMENT_CHANCE = 0.18;
     const getBlockRoomCount = (block) => Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK, Number(block.roomCount ?? (block.built ? MAX_ROOMS_PER_BLOCK : 0))));
     const WORK_REWARDS = { 0: 0, 1: 150_000, 2: 250_000, 3: 500_000 };
@@ -1365,7 +1370,8 @@
       goldMarket: {
         price: GOLD_MARKET_BASE_PRICE,
         previousPrice: GOLD_MARKET_BASE_PRICE,
-        lastUpdatedDay: 1
+        lastUpdatedDay: 1,
+        history: [{ day: 1, price: GOLD_MARKET_BASE_PRICE }]
       },
       welcomeGoldGranted: false,
       paymentMethods: { block: 'cash', plot: 'cash', facility: 'cash' },
@@ -1430,7 +1436,11 @@
       camGoalTarget: null,
       audioOn: false,
       phoneOpen: false,
+      phoneBaseViewportHeight: 0,
       phoneApp: 'home',
+      rankingPlayers: [],
+      rankingLoading: false,
+      rankingError: '',
       activeChatId: 'group',
       bankTab: 'overview',
       promoTab: 'digital',
@@ -5673,20 +5683,82 @@
       return 'flat';
     }
 
+    function renderGoldMarketChart() {
+      const history = state.goldMarket.history.slice(-GOLD_MARKET_HISTORY_DAYS);
+      if (history.length === 0) return '';
+
+      const firstPoint = history[0];
+      const lastPoint = history[history.length - 1];
+      const minimum = Math.min(...history.map((point) => point.price));
+      const maximum = Math.max(...history.map((point) => point.price));
+      const priceRange = maximum - minimum;
+      const linePoints = history.map((point, index) => {
+        const x = history.length === 1 ? 12 + index * 256 : 12 + (index / (history.length - 1)) * 256;
+        const y = priceRange === 0 ? 35 : 58 - ((point.price - minimum) / priceRange) * 46;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const linePath = history.length === 1 ? 'M 12 35 L 268 35' : `M ${linePoints.join(' L ')}`;
+      const areaPath = `M 12 64 L ${linePoints.join(' L ')} L 268 64 Z`;
+      const direction = lastPoint.price > firstPoint.price ? 'up'
+        : lastPoint.price < firstPoint.price ? 'down' : 'flat';
+      const trendStyle = direction === 'up' ? 'text-emerald-300'
+        : direction === 'down' ? 'text-rose-300' : 'text-slate-300';
+      const trendLabel = direction === 'up' ? '▲ Naik'
+        : direction === 'down' ? '▼ Turun' : '● Stabil';
+      const todayChange = history.length > 1
+        ? lastPoint.price - history[history.length - 2].price
+        : 0;
+      const todayStyle = todayChange > 0 ? 'text-emerald-300'
+        : todayChange < 0 ? 'text-rose-300' : 'text-slate-400';
+      const todayLabel = todayChange > 0 ? 'Hari ini naik'
+        : todayChange < 0 ? 'Hari ini turun' : 'Hari ini stabil';
+      const lineColor = direction === 'down' ? '#fb7185' : '#34d399';
+      const lastPointX = history.length === 1 ? '268' : linePoints[linePoints.length - 1].split(',')[0];
+      const lastPointY = linePoints[linePoints.length - 1].split(',')[1];
+
+      return `
+        <div class="rounded-xl border border-white/10 bg-slate-950/60 p-2">
+          <div class="mb-1 flex items-center justify-between gap-2 text-[9px] font-bold">
+            <span class="text-slate-300">Grafik harga • ${history.length} hari game</span>
+            <span class="${todayStyle}">${todayLabel}</span>
+          </div>
+          <svg viewBox="0 0 280 72" class="block h-16 w-full" role="img" aria-label="Grafik pergerakan harga emas selama ${history.length} hari game">
+            <defs>
+              <linearGradient id="gold-market-fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="${lineColor}" stop-opacity=".28" />
+                <stop offset="100%" stop-color="${lineColor}" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <path d="${areaPath}" fill="url(#gold-market-fill)" />
+            <path d="${linePath}" fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="${lastPointX}" cy="${lastPointY}" r="3.5" fill="${lineColor}" />
+          </svg>
+          <div class="flex items-center justify-between text-[8px] text-slate-500">
+            <span>Hari ${firstPoint.day}</span>
+            <span class="${trendStyle}">${trendLabel}</span>
+            <span>Hari ${lastPoint.day}</span>
+          </div>
+        </div>`;
+    }
+
     function updateGoldMarket(newDay) {
       const market = state.goldMarket;
-      if (newDay % GOLD_MARKET_UPDATE_INTERVAL_DAYS !== 0 || newDay <= market.lastUpdatedDay) return;
+      if (newDay <= 0 || market.history[market.history.length - 1]?.day >= newDay) return;
 
-      market.previousPrice = market.price;
-      const direction = Math.random() < 0.5 ? -1 : 1;
-      const change = direction * (0.01 + Math.random() * 0.04);
-      market.price = Math.max(
-        GOLD_MARKET_MIN_PRICE,
-        Math.min(GOLD_MARKET_MAX_PRICE, Math.round((market.price * (1 + change)) / 1_000) * 1_000)
-      );
-      market.lastUpdatedDay = newDay;
+      if (newDay % GOLD_MARKET_UPDATE_INTERVAL_DAYS === 0 && newDay > market.lastUpdatedDay) {
+        market.previousPrice = market.price;
+        const direction = Math.random() < 0.5 ? -1 : 1;
+        const change = direction * (0.01 + Math.random() * 0.04);
+        market.price = Math.max(
+          GOLD_MARKET_MIN_PRICE,
+          Math.min(GOLD_MARKET_MAX_PRICE, Math.round((market.price * (1 + change)) / 1_000) * 1_000)
+        );
+        market.lastUpdatedDay = newDay;
+      }
+      market.history.push({ day: newDay, price: market.price });
+      market.history = market.history.slice(-GOLD_MARKET_HISTORY_DAYS);
       updateHUD();
-      renderPhoneIfOpen();
+      renderPhoneIfOpen(true);
       scheduleAutoSave();
     }
 
@@ -7617,7 +7689,12 @@
     function syncHudSafeBounds() {
       const topEl = document.getElementById('hud-top');
       const botEl = document.getElementById('hud-bottom');
+      const phoneShell = document.getElementById('phone-shell');
       const viewportHeight = Math.max(1, window.visualViewport?.height ?? window.innerHeight);
+      const activeElement = document.activeElement;
+      const phoneInputFocused = state.phoneOpen && phoneShell?.contains(activeElement)
+        && (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement);
+      if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
       const topH = topEl && !topEl.classList.contains('hidden') ? Math.ceil(topEl.getBoundingClientRect().bottom + 8) : 76;
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
       const topSafe = Math.max(54, Math.min(200, topH));
@@ -7626,7 +7703,7 @@
       document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
 
       const availH = Math.max(120, viewportHeight - topSafe - botSafe - 12);
-      const ph = document.getElementById('phone-shell');
+      const ph = phoneShell;
       if (ph) {
         const shellHeight = Math.min(560, availH);
         const maxWidth = Math.max(160, Math.min(window.innerWidth - 16, window.innerWidth < 640 ? 310 : 356));
@@ -7689,10 +7766,8 @@
       if (mEl) mEl.textContent = fmtRp(state.money);
       const goldEl = document.getElementById('hud-gold');
       if (goldEl) goldEl.textContent = String(state.gold);
-      const goldPriceEl = document.getElementById('hud-gold-price');
       const goldTrendEl = document.getElementById('hud-gold-trend');
       const goldTrend = getGoldMarketTrend();
-      if (goldPriceEl) goldPriceEl.textContent = `Rp ${fmtRp(state.goldMarket.price)}/gr`;
       if (goldTrendEl) {
         const trend = {
           up: { text: '▲', className: 'text-emerald-300', label: 'Harga emas game naik' },
@@ -7961,21 +8036,31 @@
     }
 
     function togglePhone(open = !state.phoneOpen) {
+      const wasOpen = state.phoneOpen;
       state.phoneOpen = open;
       const shell = document.getElementById('phone-shell');
       if (!shell) return;
       if (open) {
+        if (!wasOpen) state.phoneBaseViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
         if (window.innerWidth < 820) closeAllSideCards();
         shell.classList.remove('hidden');
         syncHudSafeBounds();
         renderPhone();
-      } else shell.classList.add('hidden');
+      } else {
+        shell.classList.add('hidden');
+        state.phoneBaseViewportHeight = 0;
+      }
       updateBadge();
     }
 
     function renderPhoneIfOpen(preserveScroll = false) {
       if (!state.phoneOpen) return;
       const root = document.getElementById('phone-content');
+      const focusedInputId = root?.contains(document.activeElement)
+        && (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+        ? document.activeElement.id
+        : '';
+      const focusedInputValue = focusedInputId ? document.activeElement.value : '';
       const scrollContainer = preserveScroll ? root?.querySelector('.phone-scroll') : null;
       const scrollTop = scrollContainer?.scrollTop ?? 0;
       const scrollLeft = scrollContainer?.scrollLeft ?? 0;
@@ -7987,11 +8072,55 @@
           refreshedScrollContainer.scrollLeft = scrollLeft;
         }
       }
+      if (focusedInputId && root) {
+        const refreshedInput = Array.from(root.querySelectorAll('input, textarea'))
+          .find((input) => input.id === focusedInputId);
+        if (refreshedInput) {
+          refreshedInput.value = focusedInputValue;
+          refreshedInput.focus({ preventScroll: true });
+        }
+      }
     }
 
     function escapeHtml(value) {
       const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
       return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
+    }
+
+    async function loadPlayerRankings() {
+      if (state.rankingLoading) return;
+      state.rankingLoading = true;
+      state.rankingError = '';
+      renderPhoneIfOpen(true);
+      try {
+        const response = await fetchWithTimeout('/api/ranking', { cache: 'no-store' }, 15000);
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Ranking gagal dimuat (HTTP ${response.status}).`);
+        if (!Array.isArray(result.players)) throw new Error('Format data ranking dari server tidak valid.');
+        if (result.players.some((player) => !player
+          || !Number.isSafeInteger(player.rank) || player.rank < 1
+          || typeof player.kosName !== 'string'
+          || !Number.isSafeInteger(player.money)
+          || !Number.isSafeInteger(player.gold)
+          || !Number.isSafeInteger(player.goldPrice)
+          || !Number.isSafeInteger(player.totalWealth))) {
+          throw new Error('Data ranking dari server tidak valid.');
+        }
+        state.rankingPlayers = result.players.map((player) => ({
+          rank: player.rank,
+          kosName: player.kosName,
+          money: player.money,
+          gold: player.gold,
+          goldPrice: player.goldPrice,
+          totalWealth: player.totalWealth,
+          isMe: player.isMe === true
+        }));
+      } catch (err) {
+        state.rankingError = err?.message || 'Ranking gagal dimuat.';
+      } finally {
+        state.rankingLoading = false;
+        if (state.phoneOpen && state.phoneApp === 'ranking') renderPhoneIfOpen(true);
+      }
     }
 
     function renderPhone() {
@@ -8026,6 +8155,10 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-fuchsia-400 to-pink-600 flex items-center justify-center text-2xl shadow-lg">📣</div>
                 <span class="text-xs font-bold text-white">Promosi</span>
               </button>
+              <button data-app="ranking" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
+                <span class="text-xs font-bold text-white">Ranking</span>
+              </button>
             </div>
             <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-3 text-[11px] text-slate-300 flex items-center justify-between shrink-0">
               <span>Kas Tersedia</span>
@@ -8037,8 +8170,56 @@
             state.phoneApp = btn.dataset.app;
             if (state.phoneApp === 'wassap') state.whatsappView = 'list';
             renderPhone();
+            if (state.phoneApp === 'ranking') loadPlayerRankings();
           };
         });
+        return;
+      }
+
+      if (state.phoneApp === 'ranking') {
+        const rankRows = state.rankingPlayers.map((player) => {
+          const rank = Number.isSafeInteger(player.rank) ? player.rank : 0;
+          const money = Number.isSafeInteger(player.money) ? player.money : 0;
+          const gold = Number.isSafeInteger(player.gold) ? player.gold : 0;
+          const goldPrice = Number.isSafeInteger(player.goldPrice) ? player.goldPrice : 0;
+          const totalWealth = Number.isSafeInteger(player.totalWealth) ? player.totalWealth : 0;
+          const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+          return `
+            <div class="rounded-xl border ${player.isMe ? 'border-amber-300/60 bg-amber-950/35' : 'border-white/10 bg-slate-800/80'} p-2.5">
+              <div class="flex items-start gap-2">
+                <div class="w-8 shrink-0 pt-0.5 text-center text-xs font-black text-amber-200">${medal}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-[11px] font-extrabold text-white">${escapeHtml(player.kosName)}</div>
+                  ${player.isMe ? '<div class="text-[9px] font-semibold text-amber-200">Akun Anda</div>' : ''}
+                </div>
+                <div class="shrink-0 text-right">
+                  <div class="text-[10px] font-extrabold text-emerald-300">Rp ${fmtRp(money)}</div>
+                  <div class="text-[9px] font-bold text-amber-200">${gold.toLocaleString('id-ID')} Emas</div>
+                </div>
+              </div>
+              <div class="mt-1 flex items-center justify-between gap-2 border-t border-white/10 pt-1 text-[8px]">
+                <span class="text-slate-400">Emas @ Rp ${fmtRp(goldPrice)}/gr</span>
+                <span class="text-right font-bold text-sky-200">Total kekayaan • Rp ${fmtRp(totalWealth)}</span>
+              </div>
+            </div>`;
+        }).join('');
+        root.innerHTML = `
+          <div class="bg-violet-700 px-3.5 py-3 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-white">🏆 Ranking Juragan Kos</div>
+              <button id="ranking-refresh-btn" type="button" ${state.rankingLoading ? 'disabled' : ''} class="game-btn rounded-lg bg-violet-950/55 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-violet-950 disabled:opacity-50">↻ Segarkan</button>
+            </div>
+            <div class="mt-1 text-[9px] text-violet-100">Urutan: kas + emas × harga game • dari progres tersimpan</div>
+          </div>
+          <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2 text-xs">
+            ${state.rankingLoading ? '<div class="py-8 text-center text-slate-300">Mengambil data ranking...</div>' : ''}
+            ${state.rankingError ? `<div role="alert" class="rounded-xl border border-rose-400/30 bg-rose-950/60 p-3 text-[10px] text-rose-200">${escapeHtml(state.rankingError)}</div>` : ''}
+            ${!state.rankingLoading && !state.rankingError && state.rankingPlayers.length === 0
+              ? '<div class="py-8 text-center text-[10px] leading-relaxed text-slate-400">Belum ada progres tersimpan untuk ditampilkan. Ranking akan terisi setelah player menyimpan permainan.</div>'
+              : ''}
+            ${rankRows}
+          </div>`;
+        root.querySelector('#ranking-refresh-btn')?.addEventListener('click', loadPlayerRankings);
         return;
       }
 
@@ -8287,6 +8468,7 @@
                   </div>
                   <span class="rounded-full bg-slate-950/70 px-2 py-1 text-[10px] font-extrabold ${marketTrendColor}">${marketTrendLabel}</span>
                 </div>
+                ${renderGoldMarketChart()}
                 <div class="grid grid-cols-2 gap-2 text-[10px]">
                   <div class="rounded-xl bg-slate-950/60 p-2"><span class="text-slate-400">Saldo Kas</span><div class="font-extrabold text-emerald-300">Rp ${fmtRp(state.money)}</div></div>
                   <div class="rounded-xl bg-slate-950/60 p-2"><span class="text-slate-400">Saldo Emas</span><div class="font-extrabold text-amber-200">${state.gold} Emas</div></div>
@@ -8297,7 +8479,7 @@
                 </label>
                 <div id="gold-trade-preview" class="rounded-xl bg-slate-950/60 p-2 text-[10px] text-slate-300"></div>
                 <div class="grid grid-cols-2 gap-2">
-                  <button data-gold-trade="buy" class="game-btn py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px]">🪙 Beli Emas</button>
+                  <button data-gold-trade="buy" class="game-btn py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px]"><span class="inline-flex items-center justify-center gap-1.5">${goldIconMarkup(14)}<span>Beli Emas</span></span></button>
                   <button data-gold-trade="sell" class="game-btn py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px]">💰 Jual Emas</button>
                 </div>
                 <p class="text-[9px] leading-relaxed text-slate-400">Harga acuan Emas mengikuti nilai per gram versi game. Perubahan harga bergerak acak tiap 7 hari game dan tidak mengambil data atau berita nyata.</p>
@@ -9815,16 +9997,31 @@
       throw new Error('Layanan Google belum termuat. Muat ulang halaman atau gunakan Guest.');
     }
 
+    function startGoogleSignInSetup() {
+      configureGoogleSignIn().catch((err) => {
+        const placeholder = document.getElementById('google-signin-placeholder');
+        if (placeholder) {
+          placeholder.textContent = 'Login Google belum tersedia';
+          placeholder.title = err?.message || 'Server akun belum tersambung.';
+        }
+        showAuthError(err?.message || 'Login Google gagal disiapkan.');
+      });
+    }
+
     async function configureGoogleSignIn() {
-      const response = await fetchWithTimeout('/api/auth?mode=config', { cache: 'no-store' }, 6000);
+      const response = await fetchWithTimeout('/api/auth?mode=config', { cache: 'no-store' }, 15000);
       const config = await response.json().catch(() => ({}));
-      if (!response.ok || !config.authConfigured) {
+      if (!response.ok) {
+        throw new Error(`API akun tidak tersedia (HTTP ${response.status}). Jalankan app melalui Vercel Functions.`);
+      }
+      if (!config.authConfigured) {
         throw new Error(config.error || 'Server akun belum dikonfigurasi. Periksa environment variables Vercel.');
       }
       if (!config.googleClientId) {
         throw new Error('Google OAuth belum dikonfigurasi; Anda masih bisa masuk sebagai Guest.');
       }
       const identity = await waitForGoogleIdentity();
+      document.getElementById('google-signin-button')?.replaceChildren();
       identity.initialize({
         client_id: config.googleClientId,
         callback: (result) => {
@@ -9905,7 +10102,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(credentials)
-        }, 10000);
+        }, 15000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Login gagal (HTTP ${response.status}).`);
         await completePlayerAuthentication(result.player);
@@ -9923,19 +10120,21 @@
     async function detectClientIpAndLoadMeta() {
       let response;
       try {
-        response = await fetchWithTimeout('/api/auth?mode=me', { cache: 'no-store' }, 6000);
+        response = await fetchWithTimeout('/api/auth?mode=me', { cache: 'no-store' }, 15000);
       } catch (err) {
         showAuthError(`Tidak dapat menghubungi server akun: ${err?.message || 'periksa koneksi.'}`);
+        startGoogleSignInSetup();
         return false;
       }
       if (response.status === 401) {
         document.getElementById('auth-screen')?.classList.remove('hidden');
-        configureGoogleSignIn().catch((err) => showAuthError(err.message));
+        startGoogleSignInSetup();
         return false;
       }
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         showAuthError(result.error || `Gagal memuat akun (HTTP ${response.status}).`);
+        startGoogleSignInSetup();
         return false;
       }
       await completePlayerAuthentication(result.player);
@@ -10256,6 +10455,18 @@
                 : state.goldMarket.price;
               state.goldMarket.lastUpdatedDay = Math.max(1, Math.floor(Number(e.goldMarket.lastUpdatedDay) || 1));
             }
+            state.goldMarket.history = Array.isArray(e.goldMarket.history)
+              ? e.goldMarket.history.map((point) => ({
+                day: Math.floor(Number(point?.day)),
+                price: Math.round(Number(point?.price) / 1_000) * 1_000
+              })).filter((point) => Number.isSafeInteger(point.day)
+                && point.day >= 1
+                && Number.isFinite(point.price)
+                && point.price >= GOLD_MARKET_MIN_PRICE
+                && point.price <= GOLD_MARKET_MAX_PRICE)
+                .sort((a, b) => a.day - b.day)
+                .slice(-GOLD_MARKET_HISTORY_DAYS)
+              : [];
           }
           state.speedBoosts = Array.isArray(e.speedBoosts)
             ? e.speedBoosts.map(Number).filter((boost) => Number.isInteger(boost) && boost >= 1 && boost <= 5)
@@ -10297,6 +10508,13 @@
           state.month = Number(t.month || 1);
           state.dayOfMonth = Number(t.dayOfMonth || 1);
           state.goldMarket.lastUpdatedDay = Math.min(state.day, state.goldMarket.lastUpdatedDay);
+          state.goldMarket.history = state.goldMarket.history.filter((point) => point.day <= state.day);
+          if (state.goldMarket.history.length === 0) {
+            state.goldMarket.history.push({ day: state.day, price: state.goldMarket.price });
+          } else if (state.goldMarket.history[state.goldMarket.history.length - 1].day < state.day) {
+            state.goldMarket.history.push({ day: state.day, price: state.goldMarket.price });
+          }
+          state.goldMarket.history = state.goldMarket.history.slice(-GOLD_MARKET_HISTORY_DAYS);
           state.gameMinutes = Number(t.gameMinutes ?? START_MINUTES);
           state.simSeconds = Number(t.simSeconds || 0);
           state.lightingMode = t.lightingMode || state.settings.lightingMode || 'auto';
