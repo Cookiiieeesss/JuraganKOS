@@ -7816,6 +7816,7 @@
         setSpeed(0);
       }
       state.pnlModalOpen = true;
+      document.getElementById('pnl-close-btn')?.classList.toggle('hidden', Boolean(state.pendingMonthlyAdKey));
       renderPnlModal();
       document.getElementById('pnl-modal')?.classList.remove('hidden');
     }
