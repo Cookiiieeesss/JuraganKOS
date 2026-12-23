@@ -2,3 +2,11 @@
 .env*
 node_modules/
 saves/
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+android/*.jks
+android/*.keystore
+android/**/*.apk
+/www/

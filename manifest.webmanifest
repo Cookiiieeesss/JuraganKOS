@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Juragan KOS",
+  "short_name": "Juragan KOS",
+  "description": "Simulasi mengelola usaha kos dan membangun bisnis properti.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "theme_color": "#0b1120",
+  "background_color": "#0b1120",
+  "categories": ["game", "simulation"],
+  "icons": [
+    {
+      "src": "/android-icons/juragankos-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-icons/juragankos-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-icons/juragankos-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

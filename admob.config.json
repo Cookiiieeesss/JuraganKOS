@@ -1,0 +1,12 @@
+{
+  "testMode": true,
+  "publisherId": "pub-2207923717049746",
+  "test": {
+    "applicationId": "ca-app-pub-3940256099942544~3347511713",
+    "interstitialId": "ca-app-pub-3940256099942544/1033173712"
+  },
+  "production": {
+    "applicationId": "ca-app-pub-2207923717049746~8526081912",
+    "interstitialId": "ca-app-pub-2207923717049746/8746582920"
+  }
+}

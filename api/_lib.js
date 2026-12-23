@@ -33,6 +33,23 @@ function sendJson(res, status, body) {
   res.status(status).json(body);
 }
 
+function applyAppCors(req, res) {
+  const origin = req.headers.origin;
+  const allowedOrigins = new Set([
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'https://juragan-kos-hazel.vercel.app'
+  ]);
+  if (!origin || !allowedOrigins.has(origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Vary', 'Origin');
+  return true;
+}
+
 function parseBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
@@ -109,14 +126,16 @@ function getCookie(req, name) {
 function setSessionCookie(req, res, payload) {
   const token = signSession(payload);
   const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
-  const flags = [`${SESSION_COOKIE}=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${SESSION_MAX_AGE}`];
+  const sameSite = req.headers.origin === 'https://localhost' ? 'None' : 'Lax';
+  const flags = [`${SESSION_COOKIE}=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly', `SameSite=${sameSite}`, `Max-Age=${SESSION_MAX_AGE}`];
   if (secure) flags.push('Secure');
   res.setHeader('Set-Cookie', flags.join('; '));
 }
 
 function clearSessionCookie(req, res) {
   const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
-  const flags = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  const sameSite = req.headers.origin === 'https://localhost' ? 'None' : 'Lax';
+  const flags = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', `SameSite=${sameSite}`, 'Max-Age=0'];
   if (secure) flags.push('Secure');
   res.setHeader('Set-Cookie', flags.join('; '));
 }
@@ -188,6 +207,7 @@ function publicPlayer(row, isNewAccount = false) {
 
 module.exports = {
   clearSessionCookie,
+  applyAppCors,
   getClientIp,
   getPool,
   getRequestSession,

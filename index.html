@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Juragan Kos</title>
+  <title>Juragan KOS</title>
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="description" content="Simulasi mengelola usaha kos dan membangun bisnis properti." />
+  <link rel="manifest" href="/manifest.webmanifest" />
 
   <!-- Favicon Juragan Kos -->
   <link rel="icon" type="image/jpeg" href="./logo-juragankos.jpg" />
@@ -595,7 +598,7 @@
       </div>
       <div id="pnl-modal-body" class="p-4 space-y-3 max-h-[70vh] overflow-y-auto phone-scroll text-xs"></div>
       <div class="p-3 bg-slate-950/80 border-t border-white/10 flex justify-end gap-2">
-        <button id="pnl-ok-btn" class="game-btn px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">Lanjut Main</button>
+        <button id="pnl-ok-btn" class="game-btn px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">Lanjutkan Permainan</button>
       </div>
     </div>
   </div>
@@ -742,6 +745,7 @@
             <button id="set-delete-save-btn" class="game-btn py-2 rounded-xl bg-rose-600/85 hover:bg-rose-500 text-white font-extrabold text-[11px]">🗑️ Hapus Save</button>
           </div>
           <button id="set-logout-btn" class="game-btn w-full rounded-xl bg-slate-700 py-2 text-[11px] font-extrabold text-white hover:bg-slate-600">Keluar dari Akun</button>
+          <button id="set-ad-privacy-btn" class="hidden game-btn w-full rounded-xl border border-sky-400/30 bg-sky-950/60 py-2 text-[11px] font-extrabold text-sky-100 hover:bg-sky-900/70">Pilihan Privasi Iklan</button>
         </div>
       </div>
       <div class="p-3 bg-slate-950/85 border-t border-white/10 flex justify-end">
@@ -779,7 +783,7 @@
           <span id="lbl-roof-mode">👁️ Atap: Auto</span>
         </button>
         <button id="btn-cam-reset" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10" title="Reset Sudut Kamera">↺</button>
-        <button id="btn-audio" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10" title="Nyalakan / Matikan Suara">
+        <button id="btn-audio" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10" title="Nyalakan / Matikan Musik & Suara">
           <span id="lbl-audio-icon">🔇</span>
         </button>
         <button id="btn-ambience" class="game-btn px-2 py-1.5 rounded-xl text-[11px] font-bold text-emerald-200 hover:bg-white/10" title="Nyalakan / Matikan Suasana Pedesaan">
@@ -850,6 +854,12 @@
 
   <!-- Script Utama WebGL Three.js r180 -->
   <script type="module">
+    const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
+      ? 'https://juragan-kos-hazel.vercel.app'
+      : '';
+    const apiEndpoint = (path) => `${API_BASE_URL}${path}`;
+    const createGameRunId = () => globalThis.crypto?.randomUUID?.()
+      || `run-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -1381,6 +1391,7 @@
       dailyCheckInResult: null,
       day: 1,
       month: 1,
+      gameRunId: createGameRunId(),
       dayOfMonth: 1,
       gameMinutes: START_MINUTES, // Mulai pukul 07:00
       weather: createWeatherState(START_MINUTES),
@@ -1462,6 +1473,7 @@
       savedSpeedBeforeWork: 10,
       pnlHistory: [],
       pnlModalOpen: false,
+      pendingMonthlyAdKey: null,
       blocks: [],
       rooms: [],
       applicants: [],
@@ -1503,6 +1515,10 @@
      * ===================================================================== */
     const audio = {
       ctx: null,
+      musicTimer: null,
+      musicStep: 0,
+      musicMaster: null,
+      musicPlaying: false,
       getContext() {
         if (!this.ctx) {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -1513,6 +1529,69 @@
       },
       ensure() {
         return state.audioOn ? this.getContext() : null;
+      },
+      startMusic() {
+        if (this.musicPlaying || !state.audioOn) return;
+        const ctx = this.getContext();
+        if (!ctx) return;
+        this.musicPlaying = true;
+        this.musicStep = 0;
+        this.musicMaster = ctx.createGain();
+        this.musicMaster.gain.setValueAtTime(0.0001, ctx.currentTime);
+        this.musicMaster.gain.setTargetAtTime(0.13, ctx.currentTime, 0.8);
+        this.musicMaster.connect(ctx.destination);
+        this.scheduleMusic();
+      },
+      stopMusic() {
+        this.musicPlaying = false;
+        if (this.musicTimer !== null) clearTimeout(this.musicTimer);
+        this.musicTimer = null;
+        if (this.musicMaster && this.ctx) {
+          const previous = this.musicMaster;
+          previous.gain.cancelScheduledValues(this.ctx.currentTime);
+          previous.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.18);
+          setTimeout(() => {
+            if (!this.musicPlaying && this.musicMaster === previous) {
+              previous.disconnect();
+              this.musicMaster = null;
+            }
+          }, 750);
+        }
+      },
+      pluck(ctx, frequency, volume = 0.12, duration = 0.34) {
+        if (!this.musicPlaying || !this.musicMaster) return;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const envelope = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(frequency * 1.45, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(frequency, ctx.currentTime + 0.11);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1500, ctx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(540, ctx.currentTime + duration);
+        envelope.gain.setValueAtTime(0.0001, ctx.currentTime);
+        envelope.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.012);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+        osc.connect(filter);
+        filter.connect(envelope);
+        envelope.connect(this.musicMaster);
+        osc.start();
+        osc.stop(ctx.currentTime + duration + 0.02);
+      },
+      scheduleMusic() {
+        if (!this.musicPlaying || !this.musicMaster) return;
+        const ctx = this.ctx;
+        const beat = this.musicStep % 16;
+        const roots = [146.83, 110.00, 130.81, 110.00];
+        const scale = [0, 2, 4, 7, 9, 12, 14];
+        const melody = [0, 2, 4, 2, 5, 4, 2, 0, 4, 5, 6, 5, 4, 2, 1, 0];
+        const bar = Math.floor(beat / 4);
+        if (beat % 4 === 0) this.pluck(ctx, roots[bar], 0.20, 0.82);
+        if (beat % 2 === 0 || beat === 11 || beat === 15) {
+          this.pluck(ctx, roots[bar] * 2 * Math.pow(2, scale[melody[beat]] / 12), beat % 4 === 0 ? 0.115 : 0.09, 0.30);
+        }
+        this.musicStep = (this.musicStep + 1) % 16;
+        this.musicTimer = setTimeout(() => this.scheduleMusic(), 420);
       },
       tone(freq, dur = 0.14, type = 'sine', vol = 0.08, endFreq = null) {
         try {
@@ -4261,38 +4340,140 @@
       streetLampBulbs.push(lMat);
       scene.add(saung);
 
-      // Pohon kelapa lengkung HANYA di pematang sawah (tidak menghalangi jalan!)
+      // Pohon kelapa berbatang beruas, pelepah menyirip, dan tandan buah di pematang sawah.
       const palmSpots = [[-48, 24.6], [-22, 24.5], [-4, 24.5], [12, 24.8], [34, 24.8], [56, 24.8], [-28, 48], [26, 52]];
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.72, side: THREE.DoubleSide });
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4e36, roughness: 0.92 });
-      const frondGeo = new THREE.PlaneGeometry(0.55, 3.6, 2, 5);
-      frondGeo.translate(0, 1.8, 0);
-      const fPos = frondGeo.attributes.position;
-      for (let i = 0; i < fPos.count; i++) fPos.setZ(i, -Math.pow(fPos.getY(i) / 3.6, 2) * 1.4);
-      frondGeo.computeVertexNormals();
+      const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.78, side: THREE.DoubleSide });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x76583c, roughness: 0.94 });
+      const palmRibMat = new THREE.MeshStandardMaterial({ color: 0x809347, roughness: 0.88 });
+      const palmCrownMat = new THREE.MeshStandardMaterial({ color: 0x426b32, roughness: 0.9 });
+      const palmFruitMats = [
+        new THREE.MeshStandardMaterial({ color: 0x527537, roughness: 0.82 }),
+        new THREE.MeshStandardMaterial({ color: 0x8a7040, roughness: 0.94 })
+      ];
+      const palmScarMat = new THREE.MeshStandardMaterial({ color: 0x987351, roughness: 0.94 });
+
+      function createPalmTrunkGeometry(height, leanX, leanZ) {
+        const rings = 18, radial = 10;
+        const positions = [], indices = [];
+        const centers = [];
+        for (let iy = 0; iy <= rings; iy++) {
+          const t = iy / rings;
+          const bend = t * t * (0.72 + 0.28 * t);
+          const cx = leanX * bend, cz = leanZ * bend;
+          const radius = 0.34 * (1 - t) + 0.135 * t;
+          centers.push([cx, height * t, cz]);
+          for (let ir = 0; ir < radial; ir++) {
+            const a = (ir / radial) * Math.PI * 2;
+            const variation = 1 + 0.035 * Math.sin(a * 3 + iy * 0.62);
+            positions.push(cx + Math.cos(a) * radius * variation, height * t, cz + Math.sin(a) * radius * variation);
+          }
+        }
+        for (let iy = 0; iy < rings; iy++) for (let ir = 0; ir < radial; ir++) {
+          const a = iy * radial + ir;
+          const b = iy * radial + (ir + 1) % radial;
+          const c = (iy + 1) * radial + ir;
+          const d = (iy + 1) * radial + (ir + 1) % radial;
+          indices.push(a, c, b, b, c, d);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        return { geometry, centers };
+      }
+
+      function createPalmFrondGeometry(length, seed) {
+        const positions = [], colors = [], indices = [];
+        const shades = [new THREE.Color(0x28623a), new THREE.Color(0x397844), new THREE.Color(0x4a8849)];
+        for (let side = -1; side <= 1; side += 2) {
+          for (let i = 1; i <= 15; i++) {
+            const t = i / 16;
+            const y = length * t;
+            const z = -length * 0.48 * Math.pow(t, 1.55);
+            const span = length * 0.31 * Math.pow(Math.sin(Math.PI * t), 0.72) * (1 - 0.28 * t);
+            const base = [0, y, z];
+            const outer = [side * span * 0.64, y - span * 0.20, z - span * 0.07];
+            const tip = [side * span, y - span * 0.56, z + span * 0.05];
+            const inner = [side * span * 0.47, y - span * 0.43, z + span * 0.025];
+            const first = positions.length / 3;
+            positions.push(...base, ...outer, ...tip, ...inner);
+            const color = shades[(i + seed + (side > 0 ? 1 : 0)) % shades.length];
+            for (let v = 0; v < 4; v++) {
+              const light = v === 2 ? 1.12 : 0.88 + (i % 3) * 0.06;
+              colors.push(Math.min(1, color.r * light), Math.min(1, color.g * light), Math.min(1, color.b * light));
+            }
+            indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        return geometry;
+      }
 
       palmSpots.forEach(([px, pz], idx) => {
-        if (!isSafeForTree(px, pz, 1.4)) return;
-        const h = rand(6.4, 9.2);
-        const leanX = rand(-1.3, 1.3), leanZ = rand(-1.1, 1.1);
-        const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(leanX * 0.4, h * 0.48, leanZ * 0.4),
-          new THREE.Vector3(leanX, h, leanZ)
-        ]);
-        const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.17, 6, false), trunkMat); trunk.castShadow = true;
-        const pg = new THREE.Group(); pg.add(trunk);
-        const top = new THREE.Group(); top.position.set(leanX, h, leanZ);
-        for (let f = 0; f < 7; f++) {
-          const fr = new THREE.Mesh(frondGeo, leafMat);
-          fr.rotation.y = (f / 7) * Math.PI * 2 + idx * 0.3;
-          fr.rotation.x = rand(0.95, 1.3); fr.castShadow = true; top.add(fr);
+        if (!isSafeForTree(px, pz, 1.7)) return;
+        const h = rand(6.8, 9.2);
+        const leanX = rand(-1.05, 1.05), leanZ = rand(-0.9, 0.9);
+        const pg = new THREE.Group();
+        const trunkData = createPalmTrunkGeometry(h, leanX, leanZ);
+        const trunk = new THREE.Mesh(trunkData.geometry, trunkMat);
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        pg.add(trunk);
+
+        // Scar melingkar tipis mengikuti lengkungan batang muda.
+        for (let ring = 2; ring <= 15; ring++) {
+          const t = ring / 18;
+          const [cx, cy, cz] = trunkData.centers[ring];
+          const radius = 0.34 * (1 - t) + 0.135 * t;
+          const scar = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.96, 0.018, 4, 12), palmScarMat);
+          scar.rotation.x = Math.PI / 2;
+          scar.position.set(cx, cy, cz);
+          pg.add(scar);
         }
-        for (let c = 0; c < 3; c++) {
-          const coco = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshStandardMaterial({ color: 0x5f6b24 }));
-          coco.position.set(Math.cos(c * 2.1) * 0.2, -0.15, Math.sin(c * 2.1) * 0.2); top.add(coco);
+
+        const top = new THREE.Group();
+        top.position.set(leanX, h, leanZ);
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), palmCrownMat);
+        crown.scale.set(1, 0.8, 1);
+        top.add(crown);
+        for (let f = 0; f < 9; f++) {
+          const length = rand(3.0, 4.1);
+          const frond = new THREE.Group();
+          const geometry = createPalmFrondGeometry(length, idx + f);
+          const leaves = new THREE.Mesh(geometry, palmLeafMat);
+          leaves.castShadow = true;
+          frond.add(leaves);
+          const ribCurve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(0, 0.02, 0),
+            new THREE.Vector3(0, length * 0.67, -length * 0.14),
+            new THREE.Vector3(0, length, -length * 0.48)
+          );
+          const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 12, 0.035, 5, false), palmRibMat);
+          frond.add(rib);
+          frond.rotation.y = (f / 9) * Math.PI * 2 + idx * 0.27;
+          frond.rotation.x = -rand(0.92, 1.23);
+          frond.rotation.z = rand(-0.08, 0.08);
+          top.add(frond);
         }
-        pg.add(top); pg.position.set(px, 0, pz); scene.add(pg);
+
+        // Buah kelapa oval dengan tangkai kecil, bergerombol tepat di bawah mahkota.
+        for (let fruit = 0; fruit < 4; fruit++) {
+          const angle = fruit * (Math.PI * 2 / 4) + idx * 0.44;
+          const radius = 0.25 + rand(0, 0.08);
+          const coconut = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), palmFruitMats[(fruit + idx) % palmFruitMats.length]);
+          coconut.scale.set(0.82, 1.12, 0.84);
+          coconut.position.set(Math.cos(angle) * radius, -0.34 + (fruit % 2) * 0.08, Math.sin(angle) * radius);
+          coconut.rotation.z = Math.cos(angle) * 0.22;
+          coconut.castShadow = true;
+          top.add(coconut);
+        }
+        pg.add(top);
+        pg.position.set(px, 0, pz);
+        scene.add(pg);
       });
 
       // Pegunungan vulkanik
@@ -7588,7 +7769,7 @@
     }
 
     function checkMonthRollover(newDay) {
-      const newMonth = Math.floor((newDay - 1) / DAYS_PER_MONTH) + 1;
+        const newMonth = Math.floor((newDay - 1) / DAYS_PER_MONTH) + 1;
       const newDayOfMonth = ((newDay - 1) % DAYS_PER_MONTH) + 1;
       if (newMonth > state.month) {
         // Sewa kos sudah ditagih mingguan melalui tombol Collect, jadi tidak ditagih ganda di sini
@@ -7619,6 +7800,7 @@
           net, margin, occ: occCount, totalRooms: state.rooms.length
         });
         if (state.pnlHistory.length > 12) state.pnlHistory.pop();
+        state.pendingMonthlyAdKey = `${state.gameRunId}-month-${newMonth}`;
         state.month = newMonth;
         state.dayOfMonth = newDayOfMonth;
         state.monthlyRev = 0; state.monthlyWorkRev = 0; state.monthlyOpex = 0; state.monthlyCapex = 0;
@@ -7638,12 +7820,31 @@
       document.getElementById('pnl-modal')?.classList.remove('hidden');
     }
 
-    function closePnlModal() {
+    function finishPnlModal() {
       state.pnlModalOpen = false;
       document.getElementById('pnl-modal')?.classList.add('hidden');
       if (state.timeSpeed === 0 && !state.rentModalOpen && !state.workModalOpen && !state.lateRentDecisionModalOpen && state.savedSpeedBeforePnl > 0) {
         setSpeed(state.savedSpeedBeforePnl);
       }
+    }
+
+    let monthlyTransitionPromise = null;
+    function closePnlModal() {
+      const transitionKey = state.pendingMonthlyAdKey;
+      if (!transitionKey) {
+        finishPnlModal();
+        return;
+      }
+      if (monthlyTransitionPromise) return monthlyTransitionPromise;
+      monthlyTransitionPromise = window.JKMonthlyTransition.runOnce(transitionKey, {
+        showAd: () => window.JKAdMob?.showMonthlyInterstitial?.(),
+        onComplete: () => {
+          state.pendingMonthlyAdKey = null;
+          finishPnlModal();
+          saveGameNow(false);
+        }
+      }).finally(() => { monthlyTransitionPromise = null; });
+      return monthlyTransitionPromise;
     }
 
     function renderPnlModal() {
@@ -8093,7 +8294,7 @@
       state.rankingError = '';
       renderPhoneIfOpen(true);
       try {
-        const response = await fetchWithTimeout('/api/ranking', { cache: 'no-store' }, 15000);
+        const response = await fetchWithTimeout(apiEndpoint('/api/ranking'), { cache: 'no-store' }, 15000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Ranking gagal dimuat (HTTP ${response.status}).`);
         if (!Array.isArray(result.players)) throw new Error('Format data ranking dari server tidak valid.');
@@ -9390,7 +9591,8 @@
         state.settings.audioOn = state.audioOn;
         document.getElementById('lbl-audio-icon').textContent = state.audioOn ? '🔊' : '🔇';
         try { localStorage.setItem(localSettingsStorageKey(), JSON.stringify(state.settings)); } catch (_) {}
-        if (state.audioOn) audio.cash();
+        if (state.audioOn) { audio.startMusic(); audio.cash(); }
+        else audio.stopMusic();
       });
 
       document.getElementById('btn-ambience')?.addEventListener('click', () => {
@@ -9402,6 +9604,7 @@
         if (state.hasSessionStarted && state.settings.ambienceOn && !ambience.enabled) {
           ambience.start();
         }
+        if (state.hasSessionStarted && state.settings.audioOn && !audio.musicPlaying) audio.startMusic();
       });
 
       document.querySelectorAll('.blk-btn').forEach((btn) => {
@@ -9468,7 +9671,7 @@
       document.getElementById('guest-signin-btn')?.addEventListener('click', () => authenticatePlayer({ provider: 'guest' }));
       document.getElementById('set-logout-btn')?.addEventListener('click', async () => {
         try {
-          const response = await fetchWithTimeout('/api/auth', { method: 'DELETE' }, 6000);
+          const response = await fetchWithTimeout(apiEndpoint('/api/auth'), { method: 'DELETE' }, 6000);
           if (!response.ok) {
             const result = await response.json().catch(() => ({}));
             throw new Error(result.error || `HTTP ${response.status}`);
@@ -9525,6 +9728,9 @@
         saveGameNow(false);
       });
       document.getElementById('set-save-now-btn')?.addEventListener('click', () => saveGameNow(true));
+      document.getElementById('set-ad-privacy-btn')?.addEventListener('click', () => {
+        window.JKAdMob?.showPrivacyOptions?.().catch((err) => showToast(err?.message || 'Pilihan privasi belum tersedia.', 'error'));
+      });
       document.getElementById('set-delete-save-btn')?.addEventListener('click', deleteSaveNow);
 
       // Sinkronisasi area aman HUD saat ukuran layar/bar berubah
@@ -9960,7 +10166,7 @@
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), ms);
       try {
-        return await fetch(url, { ...opts, signal: ctrl.signal });
+        return await fetch(url, { credentials: 'include', ...opts, signal: ctrl.signal });
       } finally {
         clearTimeout(tid);
       }
@@ -10009,7 +10215,7 @@
     }
 
     async function configureGoogleSignIn() {
-      const response = await fetchWithTimeout('/api/auth?mode=config', { cache: 'no-store' }, 15000);
+      const response = await fetchWithTimeout(apiEndpoint('/api/auth?mode=config'), { cache: 'no-store' }, 15000);
       const config = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(`API akun tidak tersedia (HTTP ${response.status}). Jalankan app melalui Vercel Functions.`);
@@ -10098,7 +10304,7 @@
       const guestButton = document.getElementById('guest-signin-btn');
       if (guestButton) guestButton.disabled = true;
       try {
-        const response = await fetchWithTimeout('/api/auth', {
+        const response = await fetchWithTimeout(apiEndpoint('/api/auth'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(credentials)
@@ -10120,7 +10326,7 @@
     async function detectClientIpAndLoadMeta() {
       let response;
       try {
-        response = await fetchWithTimeout('/api/auth?mode=me', { cache: 'no-store' }, 15000);
+        response = await fetchWithTimeout(apiEndpoint('/api/auth?mode=me'), { cache: 'no-store' }, 15000);
       } catch (err) {
         showAuthError(`Tidak dapat menghubungi server akun: ${err?.message || 'periksa koneksi.'}`);
         startGoogleSignInSetup();
@@ -10172,6 +10378,8 @@
       const aBtn = document.getElementById('set-audio-toggle');
       if (aBtn) {
         aBtn.textContent = s.audioOn ? 'ON' : 'OFF';
+        const label = aBtn.parentElement?.querySelector('span');
+        if (label) label.textContent = 'Musik & Efek Suara';
         aBtn.className = `game-btn px-3 py-1 rounded-xl font-extrabold text-[11px] ${s.audioOn ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-slate-200'}`;
       }
       const ambienceIcon = document.getElementById('lbl-ambience-icon');
@@ -10189,6 +10397,8 @@
       if (state.hasSessionStarted) {
         if (s.ambienceOn) ambience.start();
         else ambience.stop();
+        if (s.audioOn) audio.startMusic();
+        else audio.stopMusic();
       }
       const asBtn = document.getElementById('set-autosave-toggle');
       if (asBtn) {
@@ -10285,7 +10495,7 @@
           monthlyOpex: state.monthlyOpex,
           monthlyCapex: state.monthlyCapex,
           lastRentBillDay: state.lastRentBillDay,
-          pendingRentBills: state.pendingRentBills,
+        pendingRentBills: state.pendingRentBills,
           pnlHistory: state.pnlHistory,
           transactions: state.transactions.slice(0, 40),
           cashHistory: state.cashHistory.slice(-24)
@@ -10296,6 +10506,8 @@
           dayOfMonth: state.dayOfMonth,
           gameMinutes: state.gameMinutes,
           simSeconds: state.simSeconds,
+          gameRunId: state.gameRunId,
+          pendingMonthlyAdKey: state.pendingMonthlyAdKey,
           timeSpeed: state.timeSpeed || state.settings.defaultSpeed || 10,
           weather: {
             raining: state.weather.raining,
@@ -10375,7 +10587,7 @@
         console.warn('Cadangan save lokal tidak dapat ditulis.', err);
       }
       try {
-        const response = await fetchWithTimeout('/api/save', {
+        const response = await fetchWithTimeout(apiEndpoint('/api/save'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -10417,7 +10629,7 @@
     async function deleteSaveNow() {
       if (!confirm('Hapus data save akun ini dari database? Progres tersimpan tidak bisa dikembalikan.')) return;
       try {
-        const response = await fetchWithTimeout('/api/save', { method: 'DELETE' }, 8000);
+        const response = await fetchWithTimeout(apiEndpoint('/api/save'), { method: 'DELETE' }, 8000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
         try { localStorage.removeItem(localSaveStorageKey()); }
@@ -10506,6 +10718,9 @@
           const t = save.time;
           state.day = Number(t.day || 1);
           state.month = Number(t.month || 1);
+          state.gameRunId = typeof t.gameRunId === 'string' && t.gameRunId.length <= 100
+            ? t.gameRunId
+            : createGameRunId();
           state.dayOfMonth = Number(t.dayOfMonth || 1);
           state.goldMarket.lastUpdatedDay = Math.min(state.day, state.goldMarket.lastUpdatedDay);
           state.goldMarket.history = state.goldMarket.history.filter((point) => point.day <= state.day);
@@ -10517,6 +10732,7 @@
           state.goldMarket.history = state.goldMarket.history.slice(-GOLD_MARKET_HISTORY_DAYS);
           state.gameMinutes = Number(t.gameMinutes ?? START_MINUTES);
           state.simSeconds = Number(t.simSeconds || 0);
+          state.pendingMonthlyAdKey = typeof t.pendingMonthlyAdKey === 'string' ? t.pendingMonthlyAdKey : null;
           state.lightingMode = t.lightingMode || state.settings.lightingMode || 'auto';
           state.lightingTime = Number(t.lightingTime ?? (getDayMinutes(state.gameMinutes) / 60));
           state.nextApplicantSec = Number(t.nextApplicantSec ?? (state.simSeconds + 6));
@@ -11120,6 +11336,9 @@
 
         if (!authenticated || !state.account) {
           document.getElementById('auth-screen')?.classList.remove('hidden');
+        } else if (state.pendingMonthlyAdKey) {
+          state.hasSessionStarted = true;
+          openPnlModal(true);
         } else if (sessionStorage.getItem('jk_autostart_new') === '1') {
           sessionStorage.removeItem('jk_autostart_new');
           const pendingKosName = getPendingKosName();
@@ -11160,6 +11379,20 @@
     } else {
       init();
     }
+    window.addEventListener('juragankos:privacy-options', (event) => {
+      document.getElementById('set-ad-privacy-btn')?.classList.toggle('hidden', !event.detail?.required);
+    });
   </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+          console.warn('Service worker gagal diaktifkan.', error);
+        });
+      }, { once: true });
+    }
+  </script>
+  <script type="module" src="/monthly-transition.mjs"></script>
+  <script type="module" src="/admob-bridge.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const { getPool, getRequestSession, sendJson } = require('./_lib');
+const { applyAppCors, getPool, getRequestSession, sendJson } = require('./_lib');
 
 const MAX_SAFE_SCORE = 9007199254740991;
 
@@ -10,6 +10,8 @@ function readSafeInteger(value, field) {
 
 module.exports = async function handler(req, res) {
   try {
+    applyAppCors(req, res);
+    if (req.method === 'OPTIONS') return sendJson(res, 204, {});
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET');
       return sendJson(res, 405, { error: 'Metode tidak didukung.' });

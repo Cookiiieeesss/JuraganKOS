@@ -1,9 +1,11 @@
-const { getPool, getRequestSession, parseBody, sendJson } = require('./_lib');
+const { applyAppCors, getPool, getRequestSession, parseBody, sendJson } = require('./_lib');
 
 module.exports = async function handler(req, res) {
   let client;
   let transactionStarted = false;
   try {
+    applyAppCors(req, res);
+    if (req.method === 'OPTIONS') return sendJson(res, 204, {});
     if (!['POST', 'DELETE'].includes(req.method)) {
       res.setHeader('Allow', 'POST, DELETE');
       return sendJson(res, 405, { error: 'Metode tidak didukung.' });

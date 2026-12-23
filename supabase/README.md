@@ -7,7 +7,7 @@
    - `GOOGLE_CLIENT_ID`: the OAuth web client ID (not its client secret).
 3. In Google Cloud Console, add `https://juragan-kos-hazel.vercel.app` and `http://localhost:1001` to the OAuth client's authorized JavaScript origins.
 4. Redeploy the Vercel project after setting the variables.
-5. For local development, put the same server-only values in an ignored `.env.local` file at the project root and run `.\dev.ps1` so the values are loaded into Vercel's local function runtime. On Windows, Vercel CLI's `EPERM` symlink error can be resolved by enabling Developer Mode in Settings → System → For developers, or by running the terminal as Administrator.
+5. Run `npm install` and `\.\dev.ps1` for local UI development on port 1001. The Vite server proxies `/api` calls to the production Vercel deployment, so account actions and game saves made locally are stored in the production database. Do not use it for test writes to production accounts.
 
 The database connection string and session secret are server-only. Never put either in the HTML, browser storage, or a public environment variable. Guest identities are derived from an HMAC of the request IP; raw IP addresses are not stored.
 

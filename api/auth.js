@@ -1,5 +1,6 @@
 const {
   clearSessionCookie,
+  applyAppCors,
   getClientIp,
   getPool,
   getRequestSession,
@@ -15,6 +16,8 @@ const {
 
 module.exports = async function handler(req, res) {
   try {
+    applyAppCors(req, res);
+    if (req.method === 'OPTIONS') return sendJson(res, 204, {});
     const mode = new URL(req.url, 'http://localhost').searchParams.get('mode');
     if (req.method === 'GET' && mode === 'config') {
       const authConfigured = Boolean(process.env.DATABASE_URL && process.env.SESSION_SECRET?.length >= 32);
