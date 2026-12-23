@@ -38,8 +38,8 @@ test('the blue outline defines a compact map with four side plots and three back
   assert.match(indexHtml, /new THREE\.BoxGeometry\(curbWidth, curbHeight, length\)/);
   assert.match(indexHtml, /MAT\.kanstin/);
   assert.doesNotMatch(indexHtml, /const hGateXs = \[KAMPUNG_MAP_BOUNDS\.minX, KAMPUNG_MAP_BOUNDS\.maxX\]/);
-  assert.match(indexHtml, /Keep the Kos and night market prominent at the player's pinned zoom/);
-  assert.match(indexHtml, /return new THREE\.Vector3\(25\.2 \* scale, 37\.8 \* scale, 44\.1 \* scale\)/);
+  assert.match(indexHtml, /Keep the Kos and night market close at the player's pinned zoom/);
+  assert.match(indexHtml, /return new THREE\.Vector3\(17\.64 \* scale, 26\.46 \* scale, 30\.87 \* scale\)/);
   assert.match(indexHtml, /const DEFAULT_CAM_TGT = new THREE\.Vector3\(1\.0, 0\.5, -14\.0\)/);
   assert.match(indexHtml, /const getPinnedCameraDistance = \(\) => getResponsiveCamOffset\(\)\.length\(\)/);
   assert.match(indexHtml, /controls\.enableZoom = false/);
@@ -60,5 +60,7 @@ test('level and daily mission progress are visible and saved with the game', () 
   assert.match(indexHtml, /src="\.\/assets\/mission-level-logo\.svg"/);
   assert.match(missionLevelLogo, /#214e69/);
   assert.match(missionLevelLogo, /#39afbd/);
+  assert.match(missionLevelLogo, /<circle[^>]+r="184"/);
+  assert.match(missionLevelLogo, /id="dart"/);
   assert.match(staticCopyScript, /copyFile\('assets\/mission-level-logo\.svg', 'www\/assets\/mission-level-logo\.svg'\)/);
 });

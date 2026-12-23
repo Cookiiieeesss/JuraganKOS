@@ -1,11 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">Misi dan Level Juragan Kos</title>
+  <title id="title">Ikon dart Misi dan Level Juragan Kos</title>
   <rect width="512" height="512" rx="56" fill="#214e69"/>
-  <g fill="none" stroke="#39afbd" stroke-linecap="round">
-    <circle cx="242" cy="288" r="190" stroke-width="54"/>
-    <circle cx="242" cy="288" r="126" stroke-width="42"/>
-    <circle cx="242" cy="288" r="64" stroke-width="34"/>
+  <circle cx="244" cy="288" r="184" fill="#39afbd" stroke="#173c52" stroke-width="10"/>
+  <circle cx="244" cy="288" r="142" fill="#214e69" stroke="#b2edf0" stroke-width="4"/>
+  <circle cx="244" cy="288" r="96" fill="#39afbd" stroke="#173c52" stroke-width="9"/>
+  <circle cx="244" cy="288" r="52" fill="#214e69" stroke="#b2edf0" stroke-width="4"/>
+  <circle cx="244" cy="288" r="20" fill="#39afbd" stroke="#173c52" stroke-width="8"/>
+  <g id="dart" stroke="#173c52" stroke-linejoin="round">
+    <path d="m249 283 174-174" fill="none" stroke-width="25" stroke-linecap="round"/>
+    <path d="m249 283 174-174" fill="none" stroke="#39afbd" stroke-width="13" stroke-linecap="round"/>
+    <path d="m234 301 25-38-4 32z" fill="#e2fbfc" stroke-width="7"/>
+    <path d="m403 129-9-64 36 30 38-49-1 62 48 11-54 26 13 58-43-38-43 41 8-57-48-25z" fill="#39afbd" stroke-width="9"/>
+    <path d="m411 119-4-35 22 22 15-31 2 39 29 8-28 14 5 31-23-21-24 21 5-31-25-13z" fill="#b2edf0" stroke-width="6"/>
   </g>
-  <path d="m238 286 191-204 35 35-204 191a25 25 0 0 1-35-22Z" fill="#39afbd" stroke="#214e69" stroke-width="12" stroke-linejoin="round"/>
-  <path d="m420 72 23-22 42 42-22 23Z" fill="#39afbd"/>
 </svg>
