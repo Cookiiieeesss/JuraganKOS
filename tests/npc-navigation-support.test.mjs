@@ -17,6 +17,25 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.match(indexHtml, /sideX \* detourStep/);
   assert.match(indexHtml, /if \(mover !== actor\?\.mesh\) \{\s*const vehicles = \[/);
   assert.doesNotMatch(indexHtml, /const actors = new Set\(\[\s*\.\.\.\(state\.npcs/);
+  assert.match(indexHtml, /if \(isNonTenantNpc\(actor\)\) \{[\s\S]{0,450}KOS_EXCLUSION_BOXES/);
+  assert.doesNotMatch(indexHtml, /if \(pos\.z > 12\.15 && pos\.z < 24\.5\)/);
+});
+
+test('kampung residents can roam the full road grid while Kos remains private', () => {
+  assert.match(indexHtml, /function pickKampungRoadTarget\(\)[\s\S]{0,650}KAMPUNG_MAP_BOUNDS\.minZ[\s\S]{0,280}KAMPUNG_H_ROADS/);
+  assert.match(indexHtml, /pickKampungRoadTarget\(\),\s*pickKampungRoadTarget\(\),\s*pickKampungRoadTarget\(\)/);
+  assert.match(indexHtml, /function isInsideKosExclusion\(pos, pad = 0\)/);
+  assert.match(indexHtml, /if \(npc\.isTenant \|\| npc\.isStaff \|\| npc\.isThief\) return false/);
+  assert.match(indexHtml, /if \(npc\.isFoodCourier\) return false/);
+});
+
+test('business facades have doors and windows shaped for each use', () => {
+  const facilityMesh = indexHtml.slice(indexHtml.indexOf('function createBuiltFacilityMesh('), indexHtml.indexOf('// Pool material jendela'));
+  assert.match(facilityMesh, /if \(type === 'warung'\)[\s\S]{0,2500}addFrontWindow\([\s\S]{0,300}addFrontDoor\(/);
+  assert.match(facilityMesh, /if \(type === 'indomart' \|\| type === 'alfa'\)[\s\S]{0,5000}const slideZ[\s\S]{0,1300}sideWindowGeo/);
+  assert.match(facilityMesh, /if \(type === 'mushola'\)[\s\S]{0,2600}addFrontDoor\(0, 1\.25/);
+  assert.match(facilityMesh, /padelDoorWidth[\s\S]{0,900}doorLeaf/);
+  assert.match(facilityMesh, /fieldGateWidth[\s\S]{0,1800}const leaf = new THREE\.Group\(\)/);
 });
 
 test('NPC traffic avoids the highway lanes and keeps opposite kampung directions separated', () => {
