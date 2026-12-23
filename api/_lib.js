@@ -80,6 +80,10 @@ function hashGuestIp(ip) {
   return crypto.createHmac('sha256', requireSessionSecret()).update(ip).digest('hex');
 }
 
+function hashGuestToken(token) {
+  return crypto.createHmac('sha256', requireSessionSecret()).update(`guest-device:${token}`).digest('hex');
+}
+
 function signSession(payload) {
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const signature = crypto.createHmac('sha256', requireSessionSecret()).update(encoded).digest('base64url');
@@ -143,7 +147,7 @@ function clearSessionCookie(req, res) {
 async function getRequestSession(req) {
   const session = verifySessionToken(getCookie(req, SESSION_COOKIE));
   if (!session) return null;
-  if (session.provider === 'guest' && session.ipHash !== hashGuestIp(getClientIp(req))) return null;
+  if (session.provider === 'guest' && session.ipHash && session.ipHash !== hashGuestIp(getClientIp(req))) return null;
   const pool = getPool();
   const result = await pool.query(
     'SELECT player_id, provider, display_name, email, save FROM game_players WHERE player_id = $1',
@@ -212,6 +216,7 @@ module.exports = {
   getPool,
   getRequestSession,
   hashGuestIp,
+  hashGuestToken,
   parseBody,
   publicPlayer,
   requireSessionSecret,

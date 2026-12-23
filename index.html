@@ -290,7 +290,7 @@
       <div id="google-signin-button" class="mt-5 flex min-h-11 justify-center">
         <button id="google-signin-placeholder" type="button" disabled class="min-h-11 w-full max-w-[280px] rounded-xl border border-white/15 bg-slate-800 px-4 text-xs font-extrabold text-slate-300 disabled:cursor-not-allowed">Menyiapkan Login Google...</button>
       </div>
-      <p class="mt-1 text-[10px] font-semibold text-amber-200">Login pakai Google • bonus +5 Emas untuk akun baru (sekali per akun)</p>
+      <p class="mt-1 text-[10px] font-semibold text-amber-200">Login pakai Google • bonus +5 Emas satu kali per akun</p>
       <div class="my-3 flex items-center gap-3 text-[10px] text-slate-500"><span class="h-px flex-1 bg-white/10"></span>ATAU<span class="h-px flex-1 bg-white/10"></span></div>
       <button id="guest-signin-btn" type="button" class="game-btn w-full rounded-xl bg-slate-700 px-4 py-3 text-xs font-extrabold text-white hover:bg-slate-600">Masuk sebagai Guest</button>
       <p class="mt-2 text-[10px] text-slate-400">Guest dikenali berdasarkan IP perangkat ini.</p>
@@ -473,8 +473,8 @@
     </div>
 
     <!-- Kanan: Jam Hari, Jam Game, Kecepatan Tetap 10×, dan Menu -->
-    <div class="flex flex-wrap items-center justify-end gap-1.5 pointer-events-auto">
-      <div class="hud-pill rounded-2xl px-3 pt-1.5 pb-1 flex flex-col gap-0.5 min-w-[168px]" title="Kecepatan waktu tetap 10×">
+    <div class="flex flex-nowrap items-center justify-end gap-1.5 pointer-events-auto shrink-0">
+      <div class="hud-pill rounded-2xl px-3 pt-1.5 pb-1 flex flex-col gap-0.5 min-w-[188px]" title="Kecepatan waktu tetap 10×">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-1.5">
             <span class="text-amber-300 text-xs">📅</span>
@@ -484,6 +484,7 @@
           </div>
           <span id="hud-speed-lbl" class="text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded-full tabular-nums">10×</span>
         </div>
+        <div id="hud-debt" class="text-[9px] font-bold text-rose-200 tabular-nums">UTANG/bln Rp 0 • Total Rp 0</div>
         <div class="w-full h-1 bg-slate-700/80 rounded-full overflow-hidden">
           <div id="hud-sec-bar" class="h-full bg-gradient-to-r from-amber-400 via-sky-400 to-indigo-400 rounded-full transition-[width] duration-150" style="width:29%"></div>
         </div>
@@ -740,6 +741,10 @@
           <div class="flex items-center justify-between"><span class="text-slate-400">Akun Player</span><b id="set-account-lbl" class="text-sky-300">-</b></div>
           <div class="flex items-center justify-between"><span class="text-slate-400">Database</span><b id="set-source-lbl" class="text-emerald-300">Supabase</b></div>
           <div class="flex items-center justify-between"><span class="text-slate-400">Terakhir Disimpan</span><b id="set-saved-lbl" class="text-amber-200">Belum ada</b></div>
+          <div id="set-google-link-area" class="hidden rounded-xl border border-sky-400/25 bg-sky-950/45 p-2.5 text-center">
+            <div class="mb-2 text-[10px] font-bold text-sky-100">Tautkan Guest ke Google agar save tetap terbawa lintas perangkat.</div>
+            <div id="set-google-link-button" class="flex min-h-10 justify-center"></div>
+          </div>
           <div class="grid grid-cols-2 gap-2 pt-1">
             <button id="set-save-now-btn" class="game-btn py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px]">💾 Simpan Sekarang</button>
             <button id="set-delete-save-btn" class="game-btn py-2 rounded-xl bg-rose-600/85 hover:bg-rose-500 text-white font-extrabold text-[11px]">🗑️ Hapus Save</button>
@@ -862,6 +867,14 @@
       || `run-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import {
+      calculateMonthlyInstallment,
+      createPinjolTerms,
+      expireUrgentSale,
+      getBankAnnualRate,
+      isUrgentSaleExpired,
+      planLoanForeclosure
+    } from './loan-system.mjs';
 
     /* =====================================================================
      * 1. PENANGKAP ERROR GLOBAL AGAR TIDAK STUCK DI LOADING
@@ -1376,6 +1389,8 @@
       kosName: getPendingKosName() || 'KOS SEJAHTERA',
       money: 25_000_000,
       reputation: 4.6,
+      liabilityAssetRating: 100,
+      loans: { contracts: [], lastProcessedDay: 1 },
       gold: 0,
       goldMarket: {
         price: GOLD_MARKET_BASE_PRICE,
@@ -1454,6 +1469,8 @@
       rankingError: '',
       activeChatId: 'group',
       bankTab: 'overview',
+      loanTab: 'bank',
+      loanDraft: { principal: 10_000_000, months: 12, tenorDays: 14, secured: true },
       promoTab: 'digital',
       selectedNpc: null,
       followNpc: null,
@@ -3010,6 +3027,7 @@
       const plot = pick(candidates);
       const discount = rand(0.72, 0.82);
       plot.urgentSale = true;
+      plot.urgentExpiresDay = state.day + 3;
       plot.askingPrice = Math.max(5_000_000, Math.floor((plot.marketPrice * discount) / 5_000_000) * 5_000_000);
       plot.minPrice = Math.min(
         plot.askingPrice,
@@ -3021,6 +3039,35 @@
       canvas.height = 96;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Tidak dapat membuat penanda kavling dijual BU.');
+      context.fillStyle = '#047857';
+      context.beginPath();
+      context.roundRect(4, 4, 312, 88, 20);
+      context.fill();
+      context.strokeStyle = '#a7f3d0';
+      context.lineWidth = 6;
+      context.stroke();
+      context.fillStyle = '#ffffff';
+      context.font = 'bold 38px Inter, sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('DIJUAL BU', 160, 49);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
+      marker.position.set(plot.x, plot.twoStory ? 8.0 : 5.4, plot.z);
+      marker.scale.set(5.4, 1.62, 1);
+      marker.renderOrder = 10;
+      scene.add(marker);
+      plot.urgentMarker = marker;
+    }
+
+    function restoreUrgentSaleMarker(plot) {
+      if (!plot || !plot.urgentSale) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (!context) return;
       context.fillStyle = '#047857';
       context.beginPath();
       context.roundRect(4, 4, 312, 88, 20);
@@ -3476,6 +3523,15 @@
       return g;
     }
 
+    function addHouseholdActivityWindow(mesh, detailed) {
+      const material = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.12, roughness: 0.75 });
+      const windowMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.54), material);
+      windowMesh.position.set(1.25, 1.62, detailed ? 2.53 : 2.03);
+      windowMesh.visible = false;
+      mesh.add(windowMesh);
+      return windowMesh;
+    }
+
     function buildKampungNeighborhood() {
       const variants = ['limasan', 'pelana', 'tingkat', 'joglo', 'warung', 'betawi'];
       state.kavlingPlots = [];
@@ -3556,6 +3612,7 @@
           ? createKampungHouse(variant)
           : createLiteKampungHouse(twoStory);
         h.position.set(x, 0, z); h.rotation.y = rot; scene.add(h);
+        const householdWindow = addHouseholdActivityWindow(h, detailed);
 
         const pId = uid('kav');
         const pers = pick(OWNER_PERSONALITIES);
@@ -3589,6 +3646,11 @@
           status: 'owned_npc', // 'owned_npc' | 'foundation' | 'building' | 'built'
           builtType: null, buildLeft: 0,
           spanW: w, spanD: d, mergedIds: [], mergedInto: null,
+          householdWindow,
+          householdActivity: 'menyiapkan aktivitas pagi',
+          householdActivityHour: -1,
+          householdActivityDay: -1,
+          householdOffset: Math.floor(rand(0, 24)),
           mesh: h, hitMesh
         });
       };
@@ -3633,6 +3695,33 @@
       markRandomUrgentKavlingSale();
       buildKampungParkedMotos();
       buildKampungTrees();
+    }
+
+    function updateKampungHouseholdActivity() {
+      const hour = Math.floor(getDayMinutes(state.gameMinutes) / 60);
+      for (const plot of state.kavlingPlots) {
+        if (plot.householdActivityHour === hour && plot.householdActivityDay === state.day) continue;
+        plot.householdActivityHour = hour;
+        plot.householdActivityDay = state.day;
+        if (hour < 5) plot.householdActivity = 'beristirahat';
+        else if (hour < 8) plot.householdActivity = 'menyiapkan sarapan dan berangkat';
+        else if (hour < 12) plot.householdActivity = 'bekerja atau mengurus rumah';
+        else if (hour < 14) plot.householdActivity = 'makan siang';
+        else if (hour < 18) plot.householdActivity = 'bersih-bersih dan aktivitas rumah';
+        else if (hour < 21) plot.householdActivity = 'memasak dan berkumpul';
+        else plot.householdActivity = 'istirahat malam';
+
+        const daytime = hour >= 6 && hour < 21;
+        const mealHour = hour === 7 || hour === 12 || hour === 18 || hour === 19;
+        const activeWindow = daytime
+          ? mealHour || ((plot.num * 7 + state.day + plot.householdOffset) % 5 !== 0)
+          : hour >= 21 && ((plot.num * 13 + state.day + plot.householdOffset) % 7 === 0);
+        if (plot.householdWindow) {
+          plot.householdWindow.visible = activeWindow;
+          plot.householdWindow.material.emissiveIntensity = hour >= 21 ? 0.5 : daytime ? 0.18 : 0.1;
+          plot.householdWindow.material.color.setHex(hour >= 18 && hour < 21 ? 0x725036 : 0x51422d);
+        }
+      }
     }
 
     function overlapsAnyKampungPlot(x, z, pad = 1.0) {
@@ -3765,50 +3854,73 @@
 
       if (valid.length === 0) return;
 
-      const trunkGeo = new THREE.CylinderGeometry(0.11, 0.17, 2.35, 6);
-      const puffGeo = new THREE.DodecahedronGeometry(1.18, 0);
-      const topGeo = new THREE.DodecahedronGeometry(0.88, 0);
+      const trunkGeo = new THREE.CylinderGeometry(0.09, 0.19, 2.9, 8);
+      const branchGeo = new THREE.CylinderGeometry(0.028, 0.075, 1.65, 5);
+      const leafGeo = new THREE.IcosahedronGeometry(0.78, 1);
       const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.94 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
+      const branchMat = new THREE.MeshStandardMaterial({ color: 0x4f3825, roughness: 0.92 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
 
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
-      const canopies = new THREE.InstancedMesh(puffGeo, leafMat, valid.length);
-      const crowns = new THREE.InstancedMesh(topGeo, leafMat, valid.length);
-      canopies.castShadow = false;
+      const branches = new THREE.InstancedMesh(branchGeo, branchMat, valid.length * 4);
+      const crowns = new THREE.InstancedMesh(leafGeo, leafMat, valid.length * 10);
+      branches.castShadow = false;
+      crowns.castShadow = false;
 
       const greens = [0x15803d, 0x16a34a, 0x166534, 0x3f6212, 0x0f766e, 0x4d7c0f];
       const dummy = new THREE.Object3D();
       const cObj = new THREE.Color();
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      const branchDirection = new THREE.Vector3();
+      let branchIndex = 0;
+      let crownIndex = 0;
 
       valid.forEach(([tx, tz], i) => {
         const sc = rand(0.82, 1.24);
-        dummy.position.set(tx, 1.15 * sc, tz);
+        dummy.position.set(tx, 1.42 * sc, tz);
         dummy.rotation.set(0, rand(0, Math.PI * 2), 0);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
         trunks.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(tx, 2.65 * sc, tz);
-        dummy.scale.set(sc * rand(0.95, 1.15), sc * rand(0.80, 1.05), sc * rand(0.95, 1.15));
-        dummy.updateMatrix();
-        canopies.setMatrixAt(i, dummy.matrix);
-        cObj.setHex(pick(greens));
-        canopies.setColorAt(i, cObj);
+        const crownColor = new THREE.Color(pick(greens));
+        for (let limb = 0; limb < 4; limb++) {
+          const angle = (limb / 4) * Math.PI * 2 + rand(-0.32, 0.32);
+          const reach = rand(0.68, 0.96) * sc;
+          branchDirection.set(Math.cos(angle) * reach, rand(0.30, 0.62), Math.sin(angle) * reach).normalize();
+          dummy.position.set(tx + branchDirection.x * 0.34, 2.02 * sc, tz + branchDirection.z * 0.34);
+          dummy.quaternion.setFromUnitVectors(upAxis, branchDirection);
+          dummy.scale.set(sc, sc, sc);
+          dummy.updateMatrix();
+          branches.setMatrixAt(branchIndex++, dummy.matrix);
 
-        dummy.position.set(tx + rand(-0.35, 0.35), 3.35 * sc, tz + rand(-0.35, 0.35));
-        dummy.scale.set(sc * 0.9, sc * 0.85, sc * 0.9);
-        dummy.updateMatrix();
-        crowns.setMatrixAt(i, dummy.matrix);
-        cObj.offsetHSL(0.01, 0.04, 0.06);
-        crowns.setColorAt(i, cObj);
+          dummy.position.set(tx + branchDirection.x * 1.0, 2.62 * sc + branchDirection.y * 0.36, tz + branchDirection.z * 1.0);
+          dummy.rotation.set(rand(-0.45, 0.45), angle, rand(-0.45, 0.45));
+          dummy.scale.set(rand(0.62, 0.88) * sc, rand(0.82, 1.16) * sc, rand(0.54, 0.78) * sc);
+          dummy.updateMatrix();
+          crowns.setMatrixAt(crownIndex, dummy.matrix);
+          cObj.copy(crownColor).offsetHSL(rand(-0.018, 0.018), rand(-0.05, 0.05), rand(-0.08, 0.08));
+          crowns.setColorAt(crownIndex++, cObj);
+        }
+        for (let top = 0; top < 6; top++) {
+          const angle = (top / 6) * Math.PI * 2 + rand(-0.25, 0.25);
+          const radius = rand(0.18, 0.72) * sc;
+          dummy.position.set(tx + Math.cos(angle) * radius, rand(3.12, 3.78) * sc, tz + Math.sin(angle) * radius);
+          dummy.rotation.set(rand(-0.5, 0.5), angle, rand(-0.5, 0.5));
+          dummy.scale.set(rand(0.50, 0.78) * sc, rand(0.62, 0.92) * sc, rand(0.45, 0.72) * sc);
+          dummy.updateMatrix();
+          crowns.setMatrixAt(crownIndex, dummy.matrix);
+          cObj.copy(crownColor).offsetHSL(rand(-0.02, 0.02), rand(-0.04, 0.04), rand(-0.06, 0.08));
+          crowns.setColorAt(crownIndex++, cObj);
+        }
       });
 
-      [trunks, canopies, crowns].forEach((inst) => {
+      [trunks, branches, crowns].forEach((inst) => {
         inst.instanceMatrix.needsUpdate = true;
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
         scene.add(inst);
       });
-      kampungTreesGroup = { trunks, canopies, crowns };
+      kampungTreesGroup = { trunks, branches, crowns };
     }
 
     function getPurchasedPlotsCount() {
@@ -4066,6 +4178,25 @@
 
     function resetDailyKavlingMood() {
       state.kavlingPlots.forEach((p) => {
+        if (isUrgentSaleExpired(p.urgentSale, p.urgentExpiresDay, state.day)) {
+          const nextFemale = Math.random() < 0.45;
+          const nextOwnerName = `${pick(nextFemale ? OWNER_PREFIX_F : OWNER_PREFIX_M)} ${pick(nextFemale ? FIRST_NAMES_F : FIRST_NAMES_M)}`;
+          if (!expireUrgentSale(p, state.day, nextOwnerName)) return;
+          if (p.urgentMarker) {
+            scene.remove(p.urgentMarker);
+            p.urgentMarker.material.map?.dispose();
+            p.urgentMarker.material.dispose();
+            p.urgentMarker = null;
+          }
+          p.personality = pick(OWNER_PERSONALITIES);
+          p.askingPrice = Math.min(MAX_KAVLING_PURCHASE_PRICE, Math.round((p.marketPrice * rand(0.96, 1.08)) / 5_000_000) * 5_000_000);
+          p.minPrice = Math.min(p.askingPrice, Math.round((p.askingPrice * rand(p.personality.minPct, p.personality.maxPct)) / 5_000_000) * 5_000_000);
+          p.attemptsLeft = p.personality.attempts;
+          p.maxAttempts = p.personality.attempts;
+          p.lastOwnerMsg = `Masa jual BU telah berakhir. Rumah kini dimiliki ${p.ownerName} dengan harga baru Rp ${fmtRp(p.askingPrice)}.`;
+          addGroupMessage('Sistem', `Tawaran BU Kavling #${p.num} berakhir setelah 3 hari. Kepemilikan rumah beralih ke ${p.ownerName}.`, 'system');
+          if (state.selectedPlotId === p.id) updateKavlingCard(p);
+        }
         if (p.status === 'owned_npc') {
           p.lockedToday = false;
           p.attemptsLeft = p.maxAttempts;
@@ -4100,6 +4231,7 @@
         bodyEl.innerHTML = `
           <div class="rounded-xl bg-slate-900/70 border border-white/10 p-2.5 space-y-1">
             ${plot.urgentSale ? `<div class="flex justify-between text-emerald-200"><span>Harga Pasaran</span><span class="font-bold">Rp ${fmtRp(plot.marketPrice)}</span></div>` : ''}
+            ${plot.urgentSale ? `<div class="flex justify-between text-rose-200"><span>Batas tawaran BU</span><span class="font-bold">sampai Hari ${plot.urgentExpiresDay} (${Math.max(0, plot.urgentExpiresDay - state.day)} hari)</span></div>` : ''}
             <div class="flex justify-between"><span class="text-slate-400">Harga Pemilik (maks. Rp 200 jt)</span><span class="font-extrabold text-emerald-300 tabular-nums">Rp ${fmtRp(Math.min(plot.askingPrice, MAX_KAVLING_PURCHASE_PRICE))}</span></div>
             <div class="flex justify-between"><span class="text-slate-400">Kesempatan Nego</span><span class="font-bold ${plot.lockedToday ? 'text-rose-400' : 'text-sky-300'}">${plot.lockedToday ? 'Tutup Hari Ini' : `${plot.attemptsLeft}× tersisa`}</span></div>
           </div>
@@ -5248,42 +5380,49 @@
       const pantMat = new THREE.MeshStandardMaterial({ color: isStaff ? 0x0f172a : (gender === 'F' && hijab ? 0x1e293b : 0x334155), roughness: 0.8 });
 
       const legL = new THREE.Group(); legL.position.set(-0.10, 0.72, 0);
-      const legLM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.70, 0.16), pantMat); legLM.position.y = -0.35; legLM.castShadow = true; legL.add(legLM);
+      const kneeL = new THREE.Group(); kneeL.position.y = -0.38;
+      const legLM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.16), pantMat); legLM.position.y = -0.19; legLM.castShadow = true; legL.add(legLM);
+      const shinLM = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.33, 0.14), pantMat); shinLM.position.y = -0.16; shinLM.castShadow = true; kneeL.add(shinLM);
+      const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.30), MAT.woodDark); shoeL.position.set(0, -0.34, 0.055); shoeL.castShadow = true; kneeL.add(shoeL); legL.add(kneeL);
       const legR = new THREE.Group(); legR.position.set(0.10, 0.72, 0);
-      const legRM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.70, 0.16), pantMat); legRM.position.y = -0.35; legRM.castShadow = true; legR.add(legRM);
+      const kneeR = new THREE.Group(); kneeR.position.y = -0.38;
+      const legRM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.16), pantMat); legRM.position.y = -0.19; legRM.castShadow = true; legR.add(legRM);
+      const shinRM = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.33, 0.14), pantMat); shinRM.position.y = -0.16; shinRM.castShadow = true; kneeR.add(shinRM);
+      const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.30), MAT.woodDark); shoeR.position.set(0, -0.34, 0.055); shoeR.castShadow = true; kneeR.add(shoeR); legR.add(kneeR);
       root.add(legL, legR);
 
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), sMat); torso.position.y = 0.99; torso.castShadow = true; root.add(torso);
+      const bodyRig = new THREE.Group(); root.add(bodyRig);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), sMat); torso.position.y = 0.99; torso.castShadow = true; bodyRig.add(torso);
       const armL = new THREE.Group(); armL.position.set(-0.26, 1.22, 0);
       const armLM = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), sMat); armLM.position.y = -0.22; armLM.castShadow = true; armL.add(armLM);
       const armR = new THREE.Group(); armR.position.set(0.26, 1.22, 0);
       const armRM = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), sMat); armRM.position.y = -0.22; armRM.castShadow = true; armR.add(armRM);
-      root.add(armL, armR);
+      bodyRig.add(armL, armR);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), skMat); head.position.y = 1.45; head.castShadow = true; root.add(head);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), skMat); head.position.y = 1.45; head.castShadow = true; bodyRig.add(head);
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
       [-0.06, 0.06].forEach((ex) => {
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat); e.position.set(ex, 1.46, 0.15); root.add(e);
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat); e.position.set(ex, 1.46, 0.15); bodyRig.add(e);
       });
 
       if (helmet) {
         const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 10), new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.25 }));
-        hMesh.position.y = 1.48; root.add(hMesh);
+        hMesh.position.y = 1.48; bodyRig.add(hMesh);
       } else if (cap) {
         const cTop = new THREE.Mesh(new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.7 }));
-        cTop.position.y = 1.48; root.add(cTop);
+        cTop.position.y = 1.48; bodyRig.add(cTop);
         const cBrim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.16), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.7 }));
-        cBrim.position.set(0, 1.50, 0.16); root.add(cBrim);
+        cBrim.position.set(0, 1.50, 0.16); bodyRig.add(cBrim);
       } else if (hijab) {
-        const hj = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 10), sMat); hj.position.set(0, 1.45, -0.02); root.add(hj);
+        const hj = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 10), sMat); hj.position.set(0, 1.45, -0.02); bodyRig.add(hj);
       } else {
         const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 }));
-        hair.position.y = 1.47; root.add(hair);
+        hair.position.y = 1.47; bodyRig.add(hair);
       }
 
       if (isThief) {
         const mask = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.08), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
-        mask.position.set(0, 1.40, 0.14); root.add(mask);
+        mask.position.set(0, 1.40, 0.14); bodyRig.add(mask);
       }
 
       // Sapu untuk menyapu sampah / halaman
@@ -5326,7 +5465,7 @@
         lastChoreDay: -99, choreCooldownUntil: 0,
         rentArrears: 0, rentDecisionPending: false,
         currentActivityLabel: activity === 'sweep' ? 'Menyapu 🧹' : activity === 'ride' ? 'Naik Motor 🛵' : 'Santai',
-        mesh: root, hitMesh: hit, legL, legR, armL, armR, broom, eatProp, gameProp,
+        mesh: root, hitMesh: hit, legL, legR, kneeL, kneeR, armL, armR, bodyRig, broom, eatProp, gameProp,
         luggageGroup: null,
         animPhase: Math.random() * 6.28,
         walkQueue: [],
@@ -5553,6 +5692,8 @@
       if (n.activity === 'lie') {
         n.mesh.rotation.x = -Math.PI / 2;
         n.legL.rotation.x = 0.05; n.legR.rotation.x = -0.05;
+        if (n.kneeL) n.kneeL.rotation.x = 0;
+        if (n.kneeR) n.kneeR.rotation.x = 0;
         n.armL.rotation.x = 0.0; n.armR.rotation.x = 0.15;
         return;
       } else if (Math.abs(n.mesh.rotation.x) > 0.001) {
@@ -5560,12 +5701,23 @@
       }
 
       if (n.activity === 'walk' || n.activity === 'jog') {
-        const rate = n.activity === 'jog' ? 11.5 : 7.5;
-        const amp = n.activity === 'jog' ? 0.85 : 0.55;
+        const strideSpeed = Math.max(1.35, Math.min(4.0, Number(n.speed) || 2.0));
+        const rate = 2.8 + strideSpeed * 2.1;
+        const amp = Math.min(n.activity === 'jog' ? 0.72 : 0.48, strideSpeed * 0.17);
         n.animPhase += dt * rate;
         const s = Math.sin(n.animPhase) * amp;
         n.legL.rotation.x = s; n.legR.rotation.x = -s;
+        if (n.kneeL) n.kneeL.rotation.x = Math.max(0, -s) * 1.15;
+        if (n.kneeR) n.kneeR.rotation.x = Math.max(0, s) * 1.15;
         n.armL.rotation.x = -s * 0.8; n.armR.rotation.x = s * 0.8;
+        if (n.bodyRig) n.bodyRig.position.y = Math.abs(Math.sin(n.animPhase * 2)) * 0.025;
+      } else if (n.activity === 'angry') {
+        n.animPhase += dt * 7.5;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.armL.rotation.x = -0.92 + Math.sin(n.animPhase) * 0.18;
+        n.armR.rotation.x = -0.92 + Math.cos(n.animPhase * 1.1) * 0.18;
+        if (n.bodyRig) n.bodyRig.position.y = Math.abs(Math.sin(n.animPhase * 1.5)) * 0.018;
       } else if (n.activity === 'sweep') {
         n.animPhase += dt * 5.2;
         n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
@@ -5618,6 +5770,8 @@
         n.armR.rotation.x = -0.2 + Math.cos(n.animPhase * 1.1) * 0.22;
       } else if (n.activity === 'ride') {
         n.legL.rotation.x = -1.05; n.legR.rotation.x = -1.05;
+        if (n.kneeL) n.kneeL.rotation.x = 0.8;
+        if (n.kneeR) n.kneeR.rotation.x = 0.8;
         n.armL.rotation.x = -0.82; n.armR.rotation.x = -0.82;
       } else {
         n.animPhase += dt * 1.6;
@@ -5626,6 +5780,11 @@
         n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
         n.armL.rotation.x += (sway - n.armL.rotation.x) * lerpAmt;
         n.armR.rotation.x += (-sway - n.armR.rotation.x) * lerpAmt;
+      }
+      if (n.activity !== 'walk' && n.activity !== 'jog') {
+        if (n.kneeL) n.kneeL.rotation.x += (0 - n.kneeL.rotation.x) * lerpAmt;
+        if (n.kneeR) n.kneeR.rotation.x += (0 - n.kneeR.rotation.x) * lerpAmt;
+        if (n.bodyRig) n.bodyRig.position.y += (0 - n.bodyRig.position.y) * lerpAmt;
       }
     }
 
@@ -5842,7 +6001,9 @@
      * ===================================================================== */
     function recordTransaction(amount, desc, type = 'income', category = 'opex') {
       state.money += amount;
-      if (amount >= 0) {
+      if (category === 'liability') {
+        // Pinjaman dan pokok pelunasan mengubah kas/liabilitas, bukan laba rugi.
+      } else if (amount >= 0) {
         state.totalIncome += amount;
         state.monthlyRev += amount;
         if (category === 'work') state.monthlyWorkRev += amount;
@@ -5856,6 +6017,262 @@
       state.cashHistory.push(state.money);
       if (state.cashHistory.length > 30) state.cashHistory.shift();
       scheduleAutoSave();
+    }
+
+    function recordLoanPayment(amount, interest, description) {
+      state.money -= amount;
+      const bookedInterest = Math.max(0, Math.min(amount, interest));
+      state.totalExpense += bookedInterest;
+      state.monthlyOpex += bookedInterest;
+      state.transactions.unshift({ id: uid('tx'), amount: -amount, desc: description, type: 'expense', category: 'liability', time: fmtStamp() });
+      if (state.transactions.length > 60) state.transactions.pop();
+      state.cashHistory.push(state.money);
+      if (state.cashHistory.length > 30) state.cashHistory.shift();
+      scheduleAutoSave();
+      updateHUD();
+    }
+
+    function getActiveLoans() {
+      return (state.loans?.contracts || []).filter((loan) => !loan.closed && !loan.defaulted && Number(loan.balance) > 0);
+    }
+
+    function getTotalOutstandingDebt() {
+      return (state.loans?.contracts || []).reduce((sum, loan) => sum + Math.max(0, Number(loan.balance) || 0), 0);
+    }
+
+    function getRentableRoomCount() {
+      return state.rooms.filter((room) => !room.bankSeized).length;
+    }
+
+    function getMonthlyDebtDue() {
+      return getActiveLoans().reduce((sum, loan) => sum + Math.max(0, Number(loan.installmentAmount) || 0), 0);
+    }
+
+    function getAvailableKosCollateralValue() {
+      const assetValue = state.rooms.filter((room) => !room.bankSeized).length * RAB_PER_ROOM;
+      const pledged = getActiveLoans().filter((loan) => loan.provider === 'bank' && loan.secured)
+        .reduce((sum, loan) => sum + Math.max(0, Number(loan.collateralValue) || 0), 0);
+      return Math.max(0, assetValue - pledged);
+    }
+
+    function addLoanChatMessage(provider, text) {
+      const isBank = provider === 'bank';
+      const id = isBank ? 'loan-bank-chat' : 'loan-pinjol-chat';
+      const name = isBank ? 'KosBank • Kredit' : 'Dana Kilat • Pinjol';
+      let chat = state.chats.find((item) => item.id === id);
+      if (!chat) {
+        chat = { id, name, isGroup: false, unread: 0, avatar: '', messages: [] };
+        state.chats.push(chat);
+      }
+      addChatMessage(chat, isBank ? 'Petugas KosBank' : 'Dana Kilat', text, 'them');
+    }
+
+    function markRoomAsBankSeized(room) {
+      if (!room || room.bankSeized) return;
+      if (room.tenant) evictTenant(room, 'karena aset kamar disita bank setelah angsuran pinjaman gagal dibayar tiga kali');
+      room.bankSeized = true;
+      const marker = new THREE.Group();
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.48, 0.08), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x7f1d1d, emissiveIntensity: 0.25, roughness: 0.75 }));
+      board.position.y = 1.12;
+      marker.add(board);
+      marker.position.set(room.cx, 0.1, room.doorZ + 0.48);
+      scene.add(marker);
+      room.bankSeizureMarker = marker;
+    }
+
+    function seizeKosAssetsForLoan(loan) {
+      const amountOwed = Math.max(0, Number(loan.balance) || 0);
+      const rooms = state.rooms.filter((room) => !room.bankSeized)
+        .sort((a, b) => Number(a.rentPrice || 0) - Number(b.rentPrice || 0));
+      const plan = planLoanForeclosure(loan.provider, amountOwed, rooms.length, RAB_PER_ROOM);
+      let remaining = amountOwed;
+      for (const room of rooms.slice(0, plan.roomsToSeize)) {
+        markRoomAsBankSeized(room);
+        const recovered = Math.min(remaining, RAB_PER_ROOM);
+        room.seizedValue = recovered;
+        remaining -= recovered;
+      }
+      loan.foreclosedValue = plan.foreclosedValue;
+      loan.balance = plan.remainingDebt;
+      loan.defaulted = true;
+      state.liabilityAssetRating = Math.max(0, state.liabilityAssetRating - (loan.provider === 'bank' ? 28 : 18));
+      state.reputation = Math.max(0, +(state.reputation - (loan.provider === 'bank' ? 0.35 : 0.2)).toFixed(2));
+      if (loan.provider === 'pinjol') spawnDebtCollector(loan);
+      addLoanChatMessage(loan.provider, loan.provider === 'bank'
+        ? `Tiga angsuran ${loan.id} belum dibayar. Bank menyita aset kamar senilai Rp ${fmtRp(loan.foreclosedValue)}. Sisa tagihan Rp ${fmtRp(loan.balance)}.`
+        : `Tiga angsuran ${loan.id} terlewat. Petugas penagihan datang ke gerbang kos. Sisa tagihan Rp ${fmtRp(loan.balance)}.`);
+      showToast(loan.provider === 'bank'
+        ? `Bank menyita aset kos senilai Rp ${fmtRp(loan.foreclosedValue)}; rating aset turun.`
+        : 'Penagih pinjol datang ke gerbang kos; rating aset turun.', 'danger');
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
+    function updateDebtCollector(npc, dt) {
+      if (npc.walkQueue.length > 0) {
+        const target = npc.walkQueue[0];
+        const dx = target.x - npc.mesh.position.x;
+        const dz = target.z - npc.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.3) npc.walkQueue.shift();
+        else {
+          const step = Math.min(dist, npc.speed * dt);
+          npc.mesh.position.x += dx / dist * step;
+          npc.mesh.position.z += dz / dist * step;
+          npc.mesh.rotation.y = Math.atan2(dx, dz);
+        }
+        npc.activity = 'walk';
+        animateHuman(npc, dt);
+        return;
+      }
+      if (!npc.arrived) {
+        npc.arrived = true;
+        npc.activity = 'angry';
+        npc.visitTimer = 8;
+        animateHuman(npc, dt);
+        return;
+      }
+      if (!npc.leaving && npc.visitTimer > 0) {
+        npc.visitTimer -= dt;
+        npc.activity = 'angry';
+        animateHuman(npc, dt);
+        return;
+      }
+      if (!npc.leaving) {
+        npc.leaving = true;
+        npc.walkQueue = [new THREE.Vector3(SPAWN_SIDEWALK_WEST_X, 0.08, 11.2)];
+        return;
+      }
+      removeNpcCleanly(npc);
+    }
+
+    function spawnDebtCollector(loan) {
+      const collector = createRealisticHuman({
+        name: 'Penagih Dana Kilat', role: 'Debt Collector Pinjol', room: 'Gerbang Kos',
+        job: 'Penagih', gender: 'M', shirt: '#b91c1c', skin: '#b87956', cap: true,
+        capColor: 0x450a0a, activity: 'walk', isTenant: false
+      });
+      collector.isDebtCollector = true;
+      collector.mesh.position.set(SPAWN_SIDEWALK_WEST_X, 0.08, 11.2);
+      collector.walkQueue = buildExteriorWaypoints(collector.mesh.position, new THREE.Vector3(10.2, 0.08, 11.2));
+      collector.speed = 2.0;
+      scene.add(collector.mesh);
+      state.npcs.push(collector);
+      addLoanChatMessage('pinjol', 'Petugas penagihan datang ke gerbang kos karena tiga angsuran belum dibayar. Rating aset dan reputasi menurun.');
+    }
+
+    function processLoanDay(day) {
+      if (!state.loans || state.loans.lastProcessedDay >= day) return;
+      state.loans.lastProcessedDay = day;
+      for (const loan of state.loans.contracts) {
+        if (loan.closed || loan.defaulted || !(loan.balance > 0)) continue;
+        const dueDay = Math.floor(Number(loan.nextDueDay) || day + 1);
+        const daysUntilDue = dueDay - day;
+        const milestones = loan.provider === 'bank' ? [7, 3, 1, 0] : [14, 7, 3, 1, 0];
+        if (milestones.includes(daysUntilDue)) {
+          const key = `${dueDay}:${daysUntilDue}`;
+          loan.remindersSent = Array.isArray(loan.remindersSent) ? loan.remindersSent : [];
+          if (!loan.remindersSent.includes(key)) {
+            loan.remindersSent.push(key);
+            addLoanChatMessage(loan.provider, daysUntilDue > 0
+              ? `Pengingat ${daysUntilDue} hari: angsuran Rp ${fmtRp(loan.installmentAmount)} jatuh tempo pada Hari ${dueDay}.`
+              : `Hari ini jatuh tempo angsuran Rp ${fmtRp(loan.installmentAmount)}. Saldo KosBank Anda Rp ${fmtRp(state.money)}.`);
+          }
+        }
+        if (day < dueDay) continue;
+        const installment = Math.min(Number(loan.installmentAmount) || 0, loan.balance + (loan.interestRemaining || 0));
+        if (state.money >= installment) {
+          let interest = 0;
+          if (loan.provider === 'bank') {
+            interest = Math.min(loan.balance, Math.ceil(loan.balance * loan.annualRate / 12));
+          } else {
+            interest = Math.min(Number(loan.interestRemaining) || 0,
+              Math.ceil((Number(loan.interestRemaining) || 0) / Math.max(1, Number(loan.installmentsRemaining) || 1)));
+          }
+          const principalPaid = Math.min(loan.balance, Math.max(0, installment - interest));
+          recordLoanPayment(installment, interest, `Angsuran ${loan.provider === 'bank' ? 'KosBank' : 'Pinjol'} ${loan.id}`);
+          loan.balance = Math.max(0, loan.balance - principalPaid);
+          loan.interestRemaining = Math.max(0, (Number(loan.interestRemaining) || 0) - interest);
+          loan.installmentsRemaining = Math.max(0, (Number(loan.installmentsRemaining) || 1) - 1);
+          loan.missedInstallments = 0;
+          if (loan.balance <= 0 || loan.installmentsRemaining === 0) {
+            loan.balance = 0;
+            loan.closed = true;
+            addLoanChatMessage(loan.provider, `Pinjaman ${loan.id} lunas. Terima kasih telah membayar tepat waktu.`);
+          } else {
+            loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
+            addLoanChatMessage(loan.provider, `Angsuran Rp ${fmtRp(installment)} diterima. Sisa pokok Rp ${fmtRp(loan.balance)}.`);
+          }
+        } else {
+          loan.missedInstallments = (Number(loan.missedInstallments) || 0) + 1;
+          loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
+          addLoanChatMessage(loan.provider, `Angsuran gagal: saldo Rp ${fmtRp(state.money)} belum cukup. Tunggakan ${loan.missedInstallments}/3.`);
+          if (loan.missedInstallments >= 3) seizeKosAssetsForLoan(loan);
+        }
+      }
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
+    function takeBankLoan(principal, months, secured) {
+      const amount = Number(principal);
+      const term = Number(months);
+      if (!Number.isSafeInteger(amount) || amount < 10_000_000 || amount > 200_000_000 || amount % 1_000_000 !== 0 || !Number.isInteger(term) || term < 12 || term > 60) {
+        showToast('Nominal atau tenor pinjaman bank tidak valid.', 'warn');
+        return;
+      }
+      const rate = getBankAnnualRate(secured);
+      const collateralValue = secured ? Math.ceil(amount * 1.25) : 0;
+      if (secured && getAvailableKosCollateralValue() < collateralValue) {
+        showToast(`Agunan belum cukup. Nilai agunan Kos yang tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}.`, 'warn');
+        return;
+      }
+      const installmentAmount = calculateMonthlyInstallment(amount, rate, term);
+      const loan = {
+        id: uid('bank'), provider: 'bank', secured: Boolean(secured), principal: amount, balance: amount,
+        annualRate: rate, termCount: term, totalInterest: Math.max(0, installmentAmount * term - amount),
+        interestRemaining: Math.max(0, installmentAmount * term - amount), installmentAmount,
+        installmentsRemaining: term, originalInstallmentCount: term, intervalDays: DAYS_PER_MONTH,
+        nextDueDay: state.day + DAYS_PER_MONTH, missedInstallments: 0, remindersSent: [],
+        collateralValue, createdDay: state.day, closed: false, defaulted: false
+      };
+      state.loans.contracts.push(loan);
+      recordTransaction(amount, `Pencairan pinjaman KosBank ${loan.id} (liabilitas)`, 'loan', 'liability');
+      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Jatuh tempo pertama Hari ${loan.nextDueDay}.`);
+      updateHUD();
+      renderPhoneIfOpen();
+      showToast(`Pinjaman bank cair Rp ${fmtRp(amount)}. Angsuran pertama Hari ${loan.nextDueDay}.`, 'success');
+    }
+
+    function takePinjolLoan(principal, tenorDays) {
+      const amount = Number(principal);
+      const days = Number(tenorDays);
+      if (!Number.isSafeInteger(amount) || amount < 10_000_000 || amount > 50_000_000 || amount % 1_000_000 !== 0) {
+        showToast('Nominal pinjol harus Rp 10 jt sampai Rp 50 jt.', 'warn');
+        return;
+      }
+      const terms = createPinjolTerms(amount, days);
+      if (!terms) {
+        showToast('Tenor pinjol harus 14 hari sampai 12 bulan.', 'warn');
+        return;
+      }
+      const loan = {
+        id: uid('pjl'), provider: 'pinjol', secured: false, principal: amount, balance: amount,
+        dailyRate: terms.dailyRate, totalInterest: terms.totalInterest, interestRemaining: terms.totalInterest,
+        installmentAmount: terms.installmentAmount, installmentsRemaining: terms.installmentCount,
+        originalInstallmentCount: terms.installmentCount, intervalDays: terms.intervalDays,
+        nextDueDay: state.day + Math.min(days, terms.intervalDays), tenorDays: days,
+        missedInstallments: 0, remindersSent: [], collateralValue: 0,
+        createdDay: state.day, closed: false, defaulted: false
+      };
+      state.loans.contracts.push(loan);
+      recordTransaction(amount, `Pencairan pinjol Dana Kilat ${loan.id} (liabilitas)`, 'loan', 'liability');
+      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}.`);
+      updateHUD();
+      renderPhoneIfOpen();
+      showToast(`Pinjol cair Rp ${fmtRp(amount)}. Total biaya Rp ${fmtRp(terms.totalInterest)}.`, 'success');
     }
 
     function getGoldMarketTrend() {
@@ -6626,7 +7043,7 @@
 
     function generateApplicant(boost = 1.0, { silent = false, deferRender = false } = {}) {
       if (state.applicants.length >= 6) return;
-      const emptyRooms = state.rooms.filter((r) => !r.tenant);
+      const emptyRooms = state.rooms.filter((r) => !r.tenant && !r.bankSeized);
       if (emptyRooms.length === 0) return;
       const isF = Math.random() < 0.48;
       const gender = isF ? 'F' : 'M';
@@ -6656,7 +7073,7 @@
     }
 
     function regenerateApplicants() {
-      if (!state.rooms.some((room) => !room.tenant)) {
+      if (!state.rooms.some((room) => !room.tenant && !room.bankSeized)) {
         showToast('Tidak ada kamar kosong untuk menerima calon penghuni.', 'warn');
         return;
       }
@@ -6682,7 +7099,7 @@
     function acceptApplicant(appId, roomLabel = null) {
       const idx = state.applicants.findIndex((a) => a.id === appId);
       if (idx === -1) return;
-      const emptyRooms = state.rooms.filter((r) => !r.tenant);
+      const emptyRooms = state.rooms.filter((r) => !r.tenant && !r.bankSeized);
       if (emptyRooms.length === 0) {
         showToast('Semua kamar sudah penuh! Bangun kamar tambahan di Blok B–E terlebih dahulu.', 'warn');
         return;
@@ -7773,7 +8190,7 @@
       const newDayOfMonth = ((newDay - 1) % DAYS_PER_MONTH) + 1;
       if (newMonth > state.month) {
         // Sewa kos sudah ditagih mingguan melalui tombol Collect, jadi tidak ditagih ganda di sini
-        const occCount = state.rooms.filter((r) => r.tenant).length;
+        const occCount = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
         // Pendapatan pasif usaha di kavling kampung (Warung / Mushola / Padel / Futsal / Mini Soccer)
         let kavRev = 0;
         let kavCount = 0;
@@ -7797,7 +8214,7 @@
           workRev: state.monthlyWorkRev,
           opex: state.monthlyOpex,
           capex: state.monthlyCapex,
-          net, margin, occ: occCount, totalRooms: state.rooms.length
+          net, margin, occ: occCount, totalRooms: getRentableRoomCount()
         });
         if (state.pnlHistory.length > 12) state.pnlHistory.pop();
         state.pendingMonthlyAdKey = `${state.gameRunId}-month-${newMonth}`;
@@ -7853,8 +8270,8 @@
       const body = document.getElementById('pnl-modal-body');
       if (!body) return;
       const curNet = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
-      const curOcc = state.rooms.filter((r) => r.tenant).length;
-      if (sub) sub.textContent = `Bulan ${state.month} • Hari ke-${state.dayOfMonth} (Okupansi ${curOcc}/${state.rooms.length})`;
+      const curOcc = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
+      if (sub) sub.textContent = `Bulan ${state.month} • Hari ke-${state.dayOfMonth} (Okupansi ${curOcc}/${getRentableRoomCount()})`;
       body.innerHTML = `
         <div class="rounded-2xl bg-slate-800/80 border border-white/10 p-3 space-y-2">
           <div class="font-extrabold text-indigo-200 text-xs">Bulan Berjalan (Bln ${state.month})</div>
@@ -7883,6 +8300,14 @@
                 </div>
               </div>`).join('')}
         </div>`;
+      const archivedHistories = Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory : [];
+      if (archivedHistories.length > 0) {
+        body.insertAdjacentHTML('beforeend', `<div class="mt-3 space-y-2"><div class="font-extrabold text-sky-200 text-[11px] uppercase tracking-wider">Riwayat akun tertaut</div>${archivedHistories.map((archive) => `
+          <div class="rounded-xl border border-sky-300/20 bg-slate-900/75 p-2.5">
+            <div class="text-[10px] font-bold text-white">${escapeHtml(archive.account || 'Akun sebelumnya')} • ${escapeHtml(archive.kosName || 'Juragan Kos')}</div>
+            <div class="mt-1 text-[9px] text-slate-300">${Array.isArray(archive.pnlHistory) ? archive.pnlHistory.length : 0} rekap PnL • ${Array.isArray(archive.transactions) ? archive.transactions.length : 0} transaksi tersimpan</div>
+          </div>`).join('')}</div>`);
+      }
     }
 
     /* =====================================================================
@@ -7980,12 +8405,15 @@
         goldTrendEl.className = `text-[8px] font-black ${trend.className}`;
         goldTrendEl.title = trend.label;
       }
-      const occ = state.rooms.filter((r) => r.tenant).length;
+      const rentableRooms = getRentableRoomCount();
+      const occ = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
       const occEl = document.getElementById('hud-occ');
-      if (occEl) occEl.textContent = `${occ}/${state.rooms.length}`;
+      if (occEl) occEl.textContent = `${occ}/${rentableRooms}`;
       const repEl = document.getElementById('hud-rep');
       if (repEl) repEl.textContent = state.reputation.toFixed(1);
 
+      const debtEl = document.getElementById('hud-debt');
+      if (debtEl) debtEl.textContent = `UTANG/bln Rp ${fmtRp(getMonthlyDebtDue())} • Total Rp ${fmtRp(getTotalOutstandingDebt())}`;
       const dEl = document.getElementById('hud-day');
       if (dEl) dEl.textContent = `Bln ${state.month} • Hr ${state.dayOfMonth}`;
       const cEl = document.getElementById('hud-clock');
@@ -8325,9 +8753,120 @@
       }
     }
 
+    function settleDefaultedLoan(id) {
+      const loan = state.loans.contracts.find((item) => item.id === id && item.defaulted && !item.closed);
+      if (!loan) return;
+      const amount = loan.balance + (Number(loan.interestRemaining) || 0);
+      if (state.money < amount) {
+        showToast(`Kas belum cukup. Pelunasan tunggakan Rp ${fmtRp(amount)}.`, 'warn');
+        return;
+      }
+      recordLoanPayment(amount, Number(loan.interestRemaining) || 0, `Pelunasan tunggakan pinjaman ${loan.id}`);
+      loan.balance = 0;
+      loan.interestRemaining = 0;
+      loan.closed = true;
+      updateHUD();
+      renderPhoneIfOpen();
+    }
+
+    function renderLoanApp(provider) {
+      const root = document.getElementById('phone-content');
+      if (!root) return;
+      const isBank = provider === 'bank';
+      const appLoans = state.loans.contracts.filter((loan) => loan.provider === provider);
+      const principal = Number(state.loanDraft.principal) || (isBank ? 10_000_000 : 10_000_000);
+      const amount = Math.max(isBank ? 10_000_000 : 10_000_000, Math.min(isBank ? 200_000_000 : 50_000_000, principal));
+      const bankMonths = Number(state.loanDraft.months) || 12;
+      const tenorDays = Number(state.loanDraft.tenorDays) || 14;
+      const secured = Boolean(state.loanDraft.secured);
+      const bankRate = getBankAnnualRate(secured);
+      const bankInstallment = calculateMonthlyInstallment(amount, bankRate, bankMonths);
+      const pinjolTerms = createPinjolTerms(amount, tenorDays);
+      root.innerHTML = `
+        <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br ${isBank ? 'from-slate-900 via-blue-950 to-slate-900' : 'from-slate-950 via-rose-950 to-slate-900'} p-3 space-y-3 text-xs">
+          <header class="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
+            <button id="loan-home-btn" class="game-btn h-8 w-8 rounded-xl bg-white/10 text-lg text-white" aria-label="Kembali ke home">â€¹</button>
+            <div class="min-w-0 flex-1">
+              <div class="font-black text-white">${isBank ? 'Pinjaman KosBank' : 'Dana Kilat • Pinjol'}</div>
+              <div class="text-[9px] text-slate-300">${isBank ? 'Agunan dan tanpa agunan' : 'Tenor 14 hari sampai 12 bulan'}</div>
+            </div>
+            <div class="text-right text-[9px] text-amber-200">Rating aset<br><b class="text-sm">${Math.round(state.liabilityAssetRating)}/100</b></div>
+          </header>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl border border-white/10 bg-slate-950/65 p-2"><div class="text-[9px] text-slate-400">Total utang</div><b class="text-rose-200">Rp ${fmtRp(getTotalOutstandingDebt())}</b></div>
+            <div class="rounded-xl border border-white/10 bg-slate-950/65 p-2"><div class="text-[9px] text-slate-400">Angsuran aktif/bln</div><b class="text-amber-200">Rp ${fmtRp(getMonthlyDebtDue())}</b></div>
+          </div>
+          ${isBank ? `
+            <section class="rounded-2xl border border-sky-300/25 bg-slate-900/90 p-3 space-y-2.5">
+              <div class="font-extrabold text-white">Ajukan pinjaman bank</div>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Jenis pinjaman
+                <select id="loan-secured" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white outline-none">
+                  <option value="secured" ${secured ? 'selected' : ''}>Dengan agunan Kos • ${((getBankAnnualRate(true)) * 100).toFixed(2)}% efektif/tahun</option>
+                  <option value="unsecured" ${!secured ? 'selected' : ''}>Tanpa agunan • ${((getBankAnnualRate(false)) * 100).toFixed(2)}% efektif/tahun</option>
+                </select>
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–200 jt)
+                <input id="bank-loan-amount" type="number" inputmode="numeric" min="10000000" max="200000000" step="1000000" value="${amount}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (12–60 bulan)
+                <input id="bank-loan-months" type="number" inputmode="numeric" min="12" max="60" step="1" value="${bankMonths}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+              </label>
+              <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">
+                Suku bunga game: BI Rate 6,25% + margin ${secured ? '3%' : '8%'} = <b class="text-sky-200">${(bankRate * 100).toFixed(2)}% efektif/tahun</b>.<br>
+                Angsuran perkiraan: <b class="text-amber-200">Rp ${fmtRp(bankInstallment)}/bulan</b>.<br>
+                ${secured ? `Agunan tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}; kebutuhan agunan Rp ${fmtRp(Math.ceil(amount * 1.25))}.` : 'Pinjaman tanpa agunan; aset Kos tetap dapat disita jika tiga angsuran gagal dibayar.'}
+              </div>
+              <button id="bank-loan-apply" class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat WhatsApp simulasi dikirim H-7, H-3, H-1, dan saat jatuh tempo. Tiga angsuran gagal memicu penyitaan aset.</div>
+            </section>` : `
+            <section class="rounded-2xl border border-rose-300/25 bg-slate-900/90 p-3 space-y-2.5">
+              <div class="font-extrabold text-white">Ajukan pinjaman Dana Kilat</div>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–50 jt)
+                <input id="pinjol-loan-amount" type="number" inputmode="numeric" min="10000000" max="50000000" step="1000000" value="${amount}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (14–365 hari; maksimal 12 bulan)
+                <input id="pinjol-tenor-days" type="number" inputmode="numeric" min="14" max="365" step="1" value="${tenorDays}" class="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-white" />
+              </label>
+              <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
+                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> Ã— ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.
+              </div>
+              <button id="pinjol-loan-apply" class="game-btn w-full rounded-xl bg-rose-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pesan WhatsApp simulasi mulai H-14. Tiga angsuran gagal memanggil NPC penagih dan menurunkan rating.</div>
+            </section>`}
+          <section class="space-y-2">
+            <div class="font-extrabold text-white">Riwayat pinjaman</div>
+            ${appLoans.length ? appLoans.slice().reverse().map((loan) => `
+              <article class="rounded-xl border border-white/10 bg-slate-950/70 p-2.5 space-y-1">
+                <div class="flex justify-between gap-2"><b class="text-white">Rp ${fmtRp(loan.principal)} • ${loan.id}</b><span class="text-[9px] ${loan.closed ? 'text-emerald-300' : loan.defaulted ? 'text-rose-300' : 'text-amber-200'}">${loan.closed ? 'Lunas' : loan.defaulted ? 'Default' : 'Aktif'}</span></div>
+                <div class="text-[10px] text-slate-300">Sisa pokok Rp ${fmtRp(loan.balance)} • Angsuran Rp ${fmtRp(loan.installmentAmount)} • Jatuh tempo Hari ${loan.nextDueDay || '-'}</div>
+                ${loan.missedInstallments ? `<div class="text-[9px] text-rose-300">Angsuran terlewat ${loan.missedInstallments}/3</div>` : ''}
+                ${loan.defaulted && !loan.closed && loan.balance > 0 ? `<button data-settle-loan="${loan.id}" class="mt-1 rounded-lg bg-amber-300 px-2 py-1 text-[9px] font-black text-slate-950">Lunasi sisa Rp ${fmtRp(loan.balance + (loan.interestRemaining || 0))}</button>` : ''}
+              </article>`).join('') : `<div class="rounded-xl bg-slate-950/65 p-3 text-center text-[10px] text-slate-400">Belum ada pinjaman ${isBank ? 'bank' : 'pinjol'}.</div>`}
+          </section>
+        </div>`;
+      document.getElementById('loan-home-btn')?.addEventListener('click', () => { state.phoneApp = 'home'; renderPhone(); });
+      const updateDraft = () => {
+        state.loanDraft.principal = Number(document.getElementById(isBank ? 'bank-loan-amount' : 'pinjol-loan-amount')?.value || 10_000_000);
+        if (isBank) {
+          state.loanDraft.months = Number(document.getElementById('bank-loan-months')?.value || 12);
+          state.loanDraft.secured = document.getElementById('loan-secured')?.value === 'secured';
+        } else state.loanDraft.tenorDays = Number(document.getElementById('pinjol-tenor-days')?.value || 14);
+        renderPhone();
+      };
+      root.querySelectorAll('#bank-loan-amount, #bank-loan-months, #loan-secured, #pinjol-loan-amount, #pinjol-tenor-days').forEach((select) => select.addEventListener('change', updateDraft));
+      document.getElementById('bank-loan-apply')?.addEventListener('click', () => takeBankLoan(amount, bankMonths, secured));
+      document.getElementById('pinjol-loan-apply')?.addEventListener('click', () => takePinjolLoan(amount, tenorDays));
+      root.querySelectorAll('[data-settle-loan]').forEach((button) => button.addEventListener('click', () => settleDefaultedLoan(button.dataset.settleLoan)));
+    }
+
     function renderPhone() {
       const root = document.getElementById('phone-content');
       if (!root) return;
+
+      if (state.phoneApp === 'loan-bank' || state.phoneApp === 'loan-pinjol') {
+        renderLoanApp(state.phoneApp === 'loan-bank' ? 'bank' : 'pinjol');
+        return;
+      }
 
       if (state.phoneApp === 'home') {
         const unreadWA = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
@@ -8352,6 +8891,14 @@
               <button data-app="bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-2xl shadow-lg">🏦</div>
                 <span class="text-xs font-bold text-white">KosBank</span>
+              </button>
+              <button data-app="loan-bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">ðŸ’³</div>
+                <span class="text-xs font-bold text-white">Pinjaman Bank</span>
+              </button>
+              <button data-app="loan-pinjol" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-600 flex items-center justify-center text-2xl shadow-lg">âš¡</div>
+                <span class="text-xs font-bold text-white">Dana Kilat</span>
               </button>
               <button data-app="promo" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-fuchsia-400 to-pink-600 flex items-center justify-center text-2xl shadow-lg">📣</div>
@@ -8426,7 +8973,7 @@
       }
 
       if (state.phoneApp === 'pencari') {
-        const emptyCount = state.rooms.filter((r) => !r.tenant).length;
+        const emptyCount = state.rooms.filter((r) => !r.tenant && !r.bankSeized).length;
         root.innerHTML = `
           <div class="bg-sky-700 px-3 py-3 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
             <div class="font-extrabold text-sm text-white">🔎 Pencari Kos</div>
@@ -8609,7 +9156,7 @@
       }
 
       if (state.phoneApp === 'bank') {
-        const occ = state.rooms.filter((r) => r.tenant).length;
+        const occ = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
         const estWeekly = state.rooms.reduce((s, r) => s + (r.tenant ? getWeeklyRentAmount(r.rentPrice) : 0), 0);
         const pendingTotal = getPendingRentTotal();
         const nextBillDay = (Math.floor(state.day / RENT_BILL_INTERVAL_DAYS) + 1) * RENT_BILL_INTERVAL_DAYS;
@@ -9672,6 +10219,7 @@
       document.getElementById('guest-signin-btn')?.addEventListener('click', () => authenticatePlayer({ provider: 'guest' }));
       document.getElementById('set-logout-btn')?.addEventListener('click', async () => {
         try {
+          if (state.account?.provider === 'guest') localStorage.setItem('juragankos_guest_auto_login', '0');
           const response = await fetchWithTimeout(apiEndpoint('/api/auth'), { method: 'DELETE' }, 6000);
           if (!response.ok) {
             const result = await response.json().catch(() => ({}));
@@ -9836,9 +10384,11 @@
             updateGoldMarket(newDay);
             generateWeeklyRentBill(newDay);
             checkMonthRollover(newDay);
+            processLoanDay(newDay);
             const cEl = document.getElementById('hud-clock');
             if (cEl) { cEl.classList.remove('clock-pulse'); void cEl.offsetWidth; cEl.classList.add('clock-pulse'); }
           }
+          updateKampungHouseholdActivity();
 
           // Update konstruksi blok
           for (let i = 0; i < state.blocks.length; i++) {
@@ -9871,7 +10421,9 @@
           // Update NPC penyewa, tamu, kurir, maling motor, & keluar
           for (let i = state.npcs.length - 1; i >= 0; i--) {
             const n = state.npcs[i];
-            if (n.isFoodCourier) {
+            if (n.isDebtCollector) {
+              updateDebtCollector(n, realDt);
+            } else if (n.isFoodCourier) {
               updateFoodDeliveryCourier(n, realDt);
             } else if (n.isThief) {
               updateThiefBehavior(n, realDt);
@@ -9964,7 +10516,20 @@
           for (let i = 0; i < state.vehicles.length; i++) {
             const v = state.vehicles[i];
             const previousX = v.mesh.position.x;
-            const nextX = previousX + v.dir * v.speed * realDt;
+            const halfLength = v.isCar ? 2.25 : 0.82;
+            const halfWidth = v.isCar ? 0.88 : 0.43;
+            let travel = v.speed * realDt;
+            for (let j = 0; j < state.vehicles.length; j++) {
+              if (j === i) continue;
+              const other = state.vehicles[j];
+              const otherHalfWidth = other.isCar ? 0.88 : 0.43;
+              if (Math.abs(v.mesh.position.z - other.mesh.position.z) >= halfWidth + otherHalfWidth + 0.08) continue;
+              const gapAhead = (other.mesh.position.x - previousX) * v.dir;
+              if (gapAhead <= 0) continue;
+              const safeGap = halfLength + (other.isCar ? 2.25 : 0.82) + 0.55;
+              travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+            }
+            const nextX = previousX + v.dir * travel;
             const wrapped = (v.dir === 1 && nextX > 140) || (v.dir === -1 && nextX < -140);
             if (wrapped) v.mesh.position.x = v.dir === 1 ? -140 : 140;
             else {
@@ -10155,6 +10720,20 @@
     function localSettingsStorageKey(ip = state.clientIp) {
       return `juragankos_settings_${safeIpKey(ip)}`;
     }
+    function getGuestDeviceToken(create = true) {
+      try {
+        let token = localStorage.getItem('juragankos_guest_device_token');
+        if (!token && create) {
+          token = globalThis.crypto?.randomUUID?.()
+            || `guest-${Date.now()}-${Array.from({ length: 5 }, () => Math.random().toString(36).slice(2, 10)).join('')}`;
+          localStorage.setItem('juragankos_guest_device_token', token);
+        }
+        return token;
+      } catch (err) {
+        console.warn('Identitas Guest perangkat tidak dapat disimpan.', err);
+        return null;
+      }
+    }
     function fmtSavedTime(iso) {
       if (!iso) return 'Belum ada';
       try {
@@ -10229,6 +10808,7 @@
       }
       const identity = await waitForGoogleIdentity();
       document.getElementById('google-signin-button')?.replaceChildren();
+      document.getElementById('set-google-link-button')?.replaceChildren();
       identity.initialize({
         client_id: config.googleClientId,
         callback: (result) => {
@@ -10236,16 +10816,19 @@
             showAuthError('Google tidak mengembalikan kredensial akun.');
             return;
           }
-          authenticatePlayer({ provider: 'google', credential: result.credential });
+          authenticatePlayer({ provider: 'google', credential: result.credential, linkGuestAccount: state.account?.provider === 'guest' });
         }
       });
-      identity.renderButton(document.getElementById('google-signin-button'), {
+      const buttonOptions = {
         theme: 'filled_blue',
         size: 'large',
         shape: 'pill',
         text: 'continue_with',
         width: 280
-      });
+      };
+      identity.renderButton(document.getElementById('google-signin-button'), buttonOptions);
+      const linkButton = document.getElementById('set-google-link-button');
+      if (linkButton && state.account?.provider === 'guest') identity.renderButton(linkButton, buttonOptions);
     }
 
     async function completePlayerAuthentication(player) {
@@ -10294,10 +10877,25 @@
       applySettings(false);
       refreshMenuSaveUI();
       document.getElementById('auth-screen')?.classList.add('hidden');
-      openMainMenu();
-      if (player.isNewAccount && player.provider === 'google') {
-        showToast('Akun Google berhasil dibuat. Bonus 5 Emas diberikan saat save pertama.', 'success');
+      if (player.accountLinked) {
+        try { localStorage.setItem('juragankos_guest_auto_login', '0'); } catch (_) {}
+        if (player.googleBonusGranted && player.save?.economy) {
+          state.gold = Math.max(0, Math.floor(Number(player.save.economy.gold) || 0));
+          updateHUD();
+          showToast('Akun Guest tersambung ke Google. Riwayat save tetap tersimpan; bonus 5 Emas masuk.', 'success');
+        } else {
+          showToast('Akun Guest berhasil ditautkan ke Google. Save dan riwayat tetap terbawa.', 'success');
+        }
+        closeSettingModal();
+        if (!state.hasSessionStarted) openMainMenu();
+        else scheduleAutoSave();
+      } else {
+        openMainMenu();
+        if (player.isNewAccount && player.provider === 'google') {
+          showToast('Akun Google berhasil dibuat. Bonus 5 Emas diberikan saat save pertama.', 'success');
+        }
       }
+      if (player.provider === 'guest') configureGoogleSignIn().catch((err) => console.warn('Tombol tautkan Google belum siap.', err));
     }
 
     async function authenticatePlayer(credentials) {
@@ -10305,10 +10903,18 @@
       const guestButton = document.getElementById('guest-signin-btn');
       if (guestButton) guestButton.disabled = true;
       try {
+        const requestBody = { ...credentials };
+        if (credentials.provider === 'guest') {
+          requestBody.guestToken = credentials.guestToken || getGuestDeviceToken(true);
+          localStorage.setItem('juragankos_guest_auto_login', '1');
+        } else if (credentials.provider === 'google' && (credentials.linkGuestAccount || state.account?.provider === 'guest')) {
+          requestBody.linkGuestAccount = true;
+          requestBody.guestSave = state.hasSessionStarted ? buildSaveData() : state.cachedSaveData;
+        }
         const response = await fetchWithTimeout(apiEndpoint('/api/auth'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(credentials)
+          body: JSON.stringify(requestBody)
         }, 15000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Login gagal (HTTP ${response.status}).`);
@@ -10334,6 +10940,16 @@
         return false;
       }
       if (response.status === 401) {
+        let guestToken = null;
+        let guestAutoLogin = false;
+        try {
+          guestToken = getGuestDeviceToken(false);
+          guestAutoLogin = localStorage.getItem('juragankos_guest_auto_login') === '1';
+        } catch (_) {}
+        if (guestToken && guestAutoLogin) {
+          await authenticatePlayer({ provider: 'guest', guestToken });
+          return Boolean(state.account);
+        }
         document.getElementById('auth-screen')?.classList.remove('hidden');
         startGoogleSignInSetup();
         return false;
@@ -10442,6 +11058,8 @@
         motoColor: rm.parkedMoto ? (rm.parkedMoto.userData?.colorHex || 0xdc2626) : null,
         guestCooldownUntilSec: rm.guestCooldownUntilSec || 0,
         trashCooldownUntilSec: rm.trashCooldownUntilSec || 0,
+        bankSeized: Boolean(rm.bankSeized),
+        seizedValue: Math.max(0, Number(rm.seizedValue) || 0),
         trashCount: rm.trashPiles.length,
         tenant: rm.tenant ? {
           name: rm.tenant.name,
@@ -10461,10 +11079,18 @@
       }));
 
       const changedPlots = state.kavlingPlots
-        .filter((p) => p.status !== 'owned_npc' || p.mergedInto)
+        .filter((p) => p.status !== 'owned_npc' || p.mergedInto || p.urgentSale || p.ownerChanged)
         .map((p) => ({
           num: p.num,
           status: p.status === 'building' ? 'built' : p.status,
+          ownerName: p.ownerName,
+          ownerChanged: Boolean(p.ownerChanged),
+          urgentSale: Boolean(p.urgentSale),
+          urgentExpiresDay: Number(p.urgentExpiresDay) || 0,
+          askingPrice: p.askingPrice,
+          minPrice: p.minPrice,
+          marketPrice: p.marketPrice,
+          lastOwnerMsg: p.lastOwnerMsg,
           builtType: p.builtType,
           x: p.x, z: p.z, rot: p.rot,
           spanW: p.spanW, spanD: p.spanD,
@@ -10482,9 +11108,11 @@
         },
         savedAt: new Date().toISOString(),
         settings: { ...state.settings },
+        accountHistory: Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory.slice(-10) : [],
         economy: {
           money: state.money,
           reputation: state.reputation,
+          liabilityAssetRating: state.liabilityAssetRating,
           gold: state.gold,
           goldMarket: { ...state.goldMarket },
           welcomeGoldGranted: state.welcomeGoldGranted,
@@ -10550,6 +11178,10 @@
           };
         }),
         rooms: saveRooms,
+        loans: {
+          lastProcessedDay: state.loans.lastProcessedDay,
+          contracts: state.loans.contracts.map((loan) => ({ ...loan, remindersSent: [...(loan.remindersSent || [])] }))
+        },
         kavlingPlots: changedPlots,
         activePromos: state.activePromos,
         applicants: state.applicants.map((a) => ({
@@ -10557,7 +11189,10 @@
           job: a.job, bio: a.bio, habitId: a.habit?.id || 'tenang', budget: a.budget,
           motoColor: a.motoColor, time: a.time
         })),
-        chats: state.chats.slice(0, 12).map((c) => ({
+        chats: state.chats.slice().sort((a, b) => {
+          const loanPriority = (chat) => chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 1 : 0;
+          return loanPriority(b) - loanPriority(a);
+        }).slice(0, 20).map((c) => ({
           id: c.id, name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0,
           messages: (c.messages || []).slice(-30)
         }))
@@ -10656,6 +11291,7 @@
           const e = save.economy;
           state.money = Number(e.money ?? state.money);
           state.reputation = Number(e.reputation ?? state.reputation);
+          state.liabilityAssetRating = Math.max(0, Math.min(100, Number(e.liabilityAssetRating ?? 100)));
           state.gold = Math.max(0, Math.floor(Number(e.gold) || 0));
           state.welcomeGoldGranted = Boolean(e.welcomeGoldGranted);
           if (e.goldMarket && typeof e.goldMarket === 'object') {
@@ -10733,6 +11369,21 @@
           state.goldMarket.history = state.goldMarket.history.slice(-GOLD_MARKET_HISTORY_DAYS);
           state.gameMinutes = Number(t.gameMinutes ?? START_MINUTES);
           state.simSeconds = Number(t.simSeconds || 0);
+          const savedLoans = save.loans && typeof save.loans === 'object' ? save.loans : {};
+          state.loans = {
+            lastProcessedDay: Math.max(0, Math.floor(Number(savedLoans.lastProcessedDay) || state.day)),
+            contracts: Array.isArray(savedLoans.contracts) ? savedLoans.contracts.filter((loan) =>
+              loan && typeof loan === 'object' && ['bank', 'pinjol'].includes(loan.provider) && typeof loan.id === 'string'
+            ).slice(0, 30).map((loan) => ({
+              ...loan,
+              principal: Math.max(0, Number(loan.principal) || 0),
+              balance: Math.max(0, Number(loan.balance) || 0),
+              installmentAmount: Math.max(0, Number(loan.installmentAmount) || 0),
+              installmentsRemaining: Math.max(0, Math.floor(Number(loan.installmentsRemaining) || 0)),
+              missedInstallments: Math.max(0, Math.floor(Number(loan.missedInstallments) || 0)),
+              remindersSent: Array.isArray(loan.remindersSent) ? loan.remindersSent.filter((key) => typeof key === 'string').slice(-100) : []
+            })) : []
+          };
           state.pendingMonthlyAdKey = typeof t.pendingMonthlyAdKey === 'string' ? t.pendingMonthlyAdKey : null;
           state.lightingMode = t.lightingMode || state.settings.lightingMode || 'auto';
           state.lightingTime = Number(t.lightingTime ?? (getDayMinutes(state.gameMinutes) / 60));
@@ -10836,11 +11487,28 @@
         // 4. Kavling kampung yang sudah dibeli / digabung / di-upgrade
         if (Array.isArray(save.kavlingPlots)) {
           const byNum = new Map(state.kavlingPlots.map((p) => [p.num, p]));
+          state.kavlingPlots.forEach((plot) => {
+            if (plot.urgentMarker) {
+              scene.remove(plot.urgentMarker);
+              plot.urgentMarker.material.map?.dispose();
+              plot.urgentMarker.material.dispose();
+              plot.urgentMarker = null;
+            }
+            plot.urgentSale = false;
+            plot.urgentExpiresDay = 0;
+            plot.ownerChanged = false;
+          });
           // Pass 1: bersihkan mesh lama & tandai merge
           save.kavlingPlots.forEach((sp) => {
             const p = byNum.get(sp.num);
             if (!p) return;
             hideKampungParkedMoto(p);
+            if (p.urgentMarker) {
+              scene.remove(p.urgentMarker);
+              p.urgentMarker.material.map?.dispose();
+              p.urgentMarker.material.dispose();
+              p.urgentMarker = null;
+            }
             if (p.mesh) { scene.remove(p.mesh); p.mesh = null; }
             if (p.hitMesh) {
               scene.remove(p.hitMesh);
@@ -10861,6 +11529,27 @@
             p.x = sp.x; p.z = sp.z; p.rot = sp.rot;
             p.spanW = sp.spanW || p.w; p.spanD = sp.spanD || p.d;
             p.mergedIds = (sp.mergedNums || []).map((n) => byNum.get(n)?.id).filter(Boolean);
+            if (sp.status === 'owned_npc') {
+              p.status = 'owned_npc';
+              p.ownerName = typeof sp.ownerName === 'string' ? sp.ownerName : p.ownerName;
+              p.ownerChanged = Boolean(sp.ownerChanged);
+              p.urgentSale = Boolean(sp.urgentSale);
+              p.urgentExpiresDay = Math.max(0, Math.floor(Number(sp.urgentExpiresDay) || 0));
+              p.askingPrice = Math.max(5_000_000, Math.min(MAX_KAVLING_PURCHASE_PRICE, Number(sp.askingPrice) || p.askingPrice));
+              p.minPrice = Math.max(5_000_000, Math.min(p.askingPrice, Number(sp.minPrice) || p.minPrice));
+              p.marketPrice = Math.max(5_000_000, Math.min(MAX_KAVLING_PURCHASE_PRICE, Number(sp.marketPrice) || p.marketPrice));
+              p.lastOwnerMsg = typeof sp.lastOwnerMsg === 'string' ? sp.lastOwnerMsg : p.lastOwnerMsg;
+              const detailed = p.variant !== 'lite';
+              const house = detailed ? createKampungHouse(p.variant) : createLiteKampungHouse(p.twoStory);
+              house.position.set(p.x, 0, p.z); house.rotation.y = p.rot;
+              scene.add(house); p.mesh = house;
+              p.householdWindow = addHouseholdActivityWindow(house, detailed);
+              const hit = new THREE.Mesh(p.twoStory ? _liteHitGeo2 : _liteHitGeo1, new THREE.MeshBasicMaterial({ visible: false }));
+              hit.position.set(p.x, p.twoStory ? 3.4 : 2.1, p.z); hit.rotation.y = p.rot; hit.userData.plotId = p.id;
+              scene.add(hit); p.hitMesh = hit; kavlingClickables.push(hit);
+              if (p.urgentSale) restoreUrgentSaleMarker(p);
+              return;
+            }
             p.builtType = sp.builtType || null;
             p.status = sp.status === 'built' && p.builtType ? 'built' : 'foundation';
             if (p.status === 'built') {
@@ -10879,6 +11568,7 @@
               scene.add(hit); p.hitMesh = hit; kavlingClickables.push(hit);
             }
           });
+          resetDailyKavlingMood();
         }
 
         // 5. Kamar, upgrade, motor parkir, sampah & penyewa
@@ -10890,6 +11580,8 @@
             rm.rentPrice = Number(sr.rentPrice || rm.baseRent);
             rm.guestCooldownUntilSec = Number(sr.guestCooldownUntilSec || 0);
             rm.trashCooldownUntilSec = Number(sr.trashCooldownUntilSec || 0);
+            rm.bankSeized = false;
+            rm.seizedValue = Math.max(0, Number(sr.seizedValue) || 0);
             if (sr.upgrades) {
               Object.keys(UPGRADE_DEFS).forEach((k) => {
                 rm.upgrades[k] = Boolean(sr.upgrades[k]);
@@ -10911,7 +11603,7 @@
                 rm.trashPiles.push(pile);
               }
             }
-            if (sr.tenant) {
+            if (sr.tenant && !sr.bankSeized) {
               const st = sr.tenant;
               const habit = HABIT_TRAITS.find((h) => h.id === st.habitId) || HABIT_TRAITS[0];
               const npc = createRealisticHuman({
@@ -10944,6 +11636,7 @@
                 state.usedMotoSlots[sr.motoSlotIdx] = rm.label;
               }
             }
+            if (sr.bankSeized) markRoomAsBankSeized(rm);
           });
         }
 
@@ -10965,6 +11658,14 @@
             if (sc.isGroup) {
               const grp = state.chats.find((c) => c.id === 'group');
               if (grp) { grp.messages = sc.messages || grp.messages; grp.unread = sc.unread || 0; }
+            } else if (typeof sc.id === 'string' && Array.isArray(sc.messages)) {
+              const existing = state.chats.find((c) => c.id === sc.id);
+              if (existing) {
+                existing.messages = sc.messages;
+                existing.unread = Number(sc.unread) || 0;
+              } else {
+                state.chats.push({ id: sc.id, name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: '', messages: sc.messages });
+              }
             }
           });
         }
@@ -10996,6 +11697,7 @@
       if (setSrc) setSrc.textContent = state.cachedSaveNeedsSync ? 'Cadangan lokal belum tersinkron' : state.account ? 'Supabase' : 'Belum tersambung';
       const setSaved = document.getElementById('set-saved-lbl');
       if (setSaved) setSaved.textContent = fmtSavedTime(state.lastSavedAt);
+      document.getElementById('set-google-link-area')?.classList.toggle('hidden', state.account?.provider !== 'guest');
 
       if (state.hasSessionStarted) {
         if (cBtn) cBtn.disabled = false;
@@ -11295,7 +11997,7 @@
         state.hasSessionStarted = true;
         closeMainMenu();
         showToast(`✅ Progres ${state.account?.name || 'akun'} berhasil dilanjutkan!`, 'success');
-        if (state.cachedSaveNeedsSync) saveGameNow(false);
+        if (state.cachedSaveNeedsSync || state.account?.provider === 'google') saveGameNow(false);
         showNextLateRentDecision(true);
       }
     }
