@@ -16,6 +16,7 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.ok(indexHtml.includes('const candidates = mover !== actor?.mesh ? [direct] : ['));
   assert.match(indexHtml, /sideX \* detourStep/);
   assert.match(indexHtml, /if \(mover !== actor\?\.mesh\) \{\s*const vehicles = \[/);
+  assert.doesNotMatch(indexHtml, /const actors = new Set\(\[\s*\.\.\.\(state\.npcs/);
 });
 
 test('NPC traffic avoids the highway lanes and keeps opposite kampung directions separated', () => {

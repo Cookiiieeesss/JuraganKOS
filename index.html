@@ -2773,21 +2773,6 @@
           const afterGap = Math.hypot(to.x - other.position.x, to.z - other.position.z);
           if (afterGap < minimumGap && afterGap < beforeGap - 0.015) return true;
         }
-      } else {
-        const actors = new Set([
-          ...(state.npcs || []),
-          ...(state.kavlingPlots || []).flatMap((plot) => [plot.businessWorker, ...(plot.businessActors || [])].filter(Boolean))
-        ]);
-        const currentRadius = actor?.isTenant ? 0.25 : 0.43;
-        for (const other of actors) {
-          if (other === actor || !other.mesh?.visible || other.despawning) continue;
-          const otherPos = other.motoGroup?.position || other.mesh.position;
-          const otherRadius = other.motoGroup ? 0.68 : other.isTenant ? 0.25 : 0.43;
-          const minimumGap = currentRadius + otherRadius;
-          const beforeGap = Math.hypot(from.x - otherPos.x, from.z - otherPos.z);
-          const afterGap = Math.hypot(to.x - otherPos.x, to.z - otherPos.z);
-          if (afterGap < minimumGap && afterGap < beforeGap - 0.01) return true;
-        }
       }
       return false;
     }
