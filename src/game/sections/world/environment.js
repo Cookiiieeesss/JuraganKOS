@@ -412,6 +412,8 @@
         lockBox.position.set(baseX - 0.18, 0.78, baseZ + 0.05); portalGroup.add(lockBox);
       }
       armPivot.rotation.z = state.portalCurrentAngle || 0;
+      // Palang bergerak; collision cache statisnya akan tetap tertutup sesudah animasi mengangkat.
+      armPivot.userData.npcCollisionIgnore = true;
       portalGroup.add(armPivot);
       portalArmGroup = armPivot;
     }
@@ -515,6 +517,7 @@
       );
       securityHit.position.set(7.6, 2.0, 6.8);
       securityHit.userData.securityPost = true;
+      securityHit.userData.npcCollisionIgnore = true;
       scene.add(securityHit);
       securityPostClickables.push(securityHit);
       portalGroup = new THREE.Group();

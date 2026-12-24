@@ -251,6 +251,7 @@
     function buildPathToRoom(from, rm) {
       const pts = [];
       const doorFront = new THREE.Vector3(rm.cx - 0.55, FLOOR_Y, rm.doorZ + 0.68);
+      const doorInside = new THREE.Vector3(rm.cx - 0.55, FLOOR_Y, rm.doorZ - 0.62);
       if (rm.blockId === 'A') {
         if (from.x > BLUE_PATH_TURN_X + 0.5) {
           if (from.z > BLUE_PATH_BACK_Z + 0.4) pts.push(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z));
@@ -261,6 +262,7 @@
         }
         pts.push(new THREE.Vector3(rm.cx - 0.55, 0.06, BLUE_PATH_PARKING_Z));
         pts.push(doorFront);
+        pts.push(doorInside);
         pts.push(rm.insidePos.clone());
       } else {
         const approachZ = rm.blockZ + ROOM_DEPTH / 2 + 1.85;
@@ -277,25 +279,37 @@
         pts.push(new THREE.Vector3(GANG_CENTER_X, 0.06, approachZ));
         pts.push(new THREE.Vector3(rm.cx - 0.55, 0.06, approachZ));
         pts.push(doorFront);
+        pts.push(doorInside);
         pts.push(rm.insidePos.clone());
       }
       return pts;
     }
 
-    function buildPathToGate(rm, fromPos = null) {
+    function buildPathFromRoomToInnerGate(rm, fromPos) {
       const pts = [];
       const start = fromPos || rm.terracePos;
+      const doorX = rm.cx - 0.55;
+      const frontWalkZ = rm.blockId === 'A'
+        ? BLUE_PATH_PARKING_Z
+        : rm.blockZ + ROOM_DEPTH / 2 + 1.85;
+      if (start.z <= rm.doorZ) {
+        pts.push(new THREE.Vector3(doorX, FLOOR_Y, rm.doorZ - 0.62));
+      }
+      pts.push(new THREE.Vector3(doorX, FLOOR_Y, rm.doorZ + 0.68));
+      pts.push(new THREE.Vector3(doorX, 0.06, frontWalkZ));
       if (rm.blockId === 'A') {
-        pts.push(new THREE.Vector3(start.x, 0.06, BLUE_PATH_PARKING_Z));
         pts.push(new THREE.Vector3(BLUE_PATH_TURN_X, 0.06, BLUE_PATH_PARKING_Z));
         pts.push(new THREE.Vector3(BLUE_PATH_TURN_X, 0.06, BLUE_PATH_BACK_Z));
       } else {
-        const approachZ = rm.blockZ + ROOM_DEPTH / 2 + 1.85;
-        pts.push(new THREE.Vector3(rm.cx - 0.55, 0.06, approachZ));
-        pts.push(new THREE.Vector3(GANG_CENTER_X, 0.06, approachZ));
+        pts.push(new THREE.Vector3(GANG_CENTER_X, 0.06, frontWalkZ));
         pts.push(new THREE.Vector3(GANG_CENTER_X, 0.06, BLUE_PATH_BACK_Z));
       }
       pts.push(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z));
+      return pts;
+    }
+
+    function buildPathToGate(rm, fromPos = null) {
+      const pts = buildPathFromRoomToInnerGate(rm, fromPos);
       pts.push(new THREE.Vector3(GATE_CENTER_X, 0.06, PORTAL_EXIT_STOP_Z));
       pts.push(new THREE.Vector3(GATE_CENTER_X, 0.08, 11.20));
       pts.push(new THREE.Vector3(POS_SECURITY_FRONT_X, 0.08, 11.20));
@@ -304,23 +318,8 @@
     }
 
     function buildPathToSecurityPost(rm, fromPos) {
-      const pts = [];
-      if (rm.blockId === 'A') {
-        pts.push(
-          new THREE.Vector3(fromPos.x, 0.06, BLUE_PATH_PARKING_Z),
-          new THREE.Vector3(BLUE_PATH_TURN_X, 0.06, BLUE_PATH_PARKING_Z),
-          new THREE.Vector3(BLUE_PATH_TURN_X, 0.06, BLUE_PATH_BACK_Z)
-        );
-      } else {
-        const approachZ = rm.blockZ + ROOM_DEPTH / 2 + 1.85;
-        pts.push(
-          new THREE.Vector3(rm.cx - 0.55, 0.06, approachZ),
-          new THREE.Vector3(GANG_CENTER_X, 0.06, approachZ),
-          new THREE.Vector3(GANG_CENTER_X, 0.06, BLUE_PATH_BACK_Z)
-        );
-      }
+      const pts = buildPathFromRoomToInnerGate(rm, fromPos);
       pts.push(
-        new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z),
         new THREE.Vector3(GATE_CENTER_X, 0.06, PORTAL_EXIT_STOP_Z),
         getFoodDeliveryBoundaryPoint(0.06)
       );
