@@ -3290,11 +3290,20 @@
       pile.position.copy(pos);
       scene.add(pile);
       rm.trashPiles.push(pile);
-      if (!rm.cleaningActive) {
+      const block = state.blocks.find((item) => item.id === rm.blockId);
+      const hasTrashCenter = Boolean(block?.trashCenterPurchased && block.trashCenter && block.trashCenterPoint);
+      if (hasTrashCenter && !rm.cleaningActive) {
         rm.cleaningActive = true;
         rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
         rm.tenant.routineTimer = 2.0;
         addGroupMessage('Pak Slamet (Penjaga)', `🗑️ Sampah menumpuk di ${rm.label}. ${rm.tenant.name} sedang membawanya ke Trash Center Blok ${rm.blockId}.`);
+        showToast(`🗑️ Tumpukan sampah muncul di ${rm.label}!`, 'warn');
+        audio.warn();
+        scheduleAutoSave();
+      } else if (!hasTrashCenter && !rm.cleaningActive) {
+        // Keep the pile until the player warns the tenant or installs a center.
+        rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
+        addGroupMessage('Pak Slamet (Penjaga)', `🗑️ Sampah mulai menumpuk di ${rm.label}; belum ada Trash Center untuk membuangnya.`);
         showToast(`🗑️ Tumpukan sampah muncul di ${rm.label}!`, 'warn');
         audio.warn();
         scheduleAutoSave();
@@ -3480,12 +3489,12 @@
         // Jeda waktu lama setelah ditegur (3–6 hari game!)
         rm.trashCooldownUntilSec = state.simSeconds + rand(1440 * 3, 1440 * 6);
         const block = state.blocks.find((item) => item.id === rm.blockId);
-        if (block?.trashCenterPurchased) {
+        if (block?.trashCenterPurchased && block.trashCenter && block.trashCenterPoint) {
           rm.cleaningActive = true;
           addGroupMessage(`${t.name} (${rm.label})`, `Maaf Pak, saya rapikan sekarang ya. Sampahnya nanti saya buang ke Trash Center Blok ${rm.blockId} 🙏`);
         } else {
           rm.cleaningActive = false;
-          addGroupMessage(`${t.name} (${rm.label})`, `Maaf Pak, saya rapikan ya. Kalau boleh usul, bisa disediakan Trash Center Blok ${rm.blockId} untuk tempat pembuangan sampahnya? 🙏`);
+          addGroupMessage(`${t.name} (${rm.label})`, 'Maaf pak, saya belum bisa buang sampah karena gak ada trash center');
         }
         did = true;
       }
@@ -3779,9 +3788,14 @@
       }
 
       // Mode bersih-bersih sampah setelah ditegur
+      const cleanupBlock = rm.cleaningActive ? state.blocks.find((item) => item.id === rm.blockId) : null;
+      if (rm.cleaningActive && (!cleanupBlock?.trashCenterPurchased || !cleanupBlock.trashCenter || !cleanupBlock.trashCenterPoint)) {
+        rm.cleaningActive = false;
+        t.trashCarryRoute = null;
+      }
       if (rm.cleaningActive) {
-        const block = state.blocks.find((item) => item.id === rm.blockId);
-        const trashCenter = block?.trashCenterPoint || new THREE.Vector3(rm.cx, FLOOR_Y, rm.blockZ + ROOM_DEPTH / 2 + 4.7);
+        const block = cleanupBlock;
+        const trashCenter = block.trashCenterPoint;
         if (t.trashCarryPile) {
           if (!t.trashCarryRoute) t.trashCarryRoute = buildTrashCenterPath(rm);
           const nextTrashWaypoint = t.trashCarryRoute[0];
