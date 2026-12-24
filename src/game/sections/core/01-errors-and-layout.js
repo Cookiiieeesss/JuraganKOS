@@ -239,7 +239,8 @@
     const PERIM_W = -23.4;
     const PERIM_E = 25.4;
     const PERIM_N = -35.5;
-    const PERIM_S = 11.25;
+    const KOS_FRONTAGE_WALKWAY_Z = 12.15;
+    const PERIM_S = KOS_FRONTAGE_WALKWAY_Z;
 
     function getPerimeterEdge(p) {
       if (p.z >= 10.75) return 'S';

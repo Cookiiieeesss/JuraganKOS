@@ -629,7 +629,7 @@
 
     // Rutinitas warga kampung berubah berkala dan sesekali berbelanja di usaha yang buka.
     const getKampungBusinessWalkway = createKampungBusinessWalkway({
-      THREE, KAMPUNG_V_ROADS, KAMPUNG_H_ROADS, KAMPUNG_CENTER_V_ROAD, KOS_COMPLEX_BOUNDS, isInsideKosExclusion
+      THREE, KAMPUNG_V_ROADS, KAMPUNG_H_ROADS, KAMPUNG_CENTER_V_ROAD, KOS_COMPLEX_BOUNDS, KOS_FRONTAGE_WALKWAY_Z, isInsideKosExclusion
     });
 
     function pickKampungRoadTarget() {

@@ -71,7 +71,7 @@ test('NPC traffic avoids the highway lanes and keeps opposite kampung directions
   assert.match(source, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.15\)/);
   assert.match(source, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 14\.95\)/);
   assert.match(source, /wouldOverlap\(other\.mesh\.position, 1\.3\)/);
-  assert.match(walkwaySource, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, 11\.15\]/);
+  assert.match(walkwaySource, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, KOS_FRONTAGE_WALKWAY_Z\]/);
   assert.doesNotMatch(walkwaySource, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, 9\.4/);
 });
 
