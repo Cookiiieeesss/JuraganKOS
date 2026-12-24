@@ -804,19 +804,20 @@
       return new THREE.Vector3(42.8, 0.08, 8.1);
     }
 
+    const PAK_SLAMET_POST_POSITION = new THREE.Vector3(10.2, 0.14, 11.2);
+
     function updatePakSlamet(npc, dt) {
       const hour = getDayMinutes(state.gameMinutes) / 60;
       const isWorkingHours = hour >= 6 && hour < 18;
       const goingHome = !isWorkingHours;
-      const home = getPakSlametHomePosition();
-      const post = new THREE.Vector3(10.2, 0.14, 11.2);
       if (npc.slametGoingHome !== goingHome) {
         if (state.simSeconds >= (npc.slametRouteRetryAt || 0)) {
+          const target = goingHome ? getPakSlametHomePosition() : PAK_SLAMET_POST_POSITION;
           const alreadyAtPost = npc.slametGoingHome === null &&
-            Math.hypot(npc.mesh.position.x - post.x, npc.mesh.position.z - post.z) < 0.2;
+            Math.hypot(npc.mesh.position.x - PAK_SLAMET_POST_POSITION.x, npc.mesh.position.z - PAK_SLAMET_POST_POSITION.z) < 0.2;
           const route = alreadyAtPost && !goingHome
             ? []
-            : getKampungBusinessWalkway(npc.mesh.position, goingHome ? home : post, npc);
+            : getKampungBusinessWalkway(npc.mesh.position, target, npc);
           if (route.length || (alreadyAtPost && !goingHome)) {
             npc.slametGoingHome = goingHome;
             npc.mesh.visible = true;

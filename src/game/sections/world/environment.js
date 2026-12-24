@@ -15,6 +15,9 @@
     const securityPostClickables = [];
     const securityRebarMeshes = [];
     const npcEnvironmentCollisionBoxes = [];
+    const NPC_COLLISION_GRID_CELL_SIZE = 12;
+    const npcEnvironmentCollisionGrid = new Map();
+    const npcPlotCollisionGrid = new Map();
     let securityPostGroup = null;
     let securityPostUpgradeGroup = null;
     let securitySandMesh = null;
@@ -26,6 +29,49 @@
 
     function registerRoadRect(minX, maxX, minZ, maxZ) {
       protectedRoadRects.push({ minX, maxX, minZ, maxZ });
+    }
+
+    function addNpcCollisionGridEntry(grid, entry, minX, maxX, minZ, maxZ, padding = 0) {
+      const firstCellX = Math.floor((minX - padding) / NPC_COLLISION_GRID_CELL_SIZE);
+      const lastCellX = Math.floor((maxX + padding) / NPC_COLLISION_GRID_CELL_SIZE);
+      const firstCellZ = Math.floor((minZ - padding) / NPC_COLLISION_GRID_CELL_SIZE);
+      const lastCellZ = Math.floor((maxZ + padding) / NPC_COLLISION_GRID_CELL_SIZE);
+      for (let cellX = firstCellX; cellX <= lastCellX; cellX++) {
+        for (let cellZ = firstCellZ; cellZ <= lastCellZ; cellZ++) {
+          const key = `${cellX},${cellZ}`;
+          let bucket = grid.get(key);
+          if (!bucket) grid.set(key, bucket = []);
+          bucket.push(entry);
+        }
+      }
+    }
+
+    function rebuildNpcCollisionSpatialIndex() {
+      npcEnvironmentCollisionGrid.clear();
+      for (const box of npcEnvironmentCollisionBoxes) {
+        addNpcCollisionGridEntry(npcEnvironmentCollisionGrid, box, box.minX, box.maxX, box.minZ, box.maxZ, 0.62);
+      }
+
+      npcPlotCollisionGrid.clear();
+      for (const plot of state.kavlingPlots) {
+        if (plot.mergedInto) continue;
+        const halfWidth = Math.max(plot.w || 0, plot.spanW || 0) / 2;
+        const halfDepth = Math.max(plot.d || 0, plot.spanD || 0) / 2;
+        const cos = Math.cos(-(plot.rot || 0));
+        const sin = Math.sin(-(plot.rot || 0));
+        const extentX = Math.abs(cos) * halfWidth + Math.abs(sin) * halfDepth;
+        const extentZ = Math.abs(sin) * halfWidth + Math.abs(cos) * halfDepth;
+        const entry = { plot, halfWidth, halfDepth, cos, sin };
+        addNpcCollisionGridEntry(
+          npcPlotCollisionGrid,
+          entry,
+          plot.x - extentX,
+          plot.x + extentX,
+          plot.z - extentZ,
+          plot.z + extentZ,
+          0.62
+        );
+      }
     }
 
     // Cache only low, solid environment geometry. Road planes and scenery instancing stay walkable;
@@ -50,6 +96,7 @@
           minZ: box.min.z, maxZ: box.max.z
         });
       });
+      rebuildNpcCollisionSpatialIndex();
     }
 
     function markNpcCollisionWall(mesh) {
@@ -67,8 +114,10 @@
         const progress = step / steps;
         const x = from.x + (to.x - from.x) * progress;
         const z = from.z + (to.z - from.z) * progress;
-        for (let i = 0; i < npcEnvironmentCollisionBoxes.length; i++) {
-          const box = npcEnvironmentCollisionBoxes[i];
+        const cellKey = `${Math.floor(x / NPC_COLLISION_GRID_CELL_SIZE)},${Math.floor(z / NPC_COLLISION_GRID_CELL_SIZE)}`;
+        const nearbyBoxes = npcEnvironmentCollisionGrid.get(cellKey) || [];
+        for (let i = 0; i < nearbyBoxes.length; i++) {
+          const box = nearbyBoxes[i];
           if (box.maxY <= bodyBottom || box.minY >= bodyTop) continue;
           const minX = box.minX - bodyRadius, maxX = box.maxX + bodyRadius;
           const minZ = box.minZ - bodyRadius, maxZ = box.maxZ + bodyRadius;
@@ -82,18 +131,16 @@
             break; // The NPC was already clipped by a prior route; allow it to step out.
           }
         }
-        for (let i = 0; i < state.kavlingPlots.length; i++) {
-          const plot = state.kavlingPlots[i];
-          if (plot.id === allowedPlotId || plot.mergedInto) continue;
+        const nearbyPlots = npcPlotCollisionGrid.get(cellKey) || [];
+        for (let i = 0; i < nearbyPlots.length; i++) {
+          const entry = nearbyPlots[i];
+          const plot = entry.plot;
+          if (plot.id === allowedPlotId) continue;
           const dx = x - plot.x;
           const dz = z - plot.z;
-          const c = Math.cos(-(plot.rot || 0));
-          const s = Math.sin(-(plot.rot || 0));
-          const localX = dx * c - dz * s;
-          const localZ = dx * s + dz * c;
-          const width = Math.max(plot.w || 0, plot.spanW || 0);
-          const depth = Math.max(plot.d || 0, plot.spanD || 0);
-          if (Math.abs(localX) < width / 2 + bodyRadius && Math.abs(localZ) < depth / 2 + bodyRadius) return true;
+          const localX = dx * entry.cos - dz * entry.sin;
+          const localZ = dx * entry.sin + dz * entry.cos;
+          if (Math.abs(localX) < entry.halfWidth + bodyRadius && Math.abs(localZ) < entry.halfDepth + bodyRadius) return true;
         }
         if (isNonTenantNpc(actor)) {
           for (const box of KOS_EXCLUSION_BOXES) {
@@ -110,23 +157,19 @@
         }
       }
       if (mover !== actor?.mesh) {
-        const vehicles = [
-          ...(state.vehicles || []).map((vehicle) => ({
-            position: vehicle.mesh.position,
-            radius: vehicle.isCar ? 1.25 : 0.58,
-            minGap: vehicle.isCar ? 3.0 : 1.6
-          })),
-          ...(state.kampungRiders || []).map((rider) => ({
-            position: rider.mesh.position,
-            radius: 0.58,
-            minGap: 1.6
-          }))
-        ];
-        for (const other of vehicles) {
-          const minimumGap = Math.max(other.minGap, 0.62 + other.radius + 0.25);
-          const beforeGap = Math.hypot(from.x - other.position.x, from.z - other.position.z);
-          const afterGap = Math.hypot(to.x - other.position.x, to.z - other.position.z);
+        for (const vehicle of state.vehicles || []) {
+          const position = vehicle.mesh.position;
+          const radius = vehicle.isCar ? 1.25 : 0.58;
+          const minimumGap = Math.max(vehicle.isCar ? 3.0 : 1.6, 0.62 + radius + 0.25);
+          const beforeGap = Math.hypot(from.x - position.x, from.z - position.z);
+          const afterGap = Math.hypot(to.x - position.x, to.z - position.z);
           if (afterGap < minimumGap && afterGap < beforeGap - 0.015) return true;
+        }
+        for (const rider of state.kampungRiders || []) {
+          const position = rider.mesh.position;
+          const beforeGap = Math.hypot(from.x - position.x, from.z - position.z);
+          const afterGap = Math.hypot(to.x - position.x, to.z - position.z);
+          if (afterGap < 1.6 && afterGap < beforeGap - 0.015) return true;
         }
       }
       return false;
@@ -1921,6 +1964,7 @@
         plot.spanW = plot.w; plot.spanD = plot.d;
       }
 
+      rebuildNpcCollisionSpatialIndex();
       audio.build();
       showToast(`🏗️ Pembangunan ${cfg.name} dimulai (${cfg.buildSec} detik)!`, 'info');
       updateHUD();

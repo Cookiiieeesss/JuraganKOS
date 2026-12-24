@@ -3,6 +3,8 @@
      * ===================================================================== */
     let lastTime = performance.now();
     let hudTimer = 0;
+    let lastHouseholdActivityDay = -1;
+    let lastHouseholdActivityHour = -1;
 
     let animationFrameId = null;
 
@@ -60,7 +62,12 @@
             const cEl = document.getElementById('hud-clock');
             if (cEl) { cEl.classList.remove('clock-pulse'); void cEl.offsetWidth; cEl.classList.add('clock-pulse'); }
           }
-          updateKampungHouseholdActivity();
+          const householdHour = Math.floor(currentDayMinutes / 60);
+          if (state.day !== lastHouseholdActivityDay || householdHour !== lastHouseholdActivityHour) {
+            updateKampungHouseholdActivity();
+            lastHouseholdActivityDay = state.day;
+            lastHouseholdActivityHour = householdHour;
+          }
 
           // Update konstruksi blok
           for (let i = 0; i < state.blocks.length; i++) {
