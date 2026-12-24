@@ -169,16 +169,29 @@
       else b.classList.add('hidden');
     }
 
-    function getTenantSatisfaction(room) {
+    function getTenantComfort(room) {
       if (!room?.tenant) return 0;
-      const base = Number.isFinite(Number(room.tenant.satisfaction))
-        ? Number(room.tenant.satisfaction)
-        : (Number(room.tenant.mood) || 92);
+      const assetPoints = Object.entries({ kasur: 8, meja: 4, ac: 10, tv: 4, wifi: 8, kompor: 6 })
+        .reduce((sum, [key, points]) => sum + (room.upgrades?.[key] ? points : 0), 0);
+      const securityLevel = Math.max(0, Math.min(3, Number(state.securityLevel) || 0));
+      const securityPoints = [0, 8, 13, 17][securityLevel] + (state.securityHired ? 5 : 0) + (state.portalLevel > 0 ? 2 : 0);
+      const block = state.blocks.find((item) => item.id === room.blockId);
+      const cleanlinessPoints = Math.max(0, 10 - (room.trashPiles?.length || 0) * 4) + (block?.trashCenterPurchased ? 3 : 0);
+      const privacyPoints = room.guestViolation ? 0 : 10;
+      return Math.max(0, Math.min(100, 15 + assetPoints + securityPoints + cleanlinessPoints + privacyPoints));
+    }
+
+    function getTenantSatisfaction(room, tenant = room?.tenant) {
+      if (!room?.tenant || !tenant) return 0;
+      const base = Number.isFinite(Number(tenant.satisfaction))
+        ? Number(tenant.satisfaction)
+        : (Number(tenant.mood) || 92);
       const upgradeBonus = Object.entries({ kasur: 2, meja: 1, ac: 3, tv: 1, wifi: 2, kompor: 1 })
         .reduce((sum, [key, bonus]) => sum + (room.upgrades?.[key] ? bonus : 0), 0);
       const trashPenalty = Math.min(30, (room.trashPiles?.length || 0) * 10);
-      const issuePenalty = (room.guestViolation ? 18 : 0) + (room.tenant.rentArrears > 0 ? 10 : 0);
-      return Math.max(0, Math.min(100, Math.round(base + upgradeBonus - trashPenalty - issuePenalty)));
+      const issuePenalty = (room.guestViolation ? 18 : 0) + (tenant.rentArrears > 0 ? 10 : 0);
+      const securityBonus = state.securityHired ? 4 : state.securityLevel > 0 ? 2 : 0;
+      return Math.max(0, Math.min(100, Math.round(base + upgradeBonus + securityBonus - trashPenalty - issuePenalty)));
     }
 
     function updateRoomLabels() {
@@ -269,10 +282,19 @@
       const satisfactionBox = document.getElementById('npc-satisfaction-box');
       const satisfactionValue = document.getElementById('npc-card-satisfaction-value');
       const satisfactionBar = document.getElementById('npc-card-satisfaction-bar');
-      if (npc.isTenant && rm?.tenant === npc) {
-        const satisfaction = getTenantSatisfaction(rm);
+      const comfortValue = document.getElementById('npc-card-comfort-value');
+      const comfortBar = document.getElementById('npc-card-comfort-bar');
+      const isRoomTenant = Boolean(npc.isTenant && rm && (rm.tenant === npc || rm.coTenant === npc));
+      if (isRoomTenant) {
+        const satisfaction = getTenantSatisfaction(rm, npc);
+        const comfort = getTenantComfort(rm);
         satisfactionBox?.classList.remove('hidden');
         if (satisfactionValue) satisfactionValue.textContent = `${satisfaction}%`;
+        if (comfortValue) comfortValue.textContent = `${comfort}%`;
+        if (comfortBar) {
+          comfortBar.style.width = `${comfort}%`;
+          comfortBar.className = `h-full rounded-full transition-[width] ${comfort >= 75 ? 'bg-sky-400' : comfort >= 45 ? 'bg-amber-400' : 'bg-rose-400'}`;
+        }
         if (satisfactionBar) {
           satisfactionBar.style.width = `${satisfaction}%`;
           satisfactionBar.className = `h-full rounded-full transition-[width] ${satisfaction >= 75 ? 'bg-emerald-400' : satisfaction >= 45 ? 'bg-amber-400' : 'bg-rose-400'}`;
@@ -994,9 +1016,11 @@
 
       if (state.phoneApp === 'bank') {
         const occ = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
-        const estWeekly = state.rooms.reduce((s, r) => s + (r.tenant ? getWeeklyRentAmount(r.rentPrice) : 0), 0);
+        const estDaily = state.rooms.reduce((sum, room) => sum + (room.tenant && !room.bankSeized ? getDailyRentAmount(room.rentPrice) : 0), 0);
         const pendingTotal = getPendingRentTotal();
-        const nextBillDay = (Math.floor(state.day / RENT_BILL_INTERVAL_DAYS) + 1) * RENT_BILL_INTERVAL_DAYS;
+        const nextBillDay = state.rooms
+          .filter((room) => room.tenant && !room.bankSeized)
+          .reduce((next, room) => Math.min(next, Number(room.tenant.nextRentBillDay) || state.day + 1), Infinity);
         const boughtCount = getPurchasedPlotsCount();
         const ownedPlots = state.kavlingPlots.filter((p) => p.status !== 'owned_npc' && !p.mergedInto);
         const estKavRev = state.kavlingPlots.reduce((s, p) => s + (p.status === 'built' && KAVLING_UPGRADES[p.builtType] ? KAVLING_UPGRADES[p.builtType].monthlyRev : 0), 0);
@@ -1022,8 +1046,8 @@
               <div class="rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-amber-400/35 p-3.5">
                 <div class="text-[10px] text-slate-400">Saldo Kas Saat Ini</div>
                 <div class="text-xl font-black text-emerald-300 tabular-nums mt-0.5">Rp ${fmtRp(state.money)}</div>
-                <div class="text-[10px] text-slate-300 mt-2">Tagihan Kos/Minggu (7/30 bulanan): <b>Rp ${fmtRp(estWeekly)}</b> (${occ}/${state.rooms.length})</div>
-                <div class="text-[9.5px] text-amber-200 mt-0.5">Jadwal tagih berikutnya: Hari ke-${nextBillDay} • 00.00</div>
+                <div class="text-[10px] text-slate-300 mt-2">Tagihan Kos/Hari (sewa bulanan ÷ 30): <b>Rp ${fmtRp(estDaily)}</b> (${occ}/${state.rooms.length})</div>
+                <div class="text-[9.5px] text-amber-200 mt-0.5">${Number.isFinite(nextBillDay) ? `Tagihan berikutnya: Hari ke-${nextBillDay}` : 'Belum ada penyewa untuk ditagih'} • 00.00</div>
                 <div class="text-[10px] text-sky-300 mt-0.5">Usaha Kavling/Bln: <b>Rp ${fmtRp(estKavRev)}</b> (${boughtCount} rumah dibeli)</div>
                 <div class="text-[10px] text-amber-200 mt-0.5"><span class="inline-flex items-center gap-1">${goldIconMarkup(12)} Emas: <b>${state.gold}</b></span> • ⚡ Boost Speed: <b>${state.speedBoosts.length}</b></div>
                 ${pendingTotal > 0 ? `<button id="bank-collect-btn" class="mt-2.5 w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px]">💵 Collect Tagihan (Rp ${fmtRp(pendingTotal)})</button>` : ''}
@@ -1106,10 +1130,11 @@
                       <span class="font-extrabold text-white">Kamar ${rm.label} <span class="text-[9px] text-sky-300">WC Dalam</span></span>
                       <span class="text-[10px] font-bold ${rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.tenant ? rm.tenant.name.split(' ')[0] : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
                     </div>
+                    ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div></div>` : ''}
                     <div class="grid grid-cols-3 gap-1">
                       ${Object.entries(UPGRADE_DEFS).map(([k, d]) => `
-                        <button data-up="${rm.label}:${k}" ${rm.upgrades[k] ? 'disabled' : ''} class="px-1.5 py-1 rounded-lg text-[9px] font-bold border ${rm.upgrades[k] ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300' : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-sky-600/30'}">
-                          ${d.icon} ${d.name}${rm.upgrades[k] ? ' ✓' : ''}
+                        <button data-up="${rm.label}:${k}" ${rm.upgrades[k] || state.money < d.cost ? 'disabled' : ''} title="${rm.upgrades[k] ? 'Sudah terpasang' : `Biaya Rp ${fmtRp(d.cost)}`}" class="px-1.5 py-1 rounded-lg text-[9px] font-bold border ${rm.upgrades[k] ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300' : state.money < d.cost ? 'cursor-not-allowed bg-slate-950 border-slate-700 text-slate-500 opacity-60' : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-sky-600/30'}">
+                          <span class="block">${d.icon} ${d.name}${rm.upgrades[k] ? ' ✓' : ''}</span><span class="mt-0.5 block text-[8px] opacity-70">Rp ${fmtRp(d.cost)}</span>
                         </button>`).join('')}
                     </div>
                   </div>`).join('')}

@@ -53,7 +53,7 @@
             state.day = newDay;
             resetDailyKavlingMood();
             updateGoldMarket(newDay);
-            generateWeeklyRentBill(newDay);
+            generateDailyRentBills(newDay);
             ensureDailyMissionBoard();
             updateDailyMissionProgress();
             checkMonthRollover(newDay);

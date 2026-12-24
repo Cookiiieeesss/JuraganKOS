@@ -142,6 +142,8 @@
       document.getElementById('rent-close-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-later-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-collect-btn')?.addEventListener('click', collectPendingRent);
+      document.getElementById('preman-pay-btn')?.addEventListener('click', () => resolvePremanDemand(true));
+      document.getElementById('preman-refuse-btn')?.addEventListener('click', () => resolvePremanDemand(false));
       document.getElementById('late-rent-keep-btn')?.addEventListener('click', () => resolveLateRentDecision(true));
       document.getElementById('late-rent-evict-btn')?.addEventListener('click', () => resolveLateRentDecision(false));
 

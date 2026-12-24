@@ -1,7 +1,7 @@
 export const XP_PER_LEVEL = 500;
 
 const CASH_GOALS = [30_000_000, 35_000_000, 40_000_000, 30_000_000, 45_000_000, 35_000_000];
-const RENT_TITLES = ['Collect rutin 7 hari', 'Tagih sewa kos mingguan', 'Collect tagihan kos rutin'];
+const RENT_TITLES = ['Collect sewa hari ini', 'Tagih sewa harian', 'Collect tagihan kos hari ini'];
 const ROOM_TITLES = ['Penuhi semua kamar kos', 'Capai okupansi penuh kos', 'Pastikan seluruh kamar terisi'];
 const UPGRADE_LABELS = {
   kasur: 'kasur',
@@ -54,8 +54,7 @@ export function createDailyMissionBoard({
 } = {}) {
   const safeDay = clampInteger(day, 1, 1_000_000, 1);
   const variant = (safeDay - 1) % CASH_GOALS.length;
-  const rentDueDay = Math.ceil(safeDay / 7) * 7;
-  const rentId = `rent-${rentDueDay}`;
+  const rentId = `rent-${safeDay}`;
   const priorRent = Array.isArray(previousMissions)
     ? previousMissions.find((item) => item?.kind === 'rent' && !item.claimed)
     : null;
@@ -67,7 +66,7 @@ export function createDailyMissionBoard({
         id: rentId,
         kind: 'rent',
         title: RENT_TITLES[variant % RENT_TITLES.length],
-        description: 'Kumpulkan tagihan sewa saat siklus 7 hari game siap di-collect.',
+        description: 'Kumpulkan tagihan sewa harian yang sudah muncul di HUD kamar.',
         target: 1,
         reward: 1_000_000,
         xpReward: 100

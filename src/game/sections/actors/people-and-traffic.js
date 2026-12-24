@@ -2088,8 +2088,10 @@
       const source = value && typeof value === 'object' ? value : {};
       const weddingSource = source.wedding && typeof source.wedding === 'object' ? source.wedding : {};
       const romanceSource = source.romance && typeof source.romance === 'object' ? source.romance : {};
+      const premanSource = source.preman && typeof source.preman === 'object' ? source.preman : {};
       const weddingStatuses = new Set(['idle', 'offered', 'active', 'declined', 'expired', 'complete']);
       const romanceStatuses = new Set(['idle', 'pending_choice', 'waiting', 'marriage_decision', 'cohabiting', 'married_separate', 'ignored', 'cancelled']);
+      const premanStatuses = new Set(['idle', 'offered', 'refused']);
       const validDay = (item, fallback) => Number.isSafeInteger(Number(item)) ? Math.max(0, Math.min(1_000_000, Number(item))) : fallback;
       const validText = (item, max = 100) => typeof item === 'string' ? item.slice(0, max) : '';
       return {
@@ -2113,6 +2115,16 @@
           stage: validDay(romanceSource.stage, 0),
           supportCount: validDay(romanceSource.supportCount, 0),
           nextMessageDay: validDay(romanceSource.nextMessageDay, 0)
+        },
+        preman: {
+          status: premanStatuses.has(premanSource.status) ? premanSource.status : 'idle',
+          nextCheckDay: validDay(premanSource.nextCheckDay, state.day + Math.floor(rand(5, 10))),
+          id: validText(premanSource.id, 80),
+          name: validText(premanSource.name, 60) || 'Preman Kampung',
+          demandDay: validDay(premanSource.demandDay, 0),
+          punishDay: validDay(premanSource.punishDay, 0),
+          resumeSpeed: Number(premanSource.resumeSpeed) === 0 ? 10 : Math.min(10, Math.max(1, Number(premanSource.resumeSpeed) || 10)),
+          lastOutcome: ['none', 'paid', 'refused'].includes(premanSource.lastOutcome) ? premanSource.lastOutcome : 'none'
         },
         usedRomanceTenantIds: Array.isArray(source.usedRomanceTenantIds)
           ? [...new Set(source.usedRomanceTenantIds.filter((id) => typeof id === 'string').map((id) => id.slice(0, 100)))].slice(0, 100)
@@ -2269,6 +2281,64 @@
       else removeWeddingTentMesh();
     }
 
+    function showPremanDemandModal() {
+      const preman = state.randomEvents?.preman;
+      const modal = document.getElementById('preman-demand-modal');
+      if (!modal || preman?.status !== 'offered') return;
+      if (state.timeSpeed > 0) {
+        preman.resumeSpeed = state.timeSpeed;
+        state.savedSpeedBeforePreman = state.timeSpeed;
+        setSpeed(0);
+      }
+      const name = document.getElementById('preman-demand-name');
+      const copy = document.getElementById('preman-demand-copy');
+      const payButton = document.getElementById('preman-pay-btn');
+      if (name) name.textContent = preman.name || 'Preman Kampung';
+      if (copy) copy.textContent = `Mereka meminta jatah preman Rp ${fmtRp(PREMAN_DEMAND_AMOUNT)} untuk kos ${state.kosName}. Pilih keputusan Juragan.`;
+      if (payButton) {
+        const canPay = Number(state.money) >= PREMAN_DEMAND_AMOUNT;
+        payButton.disabled = !canPay;
+        payButton.title = canPay ? 'Bayar jatah Rp 5 juta' : 'Saldo KosBank belum cukup untuk membayar';
+        payButton.className = `game-btn rounded-xl px-3 py-2.5 text-[11px] font-black ${canPay ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'cursor-not-allowed bg-slate-800 text-slate-500 opacity-70'}`;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closePremanDemandModal() {
+      document.getElementById('preman-demand-modal')?.classList.add('hidden');
+      const canResume = !state.pnlModalOpen && !state.rentModalOpen && !state.workModalOpen && !state.lateRentDecisionModalOpen;
+      if (canResume && state.timeSpeed === 0 && state.savedSpeedBeforePreman > 0) {
+        setSpeed(state.savedSpeedBeforePreman);
+      }
+      state.savedSpeedBeforePreman = 10;
+    }
+
+    function resolvePremanDemand(pay) {
+      const preman = state.randomEvents?.preman;
+      if (preman?.status !== 'offered') return;
+      if (pay && Number(state.money) < PREMAN_DEMAND_AMOUNT) {
+        showToast('Saldo KosBank belum cukup untuk membayar Rp 5.000.000.', 'warn');
+        return;
+      }
+      if (pay) {
+        recordTransaction(-PREMAN_DEMAND_AMOUNT, 'Jatah preman / ormas kampung', 'expense', 'opex');
+        preman.status = 'idle';
+        preman.lastOutcome = 'paid';
+        preman.punishDay = 0;
+        preman.nextCheckDay = state.day + Math.floor(rand(9, 16));
+        showToast('Permintaan Rp 5 juta dibayar. Preman meninggalkan kos.', 'success');
+      } else {
+        preman.status = 'refused';
+        preman.lastOutcome = 'refused';
+        preman.punishDay = state.day + 1;
+        showToast('Permintaan ditolak. Mereka bilang akan kembali besok.', 'warn');
+      }
+      closePremanDemandModal();
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
     function createWeddingRentalOffer() {
       const renterName = pick(['Bu Rina', 'Pak Hendra', 'Bu Siti', 'Pak Dedi', 'Bu Nani', 'Pak Arif']);
       const eventId = `wedding-${state.day}-${Math.floor(Math.random() * 1_000_000)}`;
@@ -2397,6 +2467,7 @@
           partner.room = hostRoom.label;
           partner.roomLabel = hostRoom.label;
           partner.nextRentBillDay = host.nextRentBillDay;
+          partner.rentDayIndex = host.rentDayIndex || 0;
           partner.rentArrears = 0;
           partner.rentDecisionPending = false;
           partner.routineState = 'idle';
@@ -2469,6 +2540,39 @@
         if (Math.random() < 0.24) startRandomTenantRomance();
         changed = true;
       }
+
+      const preman = events.preman;
+      if (preman.status === 'refused' && day >= preman.punishDay) {
+        state.reputation = Math.max(0, Number((Number(state.reputation) - 1).toFixed(2)));
+        state.rooms.forEach((room) => [room.tenant, room.coTenant].filter(Boolean).forEach((tenant) => {
+          tenant.satisfaction = Math.max(0, (Number(tenant.satisfaction) || 0) - 15);
+          tenant.lastSatisfactionDay = day;
+        }));
+        addGroupMessage('Sistem', `${preman.name} kembali marah setelah permintaannya ditolak. Rating kos turun 1 poin dan kepuasan penghuni turun.`, 'system');
+        showToast('Preman kembali marah: rating kos -1 dan kepuasan penghuni turun.', 'danger');
+        preman.status = 'idle';
+        preman.punishDay = 0;
+        preman.lastOutcome = 'refused';
+        preman.nextCheckDay = day + Math.floor(rand(9, 16));
+        changed = true;
+        updateHUD();
+        updateRoomLabels();
+        renderPhoneIfOpen();
+      } else if (preman.status === 'idle' && day >= preman.nextCheckDay) {
+        preman.nextCheckDay = day + Math.floor(rand(5, 10));
+        if (Math.random() < 0.24) {
+          preman.status = 'offered';
+          preman.id = `preman-${day}-${Math.floor(Math.random() * 1_000_000)}`;
+          preman.name = pick(['Preman Kampung', 'Ormas Setempat', 'Perwakilan Keamanan']);
+          preman.demandDay = day;
+          preman.punishDay = 0;
+          preman.resumeSpeed = state.timeSpeed > 0 ? state.timeSpeed : 10;
+          showPremanDemandModal();
+        }
+        changed = true;
+      } else if (preman.status === 'offered') {
+        showPremanDemandModal();
+      }
       syncWeddingTent();
       if (changed) scheduleAutoSave();
     }
@@ -2530,7 +2634,7 @@
     function createRelevantTenantReply(chat, room, message, tenantOverride = room.tenant) {
       const text = message.toLocaleLowerCase('id-ID');
       const tenant = tenantOverride;
-      const weeklyRent = getWeeklyRentAmount(room.rentPrice);
+      const dailyRent = getDailyRentAmount(room.rentPrice);
 
       if (/\b(air|bocor|wc|toilet|kamar mandi|keran|pipa|listrik|lampu|ac|rusak|perbaiki)\b/.test(text)) {
         return pickFreshTenantReply(chat, tenant, [
@@ -2554,7 +2658,7 @@
       }
       if (/\b(sewa|tagihan|bayar|pembayaran|uang kos|lunas)(?:nya)?\b/.test(text)) {
         if (/\b(berapa|nominal|jumlah|rincian|total)\b/.test(text)) {
-          return `Iya Pak, untuk minggu ini Rp ${fmtRp(weeklyRent)} ya 🙂`;
+          return `Iya Pak, tagihan hari ini Rp ${fmtRp(dailyRent)} ya 🙂`;
         }
         return pickFreshTenantReply(chat, tenant, [
           'Siap Pak, saya usahakan bayar sesuai jadwal ya.',
@@ -2746,9 +2850,6 @@
       const rm = (roomLabel && emptyRooms.find((r) => r.label === roomLabel)) || emptyRooms[0];
       const app = state.applicants.splice(idx, 1)[0];
 
-      // Pembayaran awal minggu pertama diprorata dari tarif bulanan.
-      const pay = getWeeklyRentAmount(rm.rentPrice);
-      recordTransaction(pay, `Sewa Minggu 1 ${rm.label} — ${app.name} (7/30 bulanan)`, 'income', 'rev');
       state.reputation = Math.min(5.0, +(state.reputation + 0.04).toFixed(2));
       audio.cash();
 
@@ -2760,10 +2861,22 @@
       });
       npc.satisfaction = Math.round(Math.max(74, Math.min(98, (Number(npc.mood) || 88) + rand(-8, 9))));
       npc.lastSatisfactionDay = state.day;
-      npc.nextRentBillDay = state.day + RENT_BILL_INTERVAL_DAYS;
+      npc.nextRentBillDay = state.day + 1;
+      const firstDayRent = getRentInstallmentAmount(rm.rentPrice, 0);
+      npc.rentDayIndex = 1;
       npc.rentArrears = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
+      state.pendingRentBills.push({
+        id: uid('bill'),
+        roomLabel: rm.label,
+        tenantName: npc.name,
+        monthlyRent: rm.rentPrice,
+        days: 1,
+        amount: firstDayRent,
+        arrearsAmount: 0,
+        billDay: state.day
+      });
       updateDailyMissionProgress();
 
       const slotIdx = findFreeMotoSlot();
@@ -2810,10 +2923,12 @@
       ensurePrivateChat(npc);
       addGroupMessage('Sistem', `${app.name} (${app.job}) masuk ke kamar ${rm.label}! Atap blok otomatis transparan agar terlihat jelas.`, 'system');
       addPrivateMessage(npc, `Halo Pak/Bu Juragan! Terima kasih sudah diterima di kamar ${rm.label}. Saya sedang menuju kamar ya 🙏`);
-      showToast(`✅ ${app.name} menempati ${rm.label} (+Rp ${fmtRp(pay)})`, 'success');
+      showToast(`✅ ${app.name} menempati ${rm.label}. Tagihan hari pertama siap di-collect.`, 'success');
       updateHUD();
+      updateRoomLabels();
       updateBadge();
       renderPhoneIfOpen();
+      scheduleAutoSave();
     }
 
     function rejectApplicant(appId) {
@@ -2843,6 +2958,7 @@
       showToast(`✨ ${def.name} terpasang di ${rm.label}! Harga sewa naik +Rp ${fmtRp(def.rentAdd)}/bln.`, 'success');
       updateHUD();
       renderPhoneIfOpen(true);
+      scheduleAutoSave();
     }
 
     function activatePromo(cat, id) {
@@ -3580,8 +3696,9 @@
         t.lastSatisfactionDay = state.day;
         const comfort = Object.entries({ kasur: 1, meja: 0.5, ac: 2, tv: 0.5, wifi: 1.5, kompor: 0.5 })
           .reduce((sum, [key, value]) => sum + (rm.upgrades?.[key] ? value : 0), 0);
+        const securityBoost = state.securityHired ? 1 : state.securityLevel > 0 ? 0.4 : 0;
         const dailyStress = (t.rentArrears > 0 ? 4 : 0) + (rm.guestViolation ? 2 : 0) + (rm.trashPiles?.length ? 1.5 : 0);
-        t.satisfaction = Math.max(42, Math.min(100, Math.round((Number(t.satisfaction) || 88) + rand(-3, 3) + comfort - dailyStress)));
+        t.satisfaction = Math.max(42, Math.min(100, Math.round((Number(t.satisfaction) || 88) + rand(-3, 3) + comfort + securityBoost - dailyStress)));
         scheduleAutoSave();
       }
       if (t.foodDeliveryState) {

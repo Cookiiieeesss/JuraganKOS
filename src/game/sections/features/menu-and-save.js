@@ -403,6 +403,7 @@
           satisfaction: Number.isFinite(Number(rm.tenant.satisfaction)) ? Number(rm.tenant.satisfaction) : 92,
           lastSatisfactionDay: Number.isFinite(Number(rm.tenant.lastSatisfactionDay)) ? Number(rm.tenant.lastSatisfactionDay) : state.day,
           nextRentBillDay: Number.isFinite(Number(rm.tenant.nextRentBillDay)) ? Math.max(state.day + 1, Number(rm.tenant.nextRentBillDay)) : state.day + RENT_BILL_INTERVAL_DAYS,
+          rentDayIndex: Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(rm.tenant.rentDayIndex) || 0))),
           dayOff: rm.tenant.dayOff ?? 6,
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
@@ -422,6 +423,7 @@
           satisfaction: Number.isFinite(Number(rm.coTenant.satisfaction)) ? Number(rm.coTenant.satisfaction) : 92,
           lastSatisfactionDay: Number.isFinite(Number(rm.coTenant.lastSatisfactionDay)) ? Number(rm.coTenant.lastSatisfactionDay) : state.day,
           nextRentBillDay: Number.isFinite(Number(rm.coTenant.nextRentBillDay)) ? Math.max(state.day + 1, Number(rm.coTenant.nextRentBillDay)) : state.day + RENT_BILL_INTERVAL_DAYS,
+          rentDayIndex: Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(rm.coTenant.rentDayIndex) || 0))),
           dayOff: rm.coTenant.dayOff ?? 6,
           lastChoreDay: rm.coTenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.coTenant.choreCooldownUntil || 0,
@@ -453,7 +455,7 @@
         }));
 
       return {
-        version: 1,
+        version: 2,
         ip: state.account?.id || '',
         kosName: state.kosName,
         dailyCheckIn: {
@@ -468,6 +470,7 @@
         randomEvents: {
           wedding: { ...state.randomEvents.wedding },
           romance: { ...state.randomEvents.romance },
+          preman: { ...state.randomEvents.preman },
           usedRomanceTenantIds: [...state.randomEvents.usedRomanceTenantIds]
         },
         savedAt: new Date().toISOString(),
@@ -711,13 +714,17 @@
           state.pendingRentBills = Array.isArray(e.pendingRentBills)
             ? e.pendingRentBills.map((bill) => {
               const monthlyRent = Number(bill?.monthlyRent);
-              const weeklyAmount = Number.isFinite(monthlyRent) && monthlyRent > 0
-                ? getWeeklyRentAmount(monthlyRent)
-                : Number(bill?.amount) || 0;
+              const savedAmount = Number(bill?.amount);
+              const fallbackAmount = Number.isFinite(monthlyRent) && monthlyRent > 0
+                ? getDailyRentAmount(monthlyRent)
+                : 0;
               const arrearsAmount = Math.max(0, Number(bill?.arrearsAmount) || 0);
               return {
                 ...bill,
-                amount: weeklyAmount + arrearsAmount,
+                days: Math.max(1, Math.floor(Number(bill?.days) || (Number(save.version) < 2 ? 7 : 1))),
+                amount: Number.isFinite(savedAmount) && savedAmount >= 0
+                  ? Math.round(savedAmount)
+                  : fallbackAmount + arrearsAmount,
                 arrearsAmount
               };
             })
@@ -800,7 +807,8 @@
         }
         state.randomEvents = sanitizeRandomEventState(save.randomEvents || {
           wedding: { nextCheckDay: state.day + Math.floor(rand(5, 9)) },
-          romance: { nextCheckDay: state.day + Math.floor(rand(4, 8)) }
+          romance: { nextCheckDay: state.day + Math.floor(rand(4, 8)) },
+          preman: { nextCheckDay: state.day + Math.floor(rand(5, 10)) }
         });
 
         // 2. Blok kos yang sudah dibangun
@@ -1020,8 +1028,12 @@
               npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
               npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
               npc.nextRentBillDay = Number.isFinite(Number(st.nextRentBillDay))
+                && Number(save.version) >= 2
                 ? Math.max(state.day + 1, Math.floor(Number(st.nextRentBillDay)))
-                : state.day + RENT_BILL_INTERVAL_DAYS;
+                : state.day + 1;
+              npc.rentDayIndex = Number(save.version) >= 2
+                ? Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(st.rentDayIndex) || 0)))
+                : 0;
               npc.lastChoreDay = st.lastChoreDay ?? -99;
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
@@ -1062,8 +1074,12 @@
               npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
               npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
               npc.nextRentBillDay = Number.isFinite(Number(st.nextRentBillDay))
-                ? Math.max(state.day + 1, Number(st.nextRentBillDay))
-                : state.day + RENT_BILL_INTERVAL_DAYS;
+                && Number(save.version) >= 2
+                ? Math.max(state.day + 1, Math.floor(Number(st.nextRentBillDay)))
+                : state.day + 1;
+              npc.rentDayIndex = Number(save.version) >= 2
+                ? Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(st.rentDayIndex) || 0)))
+                : 0;
               npc.lastChoreDay = st.lastChoreDay ?? -99;
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
@@ -1408,6 +1424,7 @@
       updateBadge();
       maybeShowDailyCheckIn();
       maybeApplyInitialGameView();
+      if (state.randomEvents?.preman?.status === 'offered') showPremanDemandModal();
     }
 
     function openNewGameNameModal() {

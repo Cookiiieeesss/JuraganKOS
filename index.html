@@ -315,13 +315,24 @@
         <div id="npc-card-job" class="font-bold text-emerald-300 mt-0.5 leading-snug">-</div>
       </div>
     </div>
-    <div id="npc-satisfaction-box" class="hidden mt-2 rounded-xl bg-slate-900/70 border border-emerald-400/25 px-2.5 py-2">
-      <div class="flex items-center justify-between gap-2">
-        <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Kepuasan Menempati Kos</div>
-        <div id="npc-card-satisfaction-value" class="text-xs font-black text-emerald-200 tabular-nums">92%</div>
+    <div id="npc-satisfaction-box" class="hidden mt-2 grid grid-cols-2 gap-2">
+      <div class="rounded-xl bg-slate-900/70 border border-sky-400/25 px-2.5 py-2" title="Dinilai dari perabot, keamanan, kebersihan, dan ketertiban kos.">
+        <div class="flex items-center justify-between gap-1">
+          <div class="text-[9px] uppercase tracking-wider text-sky-300 font-bold">Kenyamanan</div>
+          <div id="npc-card-comfort-value" class="text-xs font-black text-sky-200 tabular-nums">0%</div>
+        </div>
+        <div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden">
+          <div id="npc-card-comfort-bar" class="h-full rounded-full bg-sky-400 transition-[width]" style="width:0%"></div>
+        </div>
       </div>
-      <div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden">
-        <div id="npc-card-satisfaction-bar" class="h-full rounded-full bg-emerald-400 transition-[width]" style="width:92%"></div>
+      <div class="rounded-xl bg-slate-900/70 border border-emerald-400/25 px-2.5 py-2">
+        <div class="flex items-center justify-between gap-1">
+          <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Kepuasan</div>
+          <div id="npc-card-satisfaction-value" class="text-xs font-black text-emerald-200 tabular-nums">92%</div>
+        </div>
+        <div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden">
+          <div id="npc-card-satisfaction-bar" class="h-full rounded-full bg-emerald-400 transition-[width]" style="width:92%"></div>
+        </div>
       </div>
     </div>
     <div id="npc-activity-box" class="hidden mt-2 rounded-xl bg-slate-900/70 border border-sky-400/25 px-2.5 py-2 text-[10.5px] flex items-center justify-between gap-2">
@@ -427,13 +438,13 @@
     </div>
   </div>
 
-  <!-- Modal Tagihan Sewa Kos Mingguan -->
+  <!-- Modal Tagihan Sewa Harian -->
   <div id="rent-collect-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-emerald-400/50 shadow-2xl overflow-hidden phone-anim">
       <div class="p-4 bg-gradient-to-r from-emerald-900 via-slate-900 to-teal-950 border-b border-white/10 flex items-start justify-between gap-2">
         <div>
-          <div class="text-base font-black text-white">💵 Tagihan Sewa Mingguan</div>
-          <div id="rent-modal-sub" class="text-[11px] text-emerald-200 mt-0.5">Perhitungan: Sewa Bulanan × 7/30 Hari</div>
+          <div class="text-base font-black text-white">💵 Tagihan Sewa Harian</div>
+          <div id="rent-modal-sub" class="text-[11px] text-emerald-200 mt-0.5">Perhitungan: Sewa Bulanan ÷ 30 Hari</div>
         </div>
         <button id="rent-close-btn" class="game-btn w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center">✕</button>
       </div>
@@ -443,6 +454,32 @@
         <button id="rent-collect-btn" class="game-btn flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg">Collect Semua</button>
       </div>
     </div>
+  </div>
+
+  <div id="preman-demand-modal" class="hidden fixed inset-0 z-[62] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="preman-demand-title">
+    <section class="w-full max-w-sm rounded-3xl border border-rose-400/50 bg-slate-900 shadow-2xl overflow-hidden phone-anim">
+      <div class="p-4 bg-gradient-to-r from-rose-950 via-slate-900 to-amber-950 border-b border-white/10">
+        <div class="flex items-center gap-3">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-rose-500/20 text-2xl">🧍</span>
+          <div>
+            <h2 id="preman-demand-title" class="text-base font-black text-white">Permintaan Jatah Preman</h2>
+            <p id="preman-demand-name" class="mt-0.5 text-[11px] text-rose-200">Preman Kampung</p>
+          </div>
+        </div>
+      </div>
+      <div class="p-4 space-y-3 text-xs text-slate-200">
+        <div class="rounded-2xl border border-amber-400/25 bg-amber-950/35 p-3 text-center">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200">Diminta sekarang</div>
+          <div class="mt-1 text-2xl font-black tabular-nums text-amber-100">Rp 5.000.000</div>
+        </div>
+        <p id="preman-demand-copy" class="leading-relaxed">Ada orang meminta uang keamanan untuk kos. Pilih keputusan Juragan.</p>
+        <p class="rounded-xl border border-rose-400/20 bg-rose-950/35 p-2.5 text-[10px] text-rose-100">Jika ditolak, mereka akan kembali besok. Rating kos turun 1 poin dan kepuasan penghuni ikut turun.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 border-t border-white/10 bg-slate-950/80 p-3">
+        <button id="preman-pay-btn" class="game-btn rounded-xl bg-emerald-500 px-3 py-2.5 text-[11px] font-black text-slate-950 hover:bg-emerald-400">Bayar Rp 5 Jt</button>
+        <button id="preman-refuse-btn" class="game-btn rounded-xl bg-rose-600 px-3 py-2.5 text-[11px] font-black text-white hover:bg-rose-500">Tolak</button>
+      </div>
+    </section>
   </div>
 
   <!-- Modal Panduan Bermain -->
@@ -462,7 +499,7 @@
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-emerald-300 mb-1">📱 HP Juragan &amp; Keuangan</div>
-          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Jika ada pelanggaran, atau ingin memberi pengingat umum, pilih penyewa untuk menegur lewat WhatsApp; bila motor penyewa dicuri, pilih kompensasi Rp 14.000.000 atau biarkan penyewa pindah dan rating menjadi 2,0. Tagihan sewa muncul 7 hari setelah setiap penyewa masuk, dengan nominal prorata dari tarif bulanan (7/30); tap label kamar yang menampilkan tagihan untuk mengumpulkan pembayaran kamar itu. Pajak simulasi game sebesar 0,5% omzet usaha bulanan berlaku jika omzet bulanan mencapai Rp 1.000.000.000; misalnya omzet Rp 1 miliar dikenai Rp 5 juta dan Rp 1,5 miliar dikenai Rp 7,5 juta. Pembayaran otomatis saat pergantian bulan dan kekurangannya dibawa ke bulan berikutnya. Penyewa kadang terlambat membayar: pertahankan agar tunggakannya digabung ke tagihan minggu berikutnya, atau usir. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
+          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Jika ada pelanggaran, atau ingin memberi pengingat umum, pilih penyewa untuk menegur lewat WhatsApp; bila motor penyewa dicuri, pilih kompensasi Rp 14.000.000 atau biarkan penyewa pindah dan rating menjadi 2,0. Tagihan sewa muncul setiap hari sebesar tarif bulanan dibagi 30; tekan label <b>COLLECT</b> di atas kamar atau tombol Collect di KosBank. Perabot yang sudah dibeli tetap tercatat di save akun. Kadang Preman atau Ormas meminta Rp 5.000.000; bila ditolak, mereka datang lagi besok dan rating kos turun 1 poin serta kepuasan penghuni menurun. Pajak simulasi game sebesar 0,5% omzet usaha bulanan berlaku jika omzet bulanan mencapai Rp 1.000.000.000; misalnya omzet Rp 1 miliar dikenai Rp 5 juta dan Rp 1,5 miliar dikenai Rp 7,5 juta. Pembayaran pajak otomatis saat pergantian bulan dan kekurangannya dibawa ke bulan berikutnya. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-amber-300 mb-1">🛡️ Pos Security, Hiring &amp; Portal</div>

@@ -1,54 +1,39 @@
     /* =====================================================================
-     * 14. TAGIHAN KOS MINGGUAN & LAPORAN LABA RUGI (PnL) BULANAN
+     * 14. TAGIHAN SEWA HARIAN & LAPORAN LABA RUGI (PnL) BULANAN
      * ===================================================================== */
-    function generateWeeklyRentBill(newDay) {
+    function generateDailyRentBills(newDay) {
       if (newDay <= state.lastRentBillDay) return;
       state.lastRentBillDay = newDay;
-      const occRooms = state.rooms.filter((r) => r.tenant && !r.bankSeized && newDay >= (Number(r.tenant.nextRentBillDay) || Infinity));
-      if (occRooms.length === 0) {
+      const occupiedRooms = state.rooms.filter((room) =>
+        room.tenant && !room.bankSeized && newDay >= (Number(room.tenant.nextRentBillDay) || Infinity)
+      );
+      if (occupiedRooms.length === 0) {
         scheduleAutoSave();
         return;
       }
 
-      let addedTotal = 0;
-      let payableCount = 0;
-      const lateRooms = [];
-      occRooms.forEach((rm) => {
-        const weeklyShare = getWeeklyRentAmount(rm.rentPrice);
-        const tenant = rm.tenant;
-        tenant.nextRentBillDay = Math.max(newDay + 1, Number(tenant.nextRentBillDay) || newDay) + RENT_BILL_INTERVAL_DAYS;
-        if (Math.random() < TENANT_LATE_PAYMENT_CHANCE) {
-          tenant.rentArrears = Math.max(0, Number(tenant.rentArrears) || 0) + weeklyShare;
-          tenant.rentDecisionPending = true;
-          lateRooms.push({ name: tenant.name, roomLabel: rm.label, amount: tenant.rentArrears });
-          return;
-        }
+      let dailyTotal = 0;
+      occupiedRooms.forEach((room) => {
+        const tenant = room.tenant;
+        const rentDayIndex = Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(tenant.rentDayIndex) || 0)));
+        const dailyShare = getRentInstallmentAmount(room.rentPrice, rentDayIndex);
         const arrearsAmount = Math.max(0, Number(tenant.rentArrears) || 0);
+        tenant.nextRentBillDay = newDay + RENT_BILL_INTERVAL_DAYS;
+        tenant.rentDayIndex = (rentDayIndex + 1) % DAYS_PER_MONTH;
         state.pendingRentBills.push({
           id: uid('bill'),
-          roomLabel: rm.label,
+          roomLabel: room.label,
           tenantName: tenant.name,
-          monthlyRent: rm.rentPrice,
-          amount: weeklyShare + arrearsAmount,
+          monthlyRent: room.rentPrice,
+          days: 1,
+          amount: dailyShare + arrearsAmount,
           arrearsAmount,
           billDay: newDay
         });
         tenant.rentArrears = 0;
-        addedTotal += weeklyShare + arrearsAmount;
-        payableCount++;
+        dailyTotal += dailyShare + arrearsAmount;
       });
-      if (payableCount > 0) {
-        addGroupMessage('Sistem', `💵 Tagihan sewa mingguan Hari ke-${newDay} siap ditagih (${payableCount} kamar, total Rp ${fmtRp(addedTotal)}).`, 'system');
-        showToast(`💵 Tagihan mingguan ${payableCount} kamar: Rp ${fmtRp(addedTotal)}.`, 'success');
-      }
-      if (lateRooms.length > 0) {
-        lateRooms.forEach((late) => {
-          addGroupMessage('Sistem', `⏰ ${late.name} (Kamar ${late.roomLabel}) terlambat membayar sewa Rp ${fmtRp(late.amount)}. Menunggu keputusan Juragan.`, 'system');
-        });
-        showToast(`⏰ ${lateRooms.length} penyewa terlambat membayar. Tentukan langkah selanjutnya.`, 'warn');
-        showNextLateRentDecision(true);
-      }
-      audio.wa();
+      if (dailyTotal > 0) showToast(`Tagihan sewa harian Hari ${newDay}: Rp ${fmtRp(dailyTotal)}.`, 'success');
       scheduleAutoSave();
       updateHUD();
       updateRoomLabels();
@@ -147,7 +132,7 @@
       const body = document.getElementById('rent-modal-body');
       const btn = document.getElementById('rent-collect-btn');
       const total = getPendingRentTotal();
-      if (sub) sub.textContent = `${state.pendingRentBills.length} tagihan siap klaim (sewa bulanan × 7/30 hari)`;
+      if (sub) sub.textContent = `${state.pendingRentBills.length} tagihan harian siap collect (sewa bulanan ÷ 30 hari)`;
       if (btn) btn.textContent = `Collect Rp ${fmtRp(total)}`;
       if (!body) return;
       body.innerHTML = `
@@ -163,7 +148,7 @@
             <div class="rounded-xl bg-slate-800/80 border border-white/10 p-2.5 flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="font-bold text-white truncate">Kamar ${b.roomLabel} • ${b.tenantName}</div>
-                <div class="text-[10px] text-slate-400">Hr ${b.billDay} • Rp ${fmtRp(b.monthlyRent)} × 7/30 hari${b.arrearsAmount ? ` + tunggakan Rp ${fmtRp(b.arrearsAmount)}` : ''}</div>
+                <div class="text-[10px] text-slate-400">Hr ${b.billDay} • ${Math.max(1, Math.floor(Number(b.days) || 1))} hari × Rp ${fmtRp(b.monthlyRent)} ÷ 30${b.arrearsAmount ? ` + tunggakan Rp ${fmtRp(b.arrearsAmount)}` : ''}</div>
               </div>
               <div class="font-extrabold text-emerald-300 tabular-nums whitespace-nowrap">+Rp ${fmtRp(b.amount)}</div>
             </div>`).join('')}
@@ -184,11 +169,11 @@
         ? state.pendingRentBills.filter((bill) => bill.roomLabel !== roomLabel)
         : [];
       const scopeLabel = roomLabel ? `Kamar ${roomLabel}` : 'seluruh kamar';
-      recordTransaction(total, `Collect Tagihan Kos Mingguan ${scopeLabel} (${count} tagihan, 7/30 bulanan)`, 'income', 'rev');
+      recordTransaction(total, `Collect Tagihan Sewa Harian ${scopeLabel} (${count} tagihan, sewa bulanan/30)`, 'income', 'rev');
       recordDailyMissionEvent('collect-rent');
       audio.cash();
       showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari ${scopeLabel}!`, 'success');
-      addGroupMessage('Sistem', `Tagihan sewa mingguan ${scopeLabel} (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
+      addGroupMessage('Sistem', `Tagihan sewa harian ${scopeLabel} (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
       if (state.rentModalOpen) closeRentModal();
       updateHUD();
       updateRoomLabels();
@@ -199,7 +184,7 @@
         const newMonth = Math.floor((newDay - 1) / DAYS_PER_MONTH) + 1;
       const newDayOfMonth = ((newDay - 1) % DAYS_PER_MONTH) + 1;
       if (newMonth > state.month) {
-        // Sewa kos sudah ditagih mingguan melalui tombol Collect, jadi tidak ditagih ganda di sini
+        // Sewa kos sudah ditagih harian melalui tombol Collect, jadi tidak ditagih ganda di sini.
         const occCount = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
         // Pendapatan usaha kavling sudah tercatat satu per satu saat ada pembelian, infak, atau sesi olahraga.
         if (state.securityHired) {

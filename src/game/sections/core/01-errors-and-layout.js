@@ -28,6 +28,7 @@
      * ===================================================================== */
     const RAB_PER_ROOM = 42_000_000;
     const MOTOR_THEFT_COMPENSATION = 14_000_000;
+    const PREMAN_DEMAND_AMOUNT = 5_000_000;
     const MAX_ROOMS_PER_BLOCK = 4;
     const MAX_KAVLING_PURCHASE_PRICE = 200_000_000;
     const BUILD_SECONDS = 60;
@@ -57,14 +58,18 @@
     const START_MINUTES = 7 * 60;         // Game mulai pukul 07:00
     const MINUTES_PER_DAY = 24 * 60;      // 1 hari = 1440 menit game (1 menit = 1 detik pada 1×)
     const DAYS_PER_MONTH = 30;            // 1 bulan = 30 hari (PnL otomatis tiap Hari ke-1)
-    const RENT_BILL_INTERVAL_DAYS = 7;    // Tagihan kos setiap 7 hari
-    const getWeeklyRentAmount = (monthlyRent) => Math.round(monthlyRent * RENT_BILL_INTERVAL_DAYS / DAYS_PER_MONTH);
+    const RENT_BILL_INTERVAL_DAYS = 1;    // Tagihan sewa kos dihitung setiap hari
+    const getDailyRentAmount = (monthlyRent) => Math.round(Math.max(0, Number(monthlyRent) || 0) / DAYS_PER_MONTH);
+    const getRentInstallmentAmount = (monthlyRent, rentDayIndex = 0) => {
+      const rent = Math.max(0, Number(monthlyRent) || 0);
+      const index = Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(rentDayIndex) || 0)));
+      return Math.round(rent * (index + 1) / DAYS_PER_MONTH) - Math.round(rent * index / DAYS_PER_MONTH);
+    };
     const GOLD_MARKET_BASE_PRICE = 1_500_000;
     const GOLD_MARKET_MIN_PRICE = 900_000;
     const GOLD_MARKET_MAX_PRICE = 3_000_000;
     const GOLD_MARKET_UPDATE_INTERVAL_DAYS = 7;
     const GOLD_MARKET_HISTORY_DAYS = 14;
-    const TENANT_LATE_PAYMENT_CHANCE = 0.18;
     const getBlockRoomCount = (block) => Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK, Number(block.roomCount ?? (block.built ? MAX_ROOMS_PER_BLOCK : 0))));
     const WORK_REWARDS = { 0: 0, 1: 150_000, 2: 250_000, 3: 500_000 };
     const TRADE_REWARDS = { 0: 0, 1: 500_000, 2: 750_000, 3: 1_000_000 };

@@ -24,6 +24,7 @@
       randomEvents: {
         wedding: { status: 'idle', nextCheckDay: 7, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0 },
         romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },
+        preman: { status: 'idle', nextCheckDay: 9, id: '', name: 'Preman Kampung', demandDay: 0, punishDay: 0, resumeSpeed: 10, lastOutcome: 'none' },
         usedRomanceTenantIds: []
       },
       weddingTentMesh: null,
@@ -114,6 +115,7 @@
       savedSpeedBeforeRent: 10,
       lateRentDecisionModalOpen: false,
       savedSpeedBeforeLateRent: 10,
+      savedSpeedBeforePreman: 10,
       workModalOpen: false,
       savedSpeedBeforeWork: 10,
       pnlHistory: [],
