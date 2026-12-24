@@ -81,6 +81,11 @@ test('tenants can always be warned and motor theft opens compensation or move-ou
   assert.match(indexHtml, /if \(compensate && state\.money < compensation\)/);
 });
 
+test('developer support chat safely renders without a message composer', () => {
+  assert.match(indexHtml, /document\.getElementById\('wa-send'\)\?\.addEventListener\('click', send\)/);
+  assert.match(indexHtml, /document\.getElementById\('wa-input'\)\?\.addEventListener\('keydown'/);
+});
+
 test('weekly rent collection appears on its room label instead of a separate HUD', () => {
   assert.doesNotMatch(indexHtml, /id="btn-collect-rent"/);
   assert.doesNotMatch(indexHtml, /id="rent-bill-layer"/);

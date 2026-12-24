@@ -917,13 +917,13 @@
           if (!txt) return;
           sendOwnerWhatsAppMessage(ch, txt);
         };
-        document.getElementById('wa-send').onclick = send;
-        document.getElementById('wa-input').onkeydown = (event) => {
+        document.getElementById('wa-send')?.addEventListener('click', send);
+        document.getElementById('wa-input')?.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
             send();
           }
-        };
+        });
         return;
       }
 
