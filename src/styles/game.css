@@ -331,12 +331,28 @@
       .hud-wallet-debt {
         grid-column: 1;
         grid-row: 1;
+        align-self: start;
         width: 100%;
         max-width: 220px;
+        height: 38px;
+        min-height: 38px;
         padding: 0;
         gap: 2px;
       }
-      #hud-top .hud-wallet-main { min-height: 38px; padding: 5px 7px; gap: 5px; border-radius: 10px; }
+      #hud-top .hud-wallet-main {
+        align-self: flex-start;
+        flex: 0 0 38px;
+        width: min(100%, 190px);
+        min-width: 0;
+        max-width: 190px;
+        height: 38px;
+        min-height: 38px;
+        max-height: 38px;
+        padding: 5px 7px;
+        gap: 5px;
+        border-radius: 10px;
+        overflow: hidden;
+      }
       #hud-top .hud-wallet-main > span:first-child { width: 22px; height: 22px; flex-basis: 22px; }
       #hud-metrics {
         grid-column: 1 / -1;
@@ -348,7 +364,7 @@
         scrollbar-width: thin;
         scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
       }
-      #hud-top .hud-stat { flex: 0 0 var(--hud-stat-card-width); min-height: 38px; padding: 5px 7px; border-radius: 10px; }
+      #hud-top .hud-stat { flex: 0 0 var(--hud-stat-card-width); height: 38px; min-height: 38px; max-height: 38px; padding: 5px 7px; border-radius: 10px; }
       #hud-metrics > button:not(#hud-promo-pill),
       #hud-metrics > div.hud-stat:not(#hud-promo-pill) { min-height: 38px; }
       #hud-top .hud-stat > span:first-child,
