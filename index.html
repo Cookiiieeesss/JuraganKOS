@@ -173,7 +173,6 @@
 
   <!-- Layer Label Status Kamar Melayang (Proyeksi 3D ke Layar) -->
   <div id="room-labels-layer" class="hidden fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
-  <div id="rent-bill-layer" class="hidden fixed inset-0 z-[15] pointer-events-none overflow-hidden"></div>
 
   <!-- Petunjuk Mode Jalan WASD -->
   <div id="walk-hint" class="hidden fixed hud-safe-top left-1/2 -translate-x-1/2 z-20 hud-pill rounded-full px-4 py-1.5 text-[11px] font-bold text-sky-200 pointer-events-none">
@@ -181,23 +180,33 @@
   </div>
 
   <!-- HUD Atas: Saldo, Okupansi, Rating | Hari & Jam 07:00, Kecepatan, Pencahayaan -->
-  <header id="hud-top" class="hidden fixed top-2 sm:top-3 inset-x-2 sm:inset-x-3 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 hud-pill pointer-events-none">
-    <!-- Kiri: Statistik Utama -->
-    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-      <div id="hud-wallet-debt" class="flex flex-col items-start gap-1">
-        <div class="hud-stat hud-stat-cash rounded-xl px-1.5 py-1 flex items-center gap-2">
+  <header id="hud-top" aria-label="Ringkasan permainan" class="hidden fixed top-2 sm:top-3 inset-x-2 sm:inset-x-3 z-20 hud-dashboard rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 hud-pill pointer-events-none">
+      <div id="hud-wallet-debt" class="hud-wallet-debt pointer-events-auto">
+        <div class="hud-stat hud-stat-cash hud-wallet-main rounded-xl px-1.5 py-1 flex items-center gap-2">
         <span class="text-sm sm:text-base">💰</span>
         <div class="leading-tight">
           <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Kas KosBank</div>
           <div class="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">Rp <span id="hud-money">25.000.000,-</span></div>
         </div>
         </div>
-        <div id="hud-debt" class="w-full rounded-xl border border-rose-300/20 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100 tabular-nums space-y-0.5">
-        <div class="flex items-center justify-between gap-3"><span>UTANG/BLN</span><span id="hud-monthly-debt">Rp 0</span></div>
-        <div class="flex items-center justify-between gap-3"><span>TOTAL</span><span id="hud-total-debt">Rp 0</span></div>
+      </div>
+      <div id="hud-debt-summary" class="hud-debt-summary" aria-label="Ringkasan pembayaran">
+        <div id="hud-monthly-debt-card" class="hud-debt-summary-card hud-monthly-debt-card hud-pill">
+          <span>PEMBAYARAN BULANAN</span>
+          <span id="hud-monthly-payment">Rp 0</span>
+        </div>
+        <div id="hud-total-debt-card" class="hud-debt-summary-card hud-total-debt-card hud-pill">
+          <span>TOTAL</span>
+          <span id="hud-total-debt">Rp 0</span>
+        </div>
+        <div id="hud-tax-card" class="hud-debt-summary-card hud-tax-card hud-pill" title="Simulasi game: pajak 0,5% dari omzet usaha bulanan mulai Rp 1.000.000; ditagih saat pergantian bulan.">
+          <span>PAJAK</span>
+          <span id="hud-tax-due">Rp 0</span>
         </div>
       </div>
 
+    <!-- Metrik dan pintasan utama -->
+    <div id="hud-metrics" aria-label="Statistik dan pintasan" class="hud-metrics pointer-events-auto">
       <button id="hud-gold-market" class="hud-stat hud-stat-gold hud-stat-button game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-white/5" title="Buka KosBank dan lihat harga emas dalam game">
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" class="shrink-0">
           <path d="M4 9 7 5h10l3 4-2 10H6L4 9Z" fill="#facc15" stroke="#a16207" stroke-width="1.4" stroke-linejoin="round"/>
@@ -255,22 +264,15 @@
         </div>
       </button>
 
-      <div id="hud-promo-pill" class="hud-stat rounded-xl px-2.5 py-1.5 bg-fuchsia-950/35 flex items-center gap-1.5" style="--hud-accent:#e879f9;--hud-outline:rgba(232,121,249,.25);--hud-fill:rgba(112,26,117,.27)">
+      <div id="hud-promo-pill" class="hud-stat rounded-xl px-2.5 py-1.5 bg-fuchsia-950/35 flex items-center gap-1.5">
         <span class="text-xs">📣</span>
         <span id="hud-promo-text" class="text-[10px] font-bold text-fuchsia-200 tabular-nums">Promo Aktif</span>
       </div>
 
-      <button id="btn-collect-rent" class="hidden hud-stat hud-stat-collect hud-stat-button game-btn rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 bg-emerald-950/50 animate-pulse" title="Tagihan sewa kos mingguan siap di-collect!">
-        <span class="text-sm">💵</span>
-        <div class="leading-tight text-left">
-          <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Collect Kos</div>
-          <div id="hud-collect-amt" class="text-xs font-extrabold text-white tabular-nums">Rp 0,-</div>
-        </div>
-      </button>
     </div>
 
     <!-- Kanan: Jam Hari, Jam Game, Kecepatan Tetap 10×, dan Menu -->
-    <div class="flex flex-nowrap items-center justify-end gap-1.5 pointer-events-auto shrink-0">
+    <div id="hud-top-controls" aria-label="Waktu dan pengaturan" class="hud-top-controls pointer-events-auto">
       <div class="hud-clock-card rounded-xl px-2.5 py-1.5 flex flex-col gap-1 min-w-[188px]" title="Kecepatan waktu tetap 10×">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-1.5">
@@ -461,7 +463,7 @@
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-emerald-300 mb-1">📱 HP Juragan &amp; Keuangan</div>
-          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Tagihan sewa muncul 7 hari setelah setiap penyewa masuk, dengan nominal prorata dari tarif bulanan (7/30); kumpulkan lewat tombol <b>Collect Kos</b>. Penyewa kadang terlambat membayar: pertahankan agar tunggakannya digabung ke tagihan minggu berikutnya, atau usir. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
+          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Jika ada pelanggaran, atau ingin memberi pengingat umum, pilih penyewa untuk menegur lewat WhatsApp; bila motor penyewa dicuri, pilih kompensasi Rp 14.000.000 atau biarkan penyewa pindah dan rating menjadi 2,0. Tagihan sewa muncul 7 hari setelah setiap penyewa masuk, dengan nominal prorata dari tarif bulanan (7/30); tap label kamar yang menampilkan tagihan untuk mengumpulkan pembayaran kamar itu. Pajak simulasi game sebesar 0,5% omzet usaha bulanan dikenakan saat omzet mencapai Rp 1.000.000; pembayaran otomatis saat pergantian bulan dan kekurangannya dibawa ke bulan berikutnya. Penyewa kadang terlambat membayar: pertahankan agar tunggakannya digabung ke tagihan minggu berikutnya, atau usir. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-amber-300 mb-1">🛡️ Pos Security, Hiring &amp; Portal</div>

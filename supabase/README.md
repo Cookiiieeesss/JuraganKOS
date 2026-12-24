@@ -3,6 +3,7 @@
 1. Run `schema.sql` in the Supabase SQL Editor.
 2. Configure these Vercel environment variables for Production and Preview:
    - `DATABASE_URL`: the Supabase PostgreSQL session-pooler connection string.
+   - `DATABASE_SSL_CA`: the Supabase root certificate in PEM format, downloaded from Database Settings. Keep it server-only.
    - `SESSION_SECRET`: a random secret of at least 32 characters.
    - `GOOGLE_CLIENT_ID`: the OAuth web client ID (not its client secret).
 3. In Google Cloud Console, add `https://juragan-kos-hazel.vercel.app` and `http://localhost:1001` to the OAuth client's authorized JavaScript origins.

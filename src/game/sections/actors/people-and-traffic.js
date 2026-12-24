@@ -31,7 +31,7 @@
         const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 8), rimMat); rim.rotation.x = Math.PI / 2; wg.add(rim);
         g.add(wg); wheels.push(wg);
       });
-      g.userData = { wheels, hlMat, tlMat, headlightMaterial: hlMat };
+      g.userData = { wheels, hlMat, tlMat, headlightMaterial: hlMat, npcCollisionIgnore: true };
       return g;
     }
 
@@ -48,6 +48,7 @@
     function buildMotorcycleMesh(colorHex = 0xdc2626) {
       const g = new THREE.Group();
       g.userData.colorHex = colorHex;
+      g.userData.npcCollisionIgnore = true;
       const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.45 });
       const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.35), bMat); body.position.set(0, 0.62, -0.05); body.castShadow = true; g.add(body);
@@ -181,6 +182,7 @@
         mood = 88, habit = null, isGuest = false, dayOff = Math.floor(Math.random() * 7)
       } = opts;
       const root = new THREE.Group();
+      root.userData.npcCollisionIgnore = true;
       const sMat = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.72 });
       const skMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 });
       const pantMat = new THREE.MeshStandardMaterial({ color: isStaff ? 0x0f172a : (gender === 'F' && hijab ? 0x1e293b : 0x334155), roughness: 0.8 });
@@ -629,19 +631,22 @@
 
     // Rutinitas warga kampung berubah berkala dan sesekali berbelanja di usaha yang buka.
     const getKampungBusinessWalkway = createKampungBusinessWalkway({
-      THREE, KAMPUNG_V_ROADS, KAMPUNG_H_ROADS, KAMPUNG_CENTER_V_ROAD, KOS_COMPLEX_BOUNDS, KOS_FRONTAGE_WALKWAY_Z, isInsideKosExclusion
+      THREE, KAMPUNG_V_ROADS, KAMPUNG_H_ROADS, KAMPUNG_CENTER_V_ROAD, KAMPUNG_ROAD_W,
+      KAMPUNG_MAP_BOUNDS, KOS_FRONTAGE_WALKWAY_Z, isInsideKosExclusion, isNpcGroundStepBlocked
     });
 
     function pickKampungRoadTarget() {
+      const sidewalkOffset = KAMPUNG_ROAD_W / 2 + 0.6;
       if (Math.random() < 0.62) {
         const roadX = pick(KAMPUNG_V_ROADS);
-        const sideOffset = roadX === -23.2 ? -0.82 : roadX === 25.2 ? 0.82 : pick([-0.82, 0.82]);
+        const sideOffset = roadX === -23.2 ? -sidewalkOffset : roadX === 25.2 ? sidewalkOffset : pick([-sidewalkOffset, sidewalkOffset]);
         const target = new THREE.Vector3(roadX + sideOffset, 0.08, rand(KAMPUNG_MAP_BOUNDS.minZ + 3, 11.9));
         if (isInsideKosExclusion(target, 0.38)) target.x = target.x < GANG_CENTER_X ? KOS_COMPLEX_BOUNDS.minX - 0.85 : KOS_COMPLEX_BOUNDS.maxX + 0.85;
         return target;
       }
       const roadZ = pick(KAMPUNG_H_ROADS);
-      const target = new THREE.Vector3(rand(KAMPUNG_MAP_BOUNDS.minX + 3, KAMPUNG_MAP_BOUNDS.maxX - 3), 0.08, roadZ + pick([-0.78, 0.78]));
+      const sideOffset = roadZ - sidewalkOffset < KAMPUNG_MAP_BOUNDS.minZ ? sidewalkOffset : pick([-sidewalkOffset, sidewalkOffset]);
+      const target = new THREE.Vector3(rand(KAMPUNG_MAP_BOUNDS.minX + 3, KAMPUNG_MAP_BOUNDS.maxX - 3), 0.08, roadZ + sideOffset);
       if (isInsideKosExclusion(target, 0.38)) target.z = KOS_COMPLEX_BOUNDS.minZ - 0.85;
       return target;
     }
@@ -662,13 +667,17 @@
         const plot = pick(nearestShops);
         if (reserveBusinessCustomerSlot(plot, v)) {
           const target = getBusinessCustomerPoint(plot, v);
-          v.walkQueue = getKampungBusinessWalkway(v.mesh.position, target);
-          v.businessVisit = { plotId: plot.id, phase: 'approach', wait: 0 };
-          v.activity = 'walk';
-          v.role = 'Belanja Warung';
-          v.speed = rand(1.8, 2.5);
-          v.routineTimer = 120;
-          return;
+          const route = getKampungBusinessWalkway(v.mesh.position, target, v);
+          if (route.length) {
+            v.walkQueue = route;
+            v.businessVisit = { plotId: plot.id, phase: 'approach', wait: 0 };
+            v.activity = 'walk';
+            v.role = 'Belanja Warung';
+            v.speed = rand(1.8, 2.5);
+            v.routineTimer = 120;
+            return;
+          }
+          releaseBusinessCustomerSlot(v);
         }
       }
       if (v.businessVisit) releaseBusinessCustomerSlot(v);
@@ -686,7 +695,7 @@
         pickKampungRoadTarget()
       ];
       const tgt = targets[(daySeed + Math.floor(Math.random() * targets.length)) % targets.length];
-      v.walkQueue = getKampungBusinessWalkway(v.mesh.position, tgt);
+      v.walkQueue = getKampungBusinessWalkway(v.mesh.position, tgt, v);
       if (hour >= 5.5 && hour < 8.5 && Math.random() < 0.45) {
         v.activity = 'jog'; v.role = 'Jogging Pagi'; v.speed = 3.5;
       } else if (hour >= 18.5 || hour < 5.0) {
@@ -733,7 +742,13 @@
           const moved = v.mesh.position.distanceTo(v.lastPos);
           if (moved < 0.008) {
             v.stuckTimer += dt;
-            if (v.stuckTimer > 2.5) { v.walkQueue = []; releaseBusinessCustomerSlot(v); v.businessVisit = null; v.stuckTimer = 0; }
+            if (v.stuckTimer > 2.5) {
+              const destination = v.walkQueue[v.walkQueue.length - 1];
+              const reroute = getKampungBusinessWalkway(v.mesh.position, destination, v);
+              if (reroute.length) v.walkQueue = reroute;
+              else { v.walkQueue = []; releaseBusinessCustomerSlot(v); v.businessVisit = null; }
+              v.stuckTimer = 0;
+            }
           } else v.stuckTimer = 0;
           v.lastPos.copy(v.mesh.position);
         }
@@ -777,17 +792,30 @@
 
     function updatePakSlamet(npc, dt) {
       const hour = getDayMinutes(state.gameMinutes) / 60;
-      const goingHome = hour >= 18 || hour < 6;
+      const isWorkingHours = hour >= 6 && hour < 18;
+      const goingHome = !isWorkingHours;
       const home = getPakSlametHomePosition();
       const post = new THREE.Vector3(10.2, 0.14, 11.2);
       if (npc.slametGoingHome !== goingHome) {
-        npc.slametGoingHome = goingHome;
-        npc.mesh.visible = true;
-        npc.walkQueue = goingHome
-          ? [new THREE.Vector3(25.4, 0.08, 11.2), new THREE.Vector3(25.4, 0.08, home.z), home]
-          : [new THREE.Vector3(home.x, 0.08, 11.2), new THREE.Vector3(25.4, 0.08, 11.2), post];
-        npc.speed = 2.15;
+        if (state.simSeconds >= (npc.slametRouteRetryAt || 0)) {
+          const alreadyAtPost = npc.slametGoingHome === null &&
+            Math.hypot(npc.mesh.position.x - post.x, npc.mesh.position.z - post.z) < 0.2;
+          const route = alreadyAtPost && !goingHome
+            ? []
+            : getKampungBusinessWalkway(npc.mesh.position, goingHome ? home : post, npc);
+          if (route.length || (alreadyAtPost && !goingHome)) {
+            npc.slametGoingHome = goingHome;
+            npc.mesh.visible = true;
+            npc.walkQueue = route;
+            npc.speed = 2.15;
+            npc.slametRouteRetryAt = 0;
+          } else {
+            npc.slametRouteRetryAt = state.simSeconds + 1;
+            return;
+          }
+        } else return;
       }
+      if (npc.slametGoingHome !== goingHome) return;
       if (goingHome && !npc.mesh.visible) return;
       if (!goingHome && npc.mesh.visible === false) npc.mesh.visible = true;
       if (npc.walkQueue.length) {
@@ -1014,6 +1042,7 @@
       } else if (amount >= 0) {
         state.totalIncome += amount;
         state.monthlyRev += amount;
+        if (category === 'rev') state.monthlyTaxableRevenue += amount;
         if (category === 'work') state.monthlyWorkRev += amount;
       } else {
         state.totalExpense += Math.abs(amount);
@@ -1141,7 +1170,11 @@
       }
       if (!npc.leaving) {
         npc.leaving = true;
-        npc.walkQueue = [new THREE.Vector3(SPAWN_SIDEWALK_WEST_X, 0.08, 11.2)];
+        npc.walkQueue = buildExteriorWaypoints(
+          npc.mesh.position,
+          new THREE.Vector3(SPAWN_SIDEWALK_WEST_X, 0.08, 11.2),
+          npc
+        );
         return;
       }
       removeNpcCleanly(npc);
@@ -1155,7 +1188,11 @@
       });
       collector.isDebtCollector = true;
       collector.mesh.position.set(SPAWN_SIDEWALK_WEST_X, 0.08, 11.2);
-      collector.walkQueue = buildExteriorWaypoints(collector.mesh.position, new THREE.Vector3(10.2, 0.08, 11.2));
+      collector.walkQueue = buildExteriorWaypoints(
+        collector.mesh.position,
+        new THREE.Vector3(10.2, 0.08, 11.2),
+        collector
+      );
       collector.speed = 2.0;
       scene.add(collector.mesh);
       state.npcs.push(collector);
@@ -2802,10 +2839,13 @@
             ];
             thief.stolenPhase = 'escape';
             state.theftCount += 1;
-            state.reputation = Math.max(2.0, +(state.reputation - 0.25).toFixed(2));
             const victim = rm.tenant?.name || `Kamar ${rm.label}`;
+            rm.motorTheftPending = Boolean(rm.tenant);
+            rm.motorTheftCompensation = rm.motorTheftPending ? MOTOR_THEFT_COMPENSATION : 0;
             addGroupMessage('Pak Slamet (Penjaga)', `🚨 LAPORAN MOTOR HILANG! Motor penghuni ${victim} (${rm.label}) baru saja dibawa kabur maling! Bangun Pos Security & rekrut satpam segera!`, 'them');
-            if (rm.tenant) addPrivateMessage(rm.tenant, 'Pak/Bu Juragan!! Motor saya barusan hilang dicuri di parkiran 😭 Tolong bangun Pos Security & pasang portal ya!');
+            if (rm.tenant) {
+              addPrivateMessage(rm.tenant, `Pak/Bu Juragan, motor saya hilang dicuri 😭 Mohon ganti rugi Rp ${fmtRp(MOTOR_THEFT_COMPENSATION)}. Saya akan menunggu keputusan Bapak/Ibu di WhatsApp.`);
+            }
             showToast(`🚨 Motor ${victim} (${rm.label}) hilang dicuri maling!`, 'danger');
             audio.warn();
             updateHUD();
@@ -2830,6 +2870,35 @@
           state.activeThief = null;
         }
       }
+    }
+
+    function resolveMotorTheft(roomLabel, compensate) {
+      const rm = state.rooms.find((room) => room.label === roomLabel);
+      if (!rm?.motorTheftPending || !rm.tenant) return;
+
+      const tenant = rm.tenant;
+      const compensation = Math.max(0, Number(rm.motorTheftCompensation) || MOTOR_THEFT_COMPENSATION);
+      if (compensate && state.money < compensation) {
+        showToast(`Kas KosBank tidak cukup. Kompensasi perlu Rp ${fmtRp(compensation)}.`, 'warn');
+        return;
+      }
+
+      rm.motorTheftPending = false;
+      rm.motorTheftCompensation = 0;
+      if (compensate) {
+        recordTransaction(-compensation, `Kompensasi motor hilang ${tenant.name} (${rm.label})`, 'expense', 'opex');
+        addPrivateMessage(tenant, `Saya mengganti rugi motor sebesar Rp ${fmtRp(compensation)}.`, 'me');
+        addPrivateMessage(tenant, 'Terima kasih sudah mengganti rugi motor saya, Pak/Bu. Saya tetap tinggal di kos ini 🙏');
+        showToast(`Kompensasi Rp ${fmtRp(compensation)} telah dibayar kepada ${tenant.name}.`, 'success');
+        updateHUD();
+        renderPhoneIfOpen();
+        scheduleAutoSave();
+        return;
+      }
+
+      addPrivateMessage(tenant, 'Maaf, saya tidak memberi kompensasi atas motor yang hilang.', 'me');
+      evictTenant(rm, 'karena motor yang hilang tidak mendapat kompensasi', { reputationAfter: 2.0 });
+      scheduleAutoSave();
     }
 
     function warnTenant(rm) {
@@ -2869,10 +2938,13 @@
         state.reputation = Math.min(5.0, +(state.reputation + 0.03).toFixed(2));
         showToast(`✅ ${t.name} (${rm.label}) sudah ditegur.`, 'success');
         if (state.selectedNpc === t) showNpcCard(t);
+      } else {
+        addPrivateMessage(t, 'Mohon jaga kebersihan, ketertiban, dan kenyamanan kos ya. Saya mengingatkan agar aturan bersama tetap dijaga 🙏', 'me');
+        showToast(`Teguran umum dikirim kepada ${t.name} lewat WhatsApp.`, 'success');
       }
     }
 
-    function evictTenant(rm, departureReason = '') {
+    function evictTenant(rm, departureReason = '', { reputationAfter } = {}) {
       if (!rm || !rm.tenant) return;
       const t = rm.tenant;
       // Usir pasangan sekalian jika ada
@@ -2909,6 +2981,8 @@
       t.speed = 2.4;
       t.walkQueue = buildPathToGate(rm, t.mesh.position);
       state.evictingNPCs.push(t);
+      rm.motorTheftPending = false;
+      rm.motorTheftCompensation = 0;
       rm.tenant = null;
       updateDailyMissionProgress();
 
@@ -2918,7 +2992,9 @@
       showToast(departureReason
         ? `🚪 ${t.name} memutuskan pindah dari ${rm.label}.`
         : `🚪 ${t.name} diusir keluar dari ${rm.label}.`, 'danger');
-      state.reputation = Math.max(2.5, +(state.reputation - 0.05).toFixed(2));
+      state.reputation = Number.isFinite(reputationAfter)
+        ? Math.max(0, Math.min(5, reputationAfter))
+        : Math.max(2.5, +(state.reputation - 0.05).toFixed(2));
       if (state.selectedNpc === t) document.getElementById('npc-card')?.classList.add('hidden');
       updateHUD();
       renderPhoneIfOpen();

@@ -373,7 +373,9 @@
           trashCooldownUntilSec: 0,
           cleaningActive: false,
           parkedMoto: null,
-          motoSlotIdx: -1
+          motoSlotIdx: -1,
+          motorTheftPending: false,
+          motorTheftCompensation: 0
         });
       }
 

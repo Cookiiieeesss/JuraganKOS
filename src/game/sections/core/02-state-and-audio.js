@@ -96,6 +96,8 @@
       totalIncome: 0,
       totalExpense: 0,
       monthlyRev: 0,
+      monthlyTaxableRevenue: 0,
+      taxDue: 0,
       monthlyWorkRev: 0,
       monthlyOpex: 0,
       monthlyCapex: 0,

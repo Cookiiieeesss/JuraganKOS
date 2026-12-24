@@ -139,7 +139,6 @@
       document.getElementById('map-close-btn')?.addEventListener('click', closeMapModal);
       document.getElementById('map-ok-btn')?.addEventListener('click', closeMapModal);
 
-      document.getElementById('btn-collect-rent')?.addEventListener('click', () => openRentModal(false));
       document.getElementById('rent-close-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-later-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-collect-btn')?.addEventListener('click', collectPendingRent);
@@ -226,8 +225,10 @@
         const ro = new ResizeObserver(() => syncHudSafeBounds());
         const ht = document.getElementById('hud-top');
         const hb = document.getElementById('hud-bottom');
+        const debtSummaryHud = document.getElementById('hud-debt-summary');
         if (ht) ro.observe(ht);
         if (hb) ro.observe(hb);
+        if (debtSummaryHud) ro.observe(debtSummaryHud);
       }
 
       // Raycasting klik & tap bersih (mengabaikan drag pan & saat Menu Utama aktif)

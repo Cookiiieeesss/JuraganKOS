@@ -10,9 +10,14 @@
       const phoneInputFocused = state.phoneOpen && phoneShell?.contains(activeElement)
         && (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement);
       if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
-      const topH = topEl && !topEl.classList.contains('hidden') ? Math.ceil(topEl.getBoundingClientRect().bottom + 8) : 76;
+      const topH = topEl && !topEl.classList.contains('hidden')
+        ? Math.ceil(Math.max(
+          topEl.getBoundingClientRect().bottom,
+          document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0
+        ) + 8)
+        : 76;
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
-      const topSafe = Math.max(54, Math.min(200, topH));
+      const topSafe = Math.max(54, Math.min(260, topH));
       const botSafe = Math.max(54, Math.min(200, botH));
       document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
       document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
@@ -110,8 +115,11 @@
       const repEl = document.getElementById('hud-rep');
       if (repEl) repEl.textContent = state.reputation.toFixed(1);
 
-      const monthlyDebtEl = document.getElementById('hud-monthly-debt');
-      if (monthlyDebtEl) monthlyDebtEl.textContent = 'Rp ' + fmtRp(getMonthlyDebtDue());
+      const monthlyPaymentEl = document.getElementById('hud-monthly-payment');
+      const monthlyTaxDue = getMonthlyTaxDue();
+      if (monthlyPaymentEl) monthlyPaymentEl.textContent = 'Rp ' + fmtRp(getMonthlyDebtDue() + monthlyTaxDue);
+      const monthlyTaxEl = document.getElementById('hud-tax-due');
+      if (monthlyTaxEl) monthlyTaxEl.textContent = 'Rp ' + fmtRp(monthlyTaxDue);
       const totalDebtEl = document.getElementById('hud-total-debt');
       if (totalDebtEl) totalDebtEl.textContent = 'Rp ' + fmtRp(getTotalOutstandingDebt());
       const dEl = document.getElementById('hud-day');
@@ -137,16 +145,6 @@
           promoPill.classList.remove('hidden');
           promoTxt.textContent = `${state.activePromos.length} Promo • ${Math.ceil(state.activePromos[0].left)}d`;
         } else promoPill.classList.add('hidden');
-      }
-
-      const collectBtn = document.getElementById('btn-collect-rent');
-      const collectAmt = document.getElementById('hud-collect-amt');
-      if (collectBtn && collectAmt) {
-        const pendingTotal = getPendingRentTotal();
-        if (pendingTotal > 0) {
-          collectBtn.classList.remove('hidden');
-          collectAmt.textContent = `Rp ${fmtRp(pendingTotal)}`;
-        } else collectBtn.classList.add('hidden');
       }
 
       // Titik status pada tombol Blok A-E
@@ -184,7 +182,6 @@
     }
 
     function updateRoomLabels() {
-      updateRentBillPopups();
       const layer = document.getElementById('room-labels-layer');
       if (!layer) return;
       const topEl = document.getElementById('hud-top');
@@ -192,6 +189,13 @@
       const minY = (topEl ? topEl.getBoundingClientRect().bottom : 60) + 26;
       const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
 
+      const pendingByRoom = new Map();
+      state.pendingRentBills.forEach((bill) => {
+        const entry = pendingByRoom.get(bill.roomLabel) || { amount: 0, count: 0 };
+        entry.amount += Number(bill.amount) || 0;
+        entry.count++;
+        pendingByRoom.set(bill.roomLabel, entry);
+      });
       const selRooms = state.rooms.filter((r) => r.blockId === state.selectedBlockId);
       while (layer.children.length > selRooms.length) layer.lastChild.remove();
       const projVec = new THREE.Vector3();
@@ -202,6 +206,10 @@
         if (!el) {
           el = document.createElement('button');
           el.className = 'room-tag';
+          const label = document.createElement('span');
+          const rent = document.createElement('span');
+          rent.className = 'room-tag-rent hidden';
+          el.append(label, rent);
           layer.appendChild(el);
         }
         projVec.set(rm.cx, FLOOR_Y + 3.1, rm.blockZ + 0.5);
@@ -212,15 +220,27 @@
         if (sx < 40 || sx > window.innerWidth - 40 || sy < minY || sy > maxY) { el.style.display = 'none'; return; }
         el.style.display = 'block';
         const hasWarn = rm.guestViolation || rm.trashPiles.length > 0;
-        el.className = hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
-        el.textContent = rm.tenant
-          ? `${rm.label} • ${getTenantSatisfaction(rm)}%${hasWarn ? ' ⚠️' : ''}`
-          : `${rm.label} • Kosong`;
-        el.title = rm.tenant
-          ? `${rm.label} · ${rm.tenant.name} · Kepuasan menempati kos ${getTenantSatisfaction(rm)}%`
-          : `${rm.label} · Kosong`;
+        const pendingRent = pendingByRoom.get(rm.label);
+        const hasPendingRent = Boolean(pendingRent && pendingRent.amount > 0);
+        const roomName = el.children[0];
+        const rentAmount = el.children[1];
+        el.className = hasPendingRent ? 'room-tag rent-due' : hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+        roomName.textContent = hasPendingRent
+          ? `${rm.label} • COLLECT`
+          : rm.tenant
+            ? `${rm.label} • ${getTenantSatisfaction(rm)}%${hasWarn ? ' ⚠️' : ''}`
+            : `${rm.label} • Kosong`;
+        rentAmount.textContent = hasPendingRent ? `Rp ${fmtRp(pendingRent.amount)}` : '';
+        rentAmount.classList.toggle('hidden', !hasPendingRent);
+        el.title = hasPendingRent
+          ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap sekali untuk collect Rp ${fmtRp(pendingRent.amount)}`
+          : rm.tenant
+            ? `${rm.label} · ${rm.tenant.name} · Kepuasan menempati kos ${getTenantSatisfaction(rm)}%`
+            : `${rm.label} · Kosong`;
+        el.setAttribute('aria-label', el.title);
         el.onclick = () => {
-          if (rm.tenant) showNpcCard(rm.tenant);
+          if (hasPendingRent) collectPendingRent(rm.label);
+          else if (rm.tenant) showNpcCard(rm.tenant);
           else { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); }
         };
         items.push({ el, sx, sy });
@@ -230,84 +250,6 @@
       for (const item of items) {
         item.el.style.left = `${item.sx}px`;
         item.el.style.top = `${item.sy}px`;
-      }
-    }
-
-    function updateRentBillPopups() {
-      const layer = document.getElementById('rent-bill-layer');
-      if (!layer) return;
-
-      const byRoom = new Map();
-      state.pendingRentBills.forEach((bill) => {
-        const key = bill.roomLabel;
-        const entry = byRoom.get(key) || { roomLabel: key, amount: 0, count: 0 };
-        entry.amount += Number(bill.amount) || 0;
-        entry.count++;
-        byRoom.set(key, entry);
-      });
-
-      const bills = Array.from(byRoom.values());
-      if (state.menuOpen || bills.length === 0) {
-        layer.classList.add('hidden');
-        while (layer.firstChild) layer.firstChild.remove();
-        return;
-      }
-
-      layer.classList.remove('hidden');
-      const topEl = document.getElementById('hud-top');
-      const botEl = document.getElementById('hud-bottom');
-      const minY = (topEl ? topEl.getBoundingClientRect().bottom : 60) + 32;
-      const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 12;
-      const projectPosition = new THREE.Vector3();
-      const roomsByLabel = new Map(state.rooms.map((room) => [room.label, room]));
-      const items = [];
-
-      while (layer.children.length > bills.length) layer.lastChild.remove();
-      bills.forEach((bill, index) => {
-        let el = layer.children[index];
-        if (!el) {
-          el = document.createElement('div');
-          el.className = 'rent-bill-popup';
-          const roomLabel = document.createElement('span');
-          const amount = document.createElement('span');
-          amount.className = 'rent-bill-popup-amount';
-          el.append(roomLabel, amount);
-          layer.appendChild(el);
-        }
-
-        const room = roomsByLabel.get(bill.roomLabel);
-        if (!room) {
-          el.style.display = 'none';
-          return;
-        }
-        projectPosition.set(room.cx, FLOOR_Y + 4.0, room.blockZ + 0.5).project(camera);
-        if (projectPosition.z > 1 || projectPosition.z < -1) {
-          el.style.display = 'none';
-          return;
-        }
-        const sx = (projectPosition.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-projectPosition.y * 0.5 + 0.5) * window.innerHeight;
-        if (sx < 70 || sx > window.innerWidth - 70 || sy < minY || sy > maxY) {
-          el.style.display = 'none';
-          return;
-        }
-
-        el.style.display = 'flex';
-        el.children[0].textContent = `Tagihan Kamar ${bill.roomLabel}`;
-        el.children[1].textContent = `${bill.count > 1 ? `${bill.count} minggu • ` : ''}Rp ${fmtRp(bill.amount)}`;
-        el.title = `${bill.count} tagihan mingguan untuk Kamar ${bill.roomLabel}`;
-        items.push({ el, sx, sy });
-      });
-
-      items.sort((a, b) => a.sx - b.sx);
-      for (let i = 0; i < items.length; i++) {
-        for (let j = i - 1; j >= 0; j--) {
-          if (Math.abs(items[i].sx - items[j].sx) < 148 && Math.abs(items[i].sy - items[j].sy) < 44) {
-            items[i].sy = Math.max(minY + 44, items[j].sy - 44);
-          }
-        }
-        items[i].el.style.left = `${items[i].sx}px`;
-        items[i].el.style.top = `${items[i].sy}px`;
       }
     }
 
@@ -355,25 +297,34 @@
       const hb = document.getElementById('npc-habit-box');
       const ht = document.getElementById('npc-habit-title');
       const hd = document.getElementById('npc-habit-desc');
-      if (rm && rm.tenant === npc && (rm.guestViolation || rm.trashPiles.length > 0 || rm.cleaningActive)) {
+      if (rm && rm.tenant === npc) {
+        const hasGuestViolation = Boolean(rm.guestNpc || rm.guestViolation);
+        const hasTenantIssue = Boolean(hasGuestViolation || rm.trashPiles.length > 0 || rm.cleaningActive);
         hb.classList.remove('hidden');
-        if (rm.guestViolation && rm.trashPiles.length > 0) {
+        if (hasGuestViolation && rm.trashPiles.length > 0) {
           ht.textContent = '⚠️ Bawa Pasangan & Sampah Menumpuk!';
           hd.textContent = rm.cleaningActive
             ? `Penyewa sedang membawa sampah ke Trash Center Blok ${rm.blockId}. Tegur soal pasangan atau Usir.`
             : 'Tegur agar pasangan pulang + sampah dibersihkan, atau Usir.';
-        } else if (rm.guestViolation) {
+        } else if (hasGuestViolation) {
           ht.textContent = '⚠️ Membawa Pasangan ke Teras!';
           hd.textContent = 'Tegur agar pasangan keluar & minta maaf di WA, atau Usir.';
         } else if (rm.cleaningActive) {
           ht.textContent = `🗑️ Sampah diangkut ke Trash Center Blok ${rm.blockId}`;
-          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok.`;
+          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok. Anda tetap bisa mengirim teguran umum via WhatsApp.`;
         } else {
-          ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
-          hd.textContent = 'Tegur agar penghuni menyapu bersih semua sampah sekarang, atau Usir.';
+          if (rm.trashPiles.length > 0) {
+            ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
+            hd.textContent = 'Tegur agar penghuni menyapu bersih semua sampah sekarang, atau Usir.';
+          } else {
+            ht.textContent = '💬 Tegur Penyewa';
+            hd.textContent = 'Kirim pengingat umum tentang kebersihan dan ketertiban melalui WhatsApp.';
+          }
         }
         const warnButton = document.getElementById('npc-warn-btn');
-        warnButton.classList.toggle('hidden', rm.cleaningActive && !rm.guestViolation);
+        warnButton.classList.remove('hidden');
+        warnButton.classList.toggle('col-span-2', !hasTenantIssue);
+        document.getElementById('npc-evict-btn').classList.toggle('hidden', !hasTenantIssue);
         warnButton.onclick = () => warnTenant(rm);
         document.getElementById('npc-evict-btn').onclick = () => evictTenant(rm);
       } else {
@@ -891,6 +842,12 @@
 
         const ch = state.chats.find((chat) => chat.id === state.activeChatId) || state.chats[0];
         if (!ch) return;
+        const motorTheftRoom = !ch.isGroup
+          ? state.rooms.find((room) => room.motorTheftPending && room.tenant?.id === ch.id)
+          : null;
+        const motorTheftCompensation = motorTheftRoom
+          ? Math.max(0, Number(motorTheftRoom.motorTheftCompensation) || MOTOR_THEFT_COMPENSATION)
+          : 0;
         ch.unread = 0;
         if (ch.id === 'developer-support' && !ch.developerMessageRead) {
           ch.developerMessageRead = true;
@@ -923,6 +880,13 @@
                     <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? '<span class="text-[#53bdeb]">✓✓</span>' : ''}</div>
                   </div>`).join('')}
             </div>
+            ${motorTheftRoom ? `<div class="shrink-0 border-t border-amber-200 bg-amber-50 px-2 py-2">
+              <div class="mb-1.5 text-[10px] font-bold text-amber-950">Pilih tanggapan untuk kerugian motor: Rp ${fmtRp(motorTheftCompensation)}</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button data-motor-theft-compensate="${escapeHtml(motorTheftRoom.label)}" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500">Ganti Rugi</button>
+                <button data-motor-theft-decline="${escapeHtml(motorTheftRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Biarkan Pindah</button>
+              </div>
+            </div>` : ''}
             ${ch.id === 'developer-support' ? '<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">Pilih balasan di pesan developer di atas.</div>' : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
               <div class="flex items-center gap-1.5">
                 <input id="wa-input" type="text" placeholder="Ketik pesan" class="min-w-0 flex-1 rounded-full border border-[#e9edef] bg-white px-3.5 py-2.5 text-[12px] text-[#111b21] outline-none placeholder:text-[#667781]" />
@@ -933,6 +897,12 @@
 
         document.querySelectorAll('[data-dev-support-later]').forEach((button) => {
           button.onclick = () => sendDeveloperSupportLater(ch);
+        });
+        document.querySelectorAll('[data-motor-theft-compensate]').forEach((button) => {
+          button.onclick = () => resolveMotorTheft(button.dataset.motorTheftCompensate, true);
+        });
+        document.querySelectorAll('[data-motor-theft-decline]').forEach((button) => {
+          button.onclick = () => resolveMotorTheft(button.dataset.motorTheftDecline, false);
         });
 
         document.getElementById('wa-back').onclick = () => {

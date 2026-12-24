@@ -1,8 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
 import { loadGameSource } from './load-game-source.mjs';
 
 const { combined: source, runtime: gameSource, facilities: facilityMesh, walkway: walkwaySource } = await loadGameSource();
+const { createKampungBusinessWalkway, createNpcObstacleDetourPlanner } = await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(walkwaySource)}`);
+const kampungRoadXs = [-73.2, -48.2, -23.2, 1, 25.2, 50.2, 75.2];
+const kampungRoadZs = [-35.4, -60.4, -85.4, -109.4];
+const kampungMapBounds = { minX: -75.8, maxX: 77.8, minZ: -111.4, maxZ: 12.7 };
+const kosCollisionBoxes = [
+  { minX: -21.6, maxX: 23.6, minZ: -33.8, maxZ: 10.1 },
+  { minX: 6.1, maxX: 9.1, minZ: 5.4, maxZ: 8.2 },
+  { minX: 19.6, maxX: 21.6, minZ: -31.5, maxZ: -29.5 }
+];
+
+function isInsideKos(pos, pad = 0) {
+  return kosCollisionBoxes.some((box) =>
+    pos.x > box.minX - pad && pos.x < box.maxX + pad &&
+    pos.z > box.minZ - pad && pos.z < box.maxZ + pad
+  );
+}
+
+function createWalkway(isNpcGroundStepBlocked = () => false) {
+  return createKampungBusinessWalkway({
+    THREE: { Vector3 },
+    KAMPUNG_V_ROADS: kampungRoadXs.filter((x) => x !== 1),
+    KAMPUNG_H_ROADS: kampungRoadZs,
+    KAMPUNG_CENTER_V_ROAD: 1,
+    KAMPUNG_ROAD_W: 4,
+    KAMPUNG_MAP_BOUNDS: kampungMapBounds,
+    KOS_FRONTAGE_WALKWAY_Z: 12.15,
+    isInsideKosExclusion: isInsideKos,
+    isNpcGroundStepBlocked
+  });
+}
 
 test('game source is grouped by feature folders and assembled through the runtime manifest', async () => {
   const { html, entry } = await loadGameSource();
@@ -17,6 +48,8 @@ test('game source is grouped by feature folders and assembled through the runtim
 test('NPC ground movement checks static geometry and rotated plot footprints', () => {
   assert.match(source, /function cacheNpcEnvironmentCollisionBoxes\(\)/);
   assert.match(source, /function isNpcGroundStepBlocked\(actor, from, to, allowedPlotId = null, mover = actor\?\.mesh\)/);
+  assert.match(source, /const hit = new THREE\.Mesh\(new THREE\.BoxGeometry\(0\.68, 1\.85, 0\.68/);
+  assert.match(source, /const bodyRadius = mover !== actor\?\.mesh \? 0\.62 : 0\.34/);
   assert.match(source, /plot\.id === allowedPlotId \|\| plot\.mergedInto/);
   assert.match(source, /function moveNpcTowardPoint\(actor, target, dt, speed = actor\.speed, allowedPlotId = null, mover = actor\.mesh\)/);
   assert.match(source, /cacheNpcEnvironmentCollisionBoxes\(\);\s*initNPCsAndTraffic\(\)/);
@@ -26,9 +59,15 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.ok(source.includes('const candidates = mover !== actor?.mesh ? [direct] : ['));
   assert.match(source, /sideX \* detourStep/);
   assert.match(source, /if \(mover !== actor\?\.mesh\) \{\s*const vehicles = \[/);
-  assert.doesNotMatch(source, /const actors = new Set\(\[\s*\.\.\.\(state\.npcs/);
   assert.match(source, /if \(isNonTenantNpc\(actor\)\) \{[\s\S]{0,450}KOS_EXCLUSION_BOXES/);
   assert.doesNotMatch(source, /if \(pos\.z > 12\.15 && pos\.z < 24\.5\)/);
+});
+
+test('moving actors and vehicles are excluded from static NPC collision snapshots', () => {
+  assert.match(source, /g\.userData = \{ wheels, hlMat, tlMat, headlightMaterial: hlMat, npcCollisionIgnore: true \}/);
+  assert.match(source, /g\.userData\.npcCollisionIgnore = true/);
+  assert.match(source, /root\.userData\.npcCollisionIgnore = true/);
+  assert.match(source, /parent\.userData\?\.npcCollisionIgnore/);
 });
 
 test('kampung residents can roam the full road grid while Kos remains private', () => {
@@ -58,11 +97,140 @@ test('business facades have doors and windows shaped for each use', () => {
 });
 
 test('kampung walking routes go around the Kos boundary instead of stalling at its frontage', () => {
-  const route = walkwaySource;
-  assert.match(route, /if \(!isInsideKosExclusion\(point, 0\.72\)\) intersections\.push\(point\)/);
-  assert.match(route, /const routeAroundKos = \(a, b\) =>/);
-  assert.match(route, /const corners = \[/);
-  assert.match(route, /safePoints\.push\(\.\.\.routeAroundKos\(cursor, point\)\)/);
+  assert.match(walkwaySource, /const sidewalkOffset = KAMPUNG_ROAD_W \/ 2 \+ 0\.6/);
+  assert.match(walkwaySource, /if \(isInsideKosExclusion\(point, 0\.62\)\) return false/);
+  assert.match(walkwaySource, /isNpcGroundStepBlocked\(actor, segmentStart, segmentEnd\)/);
+  assert.match(source, /const sideOffset = roadX === -23\.2 \? -sidewalkOffset/);
+  assert.match(source, /roadZ \+ sideOffset/);
+});
+
+test('exterior pedestrian targets follow the marked sidewalk lanes, not road centers', () => {
+  assert.match(source, /const PERIM_W = -25\.8/);
+  assert.match(source, /const PERIM_E = 27\.8/);
+  assert.match(source, /const PERIM_N = -38\.0/);
+  assert.match(source, /function buildExteriorWaypoints\(from, to, actor = null\)\s*\{\s*return getKampungBusinessWalkway\(from, to, actor\)/);
+  assert.match(source, /getKampungBusinessWalkway\(npc\.mesh\.position, goingHome \? home : post, npc\)/);
+  assert.match(source, /function createKampungBusinessWalkway[\s\S]{0,420}const sidewalkOffset = KAMPUNG_ROAD_W \/ 2 \+ 0\.6/);
+});
+
+test('the west-to-east frontage route stays on the marked sidewalks', () => {
+  const route = createWalkway()(
+    new Vector3(-75.8, 0.08, 12.15),
+    new Vector3(77.8, 0.08, -38)
+  );
+  const sidewalkOffset = 2.6;
+  const sidewalkXs = kampungRoadXs.flatMap((x) => [x - sidewalkOffset, x + sidewalkOffset]);
+  const sidewalkZs = [...kampungRoadZs.flatMap((z) => [z - sidewalkOffset, z + sidewalkOffset]), 12.15];
+
+  assert.ok(route.length > 0);
+  assert.ok(route.at(-1).distanceTo(new Vector3(77.8, 0.08, -38)) < 0.001);
+  for (const point of route) {
+    assert.ok(
+      sidewalkXs.some((x) => Math.abs(point.x - x) < 0.001) ||
+      sidewalkZs.some((z) => Math.abs(point.z - z) < 0.001),
+      `Waypoint (${point.x}, ${point.z}) left the marked sidewalk route`
+    );
+    assert.ok(!kampungRoadXs.some((x) => Math.abs(point.x - x) < 0.001));
+    assert.ok(!kampungRoadZs.some((z) => Math.abs(point.z - z) < 0.001));
+  }
+});
+
+test('villagers stay on sidewalk lanes and reroute around blocked buildings', () => {
+  const start = new Vector3(-70.3, 0.08, -98);
+  const destination = new Vector3(52.8, 0.08, -82.8);
+  const actor = { mesh: { position: start.clone() } };
+  const route = createWalkway((_, from, to) => {
+    const steps = Math.max(1, Math.ceil(from.distanceTo(to) / 0.2));
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const point = new Vector3(
+        from.x + (to.x - from.x) * progress,
+        0.08,
+        from.z + (to.z - from.z) * progress
+      );
+      if (isInsideKos(point, 0.38)) return true;
+    }
+    return false;
+  })(start, destination, actor);
+
+  assert.ok(route.length > 0);
+  assert.ok(route.at(-1).distanceTo(destination) < 0.001);
+  let previous = start;
+  const sidewalkOffset = 2.6;
+  const sidewalkXs = kampungRoadXs.flatMap((x) => [x - sidewalkOffset, x + sidewalkOffset]);
+  const sidewalkZs = [...kampungRoadZs.flatMap((z) => [z - sidewalkOffset, z + sidewalkOffset]), 12.15];
+  for (const point of route) {
+    assert.ok(
+      sidewalkXs.some((x) => Math.abs(point.x - x) < 0.001) ||
+      sidewalkZs.some((z) => Math.abs(point.z - z) < 0.001),
+      `Waypoint (${point.x}, ${point.z}) left the sidewalk network`
+    );
+    const steps = Math.max(1, Math.ceil(previous.distanceTo(point) / 0.2));
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const x = previous.x + (point.x - previous.x) * progress;
+      const z = previous.z + (point.z - previous.z) * progress;
+      assert.equal(isInsideKos(new Vector3(x, 0.08, z), 0.38), false);
+    }
+    previous = point;
+  }
+
+  const wall = { minX: 38, maxX: 42, minZ: -84, maxZ: -81 };
+  const blockedWalkway = createWalkway((_, from, to) => {
+    const steps = Math.max(1, Math.ceil(from.distanceTo(to) / 0.2));
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const x = from.x + (to.x - from.x) * progress;
+      const z = from.z + (to.z - from.z) * progress;
+      if (isInsideKos(new Vector3(x, 0.08, z), 0.38) ||
+          (x > wall.minX && x < wall.maxX && z > wall.minZ && z < wall.maxZ)) return true;
+    }
+    return false;
+  });
+  const blockedStart = new Vector3(27.8, 0.08, -82.8);
+  const blockedTarget = new Vector3(52.8, 0.08, -82.8);
+  const detour = blockedWalkway(blockedStart, blockedTarget, { mesh: { position: blockedStart.clone() } });
+  assert.ok(detour.length > 3);
+  previous = blockedStart;
+  for (const point of detour) {
+    const steps = Math.max(1, Math.ceil(previous.distanceTo(point) / 0.2));
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const x = previous.x + (point.x - previous.x) * progress;
+      const z = previous.z + (point.z - previous.z) * progress;
+      assert.equal(x > wall.minX && x < wall.maxX && z > wall.minZ && z < wall.maxZ, false);
+    }
+    previous = point;
+  }
+});
+
+test('shared NPC obstacle detours route around a wall instead of stalling at a waypoint', () => {
+  const wall = { minX: 0.8, maxX: 1.2, minZ: -0.65, maxZ: 0.65 };
+  const isBlocked = (_, from, to) => {
+    const steps = Math.max(1, Math.ceil(from.distanceTo(to) / 0.1));
+    for (let step = 0; step <= steps; step++) {
+      const progress = step / steps;
+      const x = from.x + (to.x - from.x) * progress;
+      const z = from.z + (to.z - from.z) * progress;
+      if (x > wall.minX - 0.34 && x < wall.maxX + 0.34 &&
+          z > wall.minZ - 0.34 && z < wall.maxZ + 0.34) return true;
+    }
+    return false;
+  };
+  const findDetour = createNpcObstacleDetourPlanner({
+    THREE: { Vector3 },
+    isNpcGroundStepBlocked: isBlocked
+  });
+  const start = new Vector3(0, 0.08, 0);
+  const target = new Vector3(3, 0.08, 0);
+  const route = findDetour({ mesh: { position: start } }, start, target);
+
+  assert.ok(route.length > 1);
+  let previous = start;
+  for (const point of route) {
+    assert.equal(isBlocked(null, previous, point), false);
+    previous = point;
+  }
 });
 
 test('NPC traffic avoids the highway lanes and keeps opposite kampung directions separated', () => {
@@ -71,8 +239,7 @@ test('NPC traffic avoids the highway lanes and keeps opposite kampung directions
   assert.match(source, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.15\)/);
   assert.match(source, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 14\.95\)/);
   assert.match(source, /wouldOverlap\(other\.mesh\.position, 1\.3\)/);
-  assert.match(walkwaySource, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, KOS_FRONTAGE_WALKWAY_Z\]/);
-  assert.doesNotMatch(walkwaySource, /const crossingRoads = \[\.\.\.KAMPUNG_H_ROADS, 9\.4/);
+  assert.match(walkwaySource, /horizontalLanes\.push\(KOS_FRONTAGE_WALKWAY_Z\)/);
 });
 
 test('tenant motorcycles and food couriers follow separate marked entrance paths', () => {

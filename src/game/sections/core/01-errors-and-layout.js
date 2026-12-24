@@ -27,6 +27,7 @@
      * 2. KONSTANTA GAME, KOORDINAT TATA LETAK (SESUAI REFERENSI), & HELPERS
      * ===================================================================== */
     const RAB_PER_ROOM = 42_000_000;
+    const MOTOR_THEFT_COMPENSATION = 14_000_000;
     const MAX_ROOMS_PER_BLOCK = 4;
     const MAX_KAVLING_PURCHASE_PRICE = 200_000_000;
     const BUILD_SECONDS = 60;
@@ -236,37 +237,14 @@
     }
 
     // Rute keliling jalan luar komplek kos (mencegah warga menabrak tembok kos / rumah)
-    const PERIM_W = -23.4;
-    const PERIM_E = 25.4;
-    const PERIM_N = -35.5;
+    const PERIM_W = -25.8;
+    const PERIM_E = 27.8;
+    const PERIM_N = -38.0;
     const KOS_FRONTAGE_WALKWAY_Z = 12.15;
     const PERIM_S = KOS_FRONTAGE_WALKWAY_Z;
 
-    function getPerimeterEdge(p) {
-      if (p.z >= 10.75) return 'S';
-      if (p.z <= -34.45) return 'N';
-      if (p.x <= -22.25) return 'W';
-      return 'E';
-    }
-
-    function buildExteriorWaypoints(from, to) {
-      const e1 = getPerimeterEdge(from);
-      const e2 = getPerimeterEdge(to);
-      if (e1 === e2) return [to.clone()];
-      const SW = new THREE.Vector3(PERIM_W, 0.08, PERIM_S);
-      const SE = new THREE.Vector3(PERIM_E, 0.08, PERIM_S);
-      const NW = new THREE.Vector3(PERIM_W, 0.04, PERIM_N);
-      const NE = new THREE.Vector3(PERIM_E, 0.04, PERIM_N);
-      const pair = `${e1}-${e2}`;
-      if (pair === 'S-W' || pair === 'W-S') return [SW, to.clone()];
-      if (pair === 'S-E' || pair === 'E-S') return [SE, to.clone()];
-      if (pair === 'N-W' || pair === 'W-N') return [NW, to.clone()];
-      if (pair === 'N-E' || pair === 'E-N') return [NE, to.clone()];
-      if (pair === 'S-N') return (from.x + to.x < 2) ? [SW, NW, to.clone()] : [SE, NE, to.clone()];
-      if (pair === 'N-S') return (from.x + to.x < 2) ? [NW, SW, to.clone()] : [NE, SE, to.clone()];
-      if (pair === 'W-E') return (from.z + to.z > -24) ? [SW, SE, to.clone()] : [NW, NE, to.clone()];
-      if (pair === 'E-W') return (from.z + to.z > -24) ? [SE, SW, to.clone()] : [NE, NW, to.clone()];
-      return [to.clone()];
+    function buildExteriorWaypoints(from, to, actor = null) {
+      return getKampungBusinessWalkway(from, to, actor);
     }
 
     // Rute mengikuti garis biru dalam komplek kos (memutari belakang Pos Security, tidak menabrak pos!)

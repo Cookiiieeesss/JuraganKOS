@@ -361,10 +361,13 @@
         guestCooldownUntilSec: rm.guestCooldownUntilSec || 0,
         trashCooldownUntilSec: rm.trashCooldownUntilSec || 0,
         cleaningActive: Boolean(rm.cleaningActive),
+        motorTheftPending: Boolean(rm.motorTheftPending),
+        motorTheftCompensation: Math.max(0, Number(rm.motorTheftCompensation) || 0),
         bankSeized: Boolean(rm.bankSeized),
         seizedValue: Math.max(0, Number(rm.seizedValue) || 0),
         trashCount: rm.trashPiles.length,
         tenant: rm.tenant ? {
+          chatId: rm.tenant.id,
           name: rm.tenant.name,
           gender: rm.tenant.gender,
           hijab: rm.tenant.hijab,
@@ -432,6 +435,8 @@
           totalIncome: state.totalIncome,
           totalExpense: state.totalExpense,
           monthlyRev: state.monthlyRev,
+          monthlyTaxableRevenue: state.monthlyTaxableRevenue,
+          taxDue: state.taxDue,
           monthlyWorkRev: state.monthlyWorkRev,
           monthlyOpex: state.monthlyOpex,
           monthlyCapex: state.monthlyCapex,
@@ -642,6 +647,10 @@
           state.totalIncome = Number(e.totalIncome || 0);
           state.totalExpense = Number(e.totalExpense || 0);
           state.monthlyRev = Number(e.monthlyRev || 0);
+          const monthlyTaxableRevenue = Number(e.monthlyTaxableRevenue);
+          state.monthlyTaxableRevenue = Number.isFinite(monthlyTaxableRevenue) ? Math.max(0, monthlyTaxableRevenue) : 0;
+          const taxDue = Number(e.taxDue);
+          state.taxDue = Number.isFinite(taxDue) ? Math.max(0, taxDue) : 0;
           state.monthlyWorkRev = Number(e.monthlyWorkRev || 0);
           state.monthlyOpex = Number(e.monthlyOpex || 0);
           state.monthlyCapex = Number(e.monthlyCapex || 0);
@@ -911,6 +920,10 @@
             rm.guestCooldownUntilSec = Number(sr.guestCooldownUntilSec || 0);
             rm.trashCooldownUntilSec = Number(sr.trashCooldownUntilSec || 0);
             rm.cleaningActive = Boolean(sr.cleaningActive || Number(sr.trashCount) > 0);
+            rm.motorTheftPending = Boolean(sr.motorTheftPending);
+            rm.motorTheftCompensation = rm.motorTheftPending
+              ? Math.max(0, Number(sr.motorTheftCompensation) || MOTOR_THEFT_COMPENSATION)
+              : 0;
             rm.bankSeized = false;
             rm.seizedValue = Math.max(0, Number(sr.seizedValue) || 0);
             if (sr.upgrades) {
@@ -943,6 +956,10 @@
                 activity: 'idle', roomLabel: rm.label, isTenant: true,
                 mood: st.mood || 90, habit, dayOff: st.dayOff ?? 6
               });
+              if (typeof st.chatId === 'string' && st.chatId
+                && !state.rooms.some((room) => room !== rm && room.tenant?.id === st.chatId)) {
+                npc.id = st.chatId;
+              }
               npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
               npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
               npc.nextRentBillDay = Number.isFinite(Number(st.nextRentBillDay))
@@ -1242,13 +1259,12 @@
     }
 
     function showGameHUD(show) {
-      ['hud-top', 'hud-bottom', 'room-labels-layer', 'rent-bill-layer'].forEach((id) => {
+      ['hud-top', 'hud-bottom', 'room-labels-layer'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', !show);
       });
       if (show) {
         syncHudSafeBounds();
-        updateRentBillPopups();
       }
     }
 

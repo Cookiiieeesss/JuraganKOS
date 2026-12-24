@@ -9,30 +9,88 @@ const staticCopyScript = await readFile(new URL('../scripts/copy-static.mjs', im
 
 test('game HUD stays as one screen-space panel and the menu opens settings directly', () => {
   assert.match(indexHtml, /<header id="hud-top"[^>]*hud-pill/);
-  assert.match(indexHtml, /position:\s*fixed;[\s\S]{0,80}transform: translate\(-50%, -100%\)/);
+  assert.match(indexHtml, /position:\s*fixed;[\s\S]{0,220}transform: translate\(-50%, -100%\)/);
   assert.match(indexHtml, /btn-open-menu[^\n]*Buka Pengaturan/);
   assert.match(indexHtml, /getElementById\('btn-open-menu'\)\?\.addEventListener\('click', openSettingModal\)/);
   assert.doesNotMatch(indexHtml, /#btn-open-menu\s*\{\s*position:\s*fixed/);
 });
 
-test('top HUD stats use the game dashboard card theme', () => {
+test('top HUD groups finances, metrics, and controls into a responsive dashboard', () => {
   for (const statClass of ['hud-stat-cash', 'hud-stat-gold', 'hud-stat-occupancy', 'hud-stat-rating', 'hud-stat-level', 'hud-stat-pnl', 'hud-stat-map']) {
     assert.match(indexHtml, new RegExp(`hud-stat ${statClass}`));
   }
-  assert.match(indexHtml, /#hud-top::before/);
-  assert.match(indexHtml, /\.hud-stat::before/);
+  assert.match(indexHtml, /id="hud-wallet-debt"[^>]*hud-wallet-debt/);
+  assert.match(indexHtml, /id="hud-metrics"[^>]*hud-metrics/);
+  assert.match(indexHtml, /id="hud-top-controls"[^>]*hud-top-controls/);
+  assert.match(indexHtml, /#hud-top\s*\{[\s\S]{0,240}display: grid/);
+  assert.match(indexHtml, /@media \(max-width: 640px\)[\s\S]{0,1200}#hud-metrics[\s\S]{0,280}overflow-x: auto/);
+  assert.match(indexHtml, /#hud-top #hud-day \{ font-size: 9px; \}/);
+  assert.match(indexHtml, /#hud-top #hud-speed-lbl \{ padding: 1px 4px; font-size: 9px; \}/);
+  assert.match(indexHtml, /#hud-top \.hud-wallet-main \.tabular-nums \{ font-size: 11px; \}/);
   assert.match(indexHtml, /\.hud-clock-card/);
   assert.match(indexHtml, /\.hud-menu-button/);
 });
 
-test('room labels stay over their own rooms and the debt HUD sits below KosBank', () => {
-  assert.match(indexHtml, /id="hud-wallet-debt"[\s\S]{0,900}<div id="hud-debt"/);
-  assert.equal((indexHtml.match(/id="hud-debt"/g) || []).length, 1);
-  assert.match(indexHtml, /id="hud-monthly-debt"/);
+test('room labels stay over their own rooms and payment summaries sit below KosBank', () => {
+  assert.match(indexHtml, /id="hud-wallet-debt"[^>]*hud-wallet-debt/);
+  assert.match(indexHtml, /id="hud-debt-summary" class="hud-debt-summary"[^>]*[\s\S]{0,300}id="hud-monthly-debt-card"[\s\S]{0,300}id="hud-total-debt-card"[\s\S]{0,300}id="hud-tax-card"/);
+  assert.match(indexHtml, /\.hud-debt-summary\s*\{[\s\S]{0,100}top: calc\(100% \+ 6px\)[\s\S]{0,140}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(indexHtml, /document\.getElementById\('hud-debt-summary'\)\?\.getBoundingClientRect\(\)\.bottom/);
+  assert.match(indexHtml, /Math\.min\(260, topH\)/);
+  assert.match(indexHtml, /const debtSummaryHud = document\.getElementById\('hud-debt-summary'\);[\s\S]{0,300}ro\.observe\(debtSummaryHud\)/);
+  assert.match(indexHtml, /id="hud-monthly-payment"/);
   assert.match(indexHtml, /id="hud-total-debt"/);
-  assert.match(indexHtml, /getElementById\('hud-monthly-debt'\)/);
+  assert.match(indexHtml, /id="hud-tax-due"/);
+  assert.match(indexHtml, /getElementById\('hud-monthly-payment'\)/);
   assert.match(indexHtml, /getElementById\('hud-total-debt'\)/);
+  assert.match(indexHtml, /getElementById\('hud-tax-due'\)/);
+  assert.match(indexHtml, /getMonthlyDebtDue\(\) \+ monthlyTaxDue/);
   assert.match(indexHtml, /item\.el\.style\.left = `\$\{item\.sx\}px`;\s*item\.el\.style\.top = `\$\{item\.sy\}px`/);
+});
+
+test('monthly tax is simulated from business turnover, charged at rollover, and saved', () => {
+  assert.match(indexHtml, /monthlyTaxableRevenue \+= amount/);
+  assert.match(indexHtml, /calculateKosMonthlyTax\(state\.monthlyTaxableRevenue\)/);
+  assert.match(indexHtml, /state\.taxDue = Math\.max\(0, Number\(state\.taxDue\) \|\| 0\) \+ assessedTax/);
+  assert.match(indexHtml, /Sisa akan dibawa ke bulan berikutnya/);
+  assert.match(indexHtml, /monthlyTaxableRevenue: state\.monthlyTaxableRevenue/);
+  assert.match(indexHtml, /taxDue: state\.taxDue/);
+  assert.match(indexHtml, /Number\.isFinite\(monthlyTaxableRevenue\) \? Math\.max\(0, monthlyTaxableRevenue\) : 0/);
+  assert.match(indexHtml, /Number\.isFinite\(taxDue\) \? Math\.max\(0, taxDue\) : 0/);
+  assert.match(indexHtml, /Pajak simulasi game sebesar 0,5% omzet usaha bulanan/);
+});
+
+test('KosBank cash uses one compact card instead of nested HUD boxes', () => {
+  assert.match(indexHtml, /\.hud-wallet-debt\s*\{[\s\S]{0,180}padding:\s*0;[\s\S]{0,90}border:\s*0;[\s\S]{0,90}background:\s*transparent/);
+  assert.match(indexHtml, /#hud-top \.hud-wallet-main\s*\{[\s\S]{0,120}width:\s*max-content/);
+});
+
+test('tenants can always be warned and motor theft opens compensation or move-out choices', () => {
+  assert.match(indexHtml, /💬 Tegur Penyewa/);
+  assert.match(indexHtml, /Teguran umum dikirim kepada/);
+  assert.match(indexHtml, /const MOTOR_THEFT_COMPENSATION = 14_000_000/);
+  assert.match(indexHtml, /Pilih tanggapan untuk kerugian motor/);
+  assert.match(indexHtml, /Ganti Rugi/);
+  assert.match(indexHtml, /Biarkan Pindah/);
+  assert.match(indexHtml, /reputationAfter: 2\.0/);
+  assert.doesNotMatch(indexHtml, /state\.reputation = Math\.max\(2\.0, \+\(state\.reputation - 0\.25\)\.toFixed\(2\)\)/);
+  assert.match(indexHtml, /motorTheftPending: Boolean\(rm\.motorTheftPending\)/);
+  assert.match(indexHtml, /rm\.motorTheftPending = Boolean\(sr\.motorTheftPending\)/);
+  assert.match(indexHtml, /chatId: rm\.tenant\.id/);
+  assert.match(indexHtml, /npc\.id = st\.chatId/);
+  assert.match(indexHtml, /if \(compensate && state\.money < compensation\)/);
+});
+
+test('weekly rent collection appears on its room label instead of a separate HUD', () => {
+  assert.doesNotMatch(indexHtml, /id="btn-collect-rent"/);
+  assert.doesNotMatch(indexHtml, /id="rent-bill-layer"/);
+  assert.match(indexHtml, /const pendingByRoom = new Map\(\);[\s\S]{0,180}state\.pendingRentBills\.forEach/);
+  assert.match(indexHtml, /roomName\.textContent = hasPendingRent[\s\S]{0,100}COLLECT/);
+  assert.match(indexHtml, /rentAmount\.textContent = hasPendingRent \? `Rp \$\{fmtRp\(pendingRent\.amount\)\}`/);
+  assert.match(indexHtml, /if \(hasPendingRent\) collectPendingRent\(rm\.label\)/);
+  assert.match(indexHtml, /function collectPendingRent\(roomLabel = null\)/);
+  assert.match(indexHtml, /state\.pendingRentBills\.filter\(\(bill\) => bill\.roomLabel === roomLabel\)/);
+  assert.match(indexHtml, /state\.pendingRentBills\.filter\(\(bill\) => bill\.roomLabel !== roomLabel\)/);
 });
 
 test('game dropdowns are themed and loan amount and tenor use fixed choices', () => {
@@ -50,9 +108,10 @@ test('game dropdowns are themed and loan amount and tenor use fixed choices', ()
   assert.match(indexHtml, /goldTradeAmount\?\.addEventListener\('change', updateGoldTradePreview\)/);
 });
 
-test('Pak Slamet returns home at 18.00 and walks back to the gate at 06.00', () => {
+test('Pak Slamet works only from 06.00 to 18.00', () => {
   assert.match(indexHtml, /function updatePakSlamet\(npc, dt\)/);
-  assert.match(indexHtml, /const goingHome = hour >= 18 \|\| hour < 6/);
+  assert.match(indexHtml, /const isWorkingHours = hour >= 6 && hour < 18/);
+  assert.match(indexHtml, /const goingHome = !isWorkingHours/);
   assert.match(indexHtml, /slamet\.isPakSlamet = true/);
   assert.match(indexHtml, /npc\.currentActivityLabel = goingHome \? 'Pulang ke rumah \(18\.00–06\.00\)'/);
   assert.match(indexHtml, /state\.slametNpc = slamet/);

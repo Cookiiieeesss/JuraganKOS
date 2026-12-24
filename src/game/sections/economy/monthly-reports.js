@@ -51,7 +51,7 @@
       audio.wa();
       scheduleAutoSave();
       updateHUD();
-      updateRentBillPopups();
+      updateRoomLabels();
     }
 
     function getPendingLateRentRooms() {
@@ -170,19 +170,28 @@
         </div>`;
     }
 
-    function collectPendingRent() {
-      if (state.pendingRentBills.length === 0) { closeRentModal(); return; }
-      const total = getPendingRentTotal();
-      const count = state.pendingRentBills.length;
-      state.pendingRentBills = [];
-      recordTransaction(total, `Collect Tagihan Kos Mingguan (${count} tagihan, 7/30 bulanan)`, 'income', 'rev');
+    function collectPendingRent(roomLabel = null) {
+      const billsToCollect = roomLabel
+        ? state.pendingRentBills.filter((bill) => bill.roomLabel === roomLabel)
+        : state.pendingRentBills;
+      if (billsToCollect.length === 0) {
+        if (state.rentModalOpen) closeRentModal();
+        return;
+      }
+      const total = billsToCollect.reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
+      const count = billsToCollect.length;
+      state.pendingRentBills = roomLabel
+        ? state.pendingRentBills.filter((bill) => bill.roomLabel !== roomLabel)
+        : [];
+      const scopeLabel = roomLabel ? `Kamar ${roomLabel}` : 'seluruh kamar';
+      recordTransaction(total, `Collect Tagihan Kos Mingguan ${scopeLabel} (${count} tagihan, 7/30 bulanan)`, 'income', 'rev');
       recordDailyMissionEvent('collect-rent');
       audio.cash();
-      showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari tagihan kos mingguan!`, 'success');
-      addGroupMessage('Sistem', `Terima kasih! Seluruh tagihan sewa mingguan (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
-      closeRentModal();
+      showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari ${scopeLabel}!`, 'success');
+      addGroupMessage('Sistem', `Tagihan sewa mingguan ${scopeLabel} (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
+      if (state.rentModalOpen) closeRentModal();
       updateHUD();
-      updateRentBillPopups();
+      updateRoomLabels();
       renderPhoneIfOpen();
     }
 
@@ -202,6 +211,21 @@
             recordTransaction(-cfg.workerMonthlySalary, `Gaji Bulanan Pekerja ${cfg.name} Kavling #${plot.num}`, 'expense', 'opex');
           }
         });
+        const assessedTax = calculateKosMonthlyTax(state.monthlyTaxableRevenue);
+        state.taxDue = Math.max(0, Number(state.taxDue) || 0) + assessedTax;
+        const taxPayment = Math.min(state.taxDue, Math.max(0, Number(state.money) || 0));
+        if (taxPayment > 0) {
+          recordTransaction(
+            -taxPayment,
+            `Pembayaran Pajak Usaha${assessedTax > 0 ? ` (0,5% omzet Rp ${fmtRp(state.monthlyTaxableRevenue)})` : ' (tunggakan)'}`,
+            'expense',
+            'tax'
+          );
+          state.taxDue = Math.max(0, state.taxDue - taxPayment);
+        }
+        if (state.taxDue > 0) {
+          showToast(`Pajak belum terbayar Rp ${fmtRp(state.taxDue)}. Sisa akan dibawa ke bulan berikutnya.`, 'warn');
+        }
         const net = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
         const margin = state.monthlyRev > 0 ? Math.round((net / state.monthlyRev) * 100) : 0;
         state.pnlHistory.unshift({
@@ -216,11 +240,16 @@
         state.pendingMonthlyAdKey = `${state.gameRunId}-month-${newMonth}`;
         state.month = newMonth;
         state.dayOfMonth = newDayOfMonth;
-        state.monthlyRev = 0; state.monthlyWorkRev = 0; state.monthlyOpex = 0; state.monthlyCapex = 0;
+        state.monthlyRev = 0; state.monthlyTaxableRevenue = 0; state.monthlyWorkRev = 0; state.monthlyOpex = 0; state.monthlyCapex = 0;
         if (!state.workModalOpen) openPnlModal(true);
       } else {
         state.dayOfMonth = newDayOfMonth;
       }
+    }
+
+    function getMonthlyTaxDue() {
+      return Math.max(0, Number(state.taxDue) || 0)
+        + calculateKosMonthlyTax(state.monthlyTaxableRevenue);
     }
 
     function openPnlModal(autoPause = false) {

@@ -7,7 +7,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { createBuiltFacilityMeshFactory } from '/src/game/world/facilities.js';
-    import { createKampungBusinessWalkway } from '/src/game/npc/walkway.js';
+    import { createKampungBusinessWalkway, createNpcObstacleDetourPlanner } from '/src/game/npc/walkway.js';
     import {
       calculateMonthlyInstallment,
       createPinjolTerms,
@@ -16,6 +16,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       isUrgentSaleExpired,
       planLoanForeclosure
     } from '/src/features/finance/loan-system.mjs';
+    import { calculateKosMonthlyTax } from '/src/features/tax/kos-umkm-tax.mjs';
     import {
       applyMissionEvent,
       createDailyMissionBoard,

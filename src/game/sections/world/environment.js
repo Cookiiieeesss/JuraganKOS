@@ -58,7 +58,7 @@
     }
 
     function isNpcGroundStepBlocked(actor, from, to, allowedPlotId = null, mover = actor?.mesh) {
-      const bodyRadius = mover !== actor?.mesh ? 0.62 : actor?.isTenant ? 0.22 : 0.38;
+      const bodyRadius = mover !== actor?.mesh ? 0.62 : 0.34;
       const bodyBottom = Math.min(from.y || 0, to.y || 0) + 0.08;
       const bodyTop = bodyBottom + 1.62;
       const distance = Math.hypot(to.x - from.x, to.z - from.z);
@@ -132,15 +132,69 @@
       return false;
     }
 
+    const findNpcObstacleDetour = createNpcObstacleDetourPlanner({
+      THREE,
+      isNpcGroundStepBlocked
+    });
+
     function moveNpcTowardPoint(actor, target, dt, speed = actor.speed, allowedPlotId = null, mover = actor.mesh) {
       const position = mover.position;
       const dx = target.x - position.x;
       const dz = target.z - position.z;
       const distance = Math.hypot(dx, dz);
       if (distance < 0.16) {
+        actor.npcObstacleDetour = null;
+        actor.pathBlockedTime = 0;
+        actor.npcPathTarget = null;
         position.y += (target.y - position.y) * Math.min(1, dt * 8);
         return true;
       }
+
+      if (!actor.npcPathTarget ||
+          Math.hypot(actor.npcPathTarget.x - target.x, actor.npcPathTarget.z - target.z) > 0.2) {
+        actor.npcPathTarget = { x: target.x, z: target.z };
+        actor.pathBlockedTime = 0;
+      }
+
+      const detour = actor.npcObstacleDetour;
+      if (detour && (
+        detour.mover !== mover ||
+        detour.allowedPlotId !== allowedPlotId ||
+        Math.hypot(detour.targetX - target.x, detour.targetZ - target.z) > 0.2
+      )) {
+        actor.npcObstacleDetour = null;
+        actor.pathBlockedTime = 0;
+      }
+
+      if (actor.npcObstacleDetour?.waypoints.length) {
+        const waypoint = actor.npcObstacleDetour.waypoints[0];
+        const detourDx = waypoint.x - position.x;
+        const detourDz = waypoint.z - position.z;
+        const detourDistance = Math.hypot(detourDx, detourDz);
+        if (detourDistance < 0.16) {
+          actor.npcObstacleDetour.waypoints.shift();
+          if (!actor.npcObstacleDetour.waypoints.length) actor.npcObstacleDetour = null;
+          return false;
+        }
+        const detourStep = Math.min(detourDistance, speed * dt);
+        const detourFrom = position.clone();
+        const detourTo = {
+          x: position.x + detourDx / detourDistance * detourStep,
+          y: waypoint.y,
+          z: position.z + detourDz / detourDistance * detourStep
+        };
+        if (isNpcGroundStepBlocked(actor, detourFrom, detourTo, allowedPlotId, mover)) {
+          actor.npcObstacleDetour = null;
+          actor.pathBlockedTime = (actor.pathBlockedTime || 0) + dt;
+        } else {
+          position.x = detourTo.x;
+          position.z = detourTo.z;
+          position.y += (waypoint.y - position.y) * Math.min(1, dt * 8);
+          mover.rotation.y = Math.atan2(detourTo.x - detourFrom.x, detourTo.z - detourFrom.z);
+          return false;
+        }
+      }
+
       const step = Math.min(distance, speed * dt);
       const directionX = dx / distance;
       const directionZ = dz / distance;
@@ -164,14 +218,42 @@
       const next = candidates.find((candidate) => !isNpcGroundStepBlocked(actor, from, { ...candidate, y: target.y }, allowedPlotId, mover));
       if (!next) {
         actor.pathBlockedTime = (actor.pathBlockedTime || 0) + dt;
+        if (actor.pathBlockedTime >= 0.35) {
+          const waypoints = findNpcObstacleDetour(actor, from, target, allowedPlotId, mover);
+          actor.pathBlockedTime = 0;
+          if (waypoints.length) {
+            actor.npcObstacleDetour = {
+              targetX: target.x,
+              targetZ: target.z,
+              allowedPlotId,
+              mover,
+              waypoints
+            };
+          }
+        }
         return false;
       }
-      actor.pathBlockedTime = 0;
       position.x = next.x;
       position.z = next.z;
       position.y += (target.y - position.y) * Math.min(1, dt * 8);
       mover.rotation.y = Math.atan2(next.x - from.x, next.z - from.z);
-      return Math.hypot(target.x - position.x, target.z - position.z) < 0.16;
+      const remainingDistance = Math.hypot(target.x - position.x, target.z - position.z);
+      if (remainingDistance >= distance - 0.015) actor.pathBlockedTime = (actor.pathBlockedTime || 0) + dt;
+      else actor.pathBlockedTime = 0;
+      if (actor.pathBlockedTime >= 0.35) {
+        const waypoints = findNpcObstacleDetour(actor, position.clone(), target, allowedPlotId, mover);
+        actor.pathBlockedTime = 0;
+        if (waypoints.length) {
+          actor.npcObstacleDetour = {
+            targetX: target.x,
+            targetZ: target.z,
+            allowedPlotId,
+            mover,
+            waypoints
+          };
+        }
+      }
+      return remainingDistance < 0.16;
     }
     function isSafeForTree(x, z, pad = 2.0) {
       for (let i = 0; i < protectedRoadRects.length; i++) {

@@ -4,12 +4,20 @@ const { Pool } = require('pg');
 const SESSION_COOKIE = 'jk_session';
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
+function getDatabaseSslOptions() {
+  const ca = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n').trim();
+  if (!ca || !ca.includes('-----BEGIN CERTIFICATE-----') || !ca.includes('-----END CERTIFICATE-----')) {
+    throw new Error('DATABASE_SSL_CA harus berisi sertifikat root Supabase dalam format PEM.');
+  }
+  return { ca, rejectUnauthorized: true };
+}
+
 function getPool() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL belum dikonfigurasi.');
   if (!globalThis.__juraganKosPool) {
     globalThis.__juraganKosPool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: getDatabaseSslOptions(),
       max: 1,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 8000,
@@ -213,6 +221,7 @@ module.exports = {
   clearSessionCookie,
   applyAppCors,
   getClientIp,
+  getDatabaseSslOptions,
   getPool,
   getRequestSession,
   hashGuestIp,
