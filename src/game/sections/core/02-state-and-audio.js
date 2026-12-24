@@ -77,6 +77,8 @@
       selectedPlotId: null,
       camGoalPos: null,
       camGoalTarget: null,
+      pendingCloudEntryTransition: false,
+      cameraEntryTransition: null,
       roofModeBeforeEye: 'auto',
       interiorViewCamera: null,
       audioOn: false,

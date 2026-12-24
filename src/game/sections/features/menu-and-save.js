@@ -1241,6 +1241,7 @@
       state.dailyCheckInDismissed = true;
       state.dailyCheckInResult = null;
       document.getElementById('daily-checkin-modal')?.classList.add('hidden');
+      maybeStartCloudEntryTransition();
     }
 
     function claimDailyCheckIn() {
@@ -1292,6 +1293,49 @@
       }
     }
 
+    function maybeStartCloudEntryTransition() {
+      if (!state.pendingCloudEntryTransition || state.cameraEntryTransition) return;
+      const dailyCheckInModal = document.getElementById('daily-checkin-modal');
+      if (dailyCheckInModal && !dailyCheckInModal.classList.contains('hidden')) return;
+
+      const overlay = document.getElementById('cloud-entry-transition');
+      if (!overlay) {
+        state.pendingCloudEntryTransition = false;
+        return;
+      }
+
+      state.pendingCloudEntryTransition = false;
+      state.followNpc = null;
+      state.mode = 'build';
+      state.camGoalPos = null;
+      state.camGoalTarget = null;
+
+      const endTarget = DEFAULT_CAM_TGT.clone();
+      const endPosition = endTarget.clone().add(getResponsiveCamOffset());
+      const startPosition = endPosition.clone().add(new THREE.Vector3(0, 110, 0));
+      const startTarget = endTarget.clone().add(new THREE.Vector3(0, 24, 0));
+      const pinnedDistance = getPinnedCameraDistance();
+
+      overlay.classList.remove('is-active');
+      void overlay.offsetWidth;
+      overlay.classList.add('is-active');
+      showGameHUD(false);
+      controls.minDistance = pinnedDistance;
+      controls.maxDistance = startPosition.distanceTo(startTarget);
+      camera.position.copy(startPosition);
+      controls.target.copy(startTarget);
+      controls.update();
+      state.cameraEntryTransition = {
+        elapsed: 0,
+        duration: 3.2,
+        startPosition,
+        endPosition,
+        startTarget,
+        endTarget,
+        overlay
+      };
+    }
+
     function openMainMenu() {
       closeAllSideCards();
       if (state.phoneOpen) togglePhone(false);
@@ -1313,6 +1357,7 @@
       updateHUD();
       updateBadge();
       maybeShowDailyCheckIn();
+      maybeStartCloudEntryTransition();
     }
 
     function openNewGameNameModal() {
@@ -1360,6 +1405,7 @@
       setSpeed(10);
       if (state.applicants.length === 0) generateApplicant(1.0);
       closeNewGameNameModal();
+      state.pendingCloudEntryTransition = true;
       closeMainMenu();
       saveGameNow(false);
       showToast(`✨ Permainan baru dimulai: ${name}!`, 'success');
@@ -1377,6 +1423,7 @@
 
     function continueSavedGame() {
       if (state.hasSessionStarted) {
+        state.pendingCloudEntryTransition = true;
         closeMainMenu();
         return;
       }
@@ -1387,6 +1434,7 @@
       const ok = applySaveData(state.cachedSaveData);
       if (ok) {
         state.hasSessionStarted = true;
+        state.pendingCloudEntryTransition = true;
         closeMainMenu();
         showToast(`✅ Progres ${state.account?.name || 'akun'} berhasil dilanjutkan!`, 'success');
         if (state.cachedSaveNeedsSync || state.account?.provider === 'google') saveGameNow(false);

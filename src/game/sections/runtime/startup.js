@@ -52,6 +52,7 @@
             state.cachedSaveData = null;
             grantWelcomeGoldBonus();
             setSpeed(10);
+            state.pendingCloudEntryTransition = true;
             closeMainMenu();
             saveGameNow(false);
             showToast(`✨ Permainan baru dimulai: ${pendingKosName}!`, 'success');
@@ -71,7 +72,7 @@
         }
       });
       if (authenticated && !state.menuOpen) {
-        animationFrameId = requestAnimationFrame(animate);
+        if (animationFrameId === null) animationFrameId = requestAnimationFrame(animate);
       } else {
         renderer.render(scene, camera);
       }

@@ -213,29 +213,35 @@
           for (let i = 0; i < state.vehicles.length; i++) {
             const v = state.vehicles[i];
             const previousX = v.mesh.position.x;
-            const halfLength = v.isCar ? 2.25 : 0.82;
             const halfWidth = v.isCar ? 0.88 : 0.43;
             let travel = v.speed * realDt;
             for (let j = 0; j < state.vehicles.length; j++) {
               if (j === i) continue;
               const other = state.vehicles[j];
+              if (other.dir !== v.dir) continue;
               const otherHalfWidth = other.isCar ? 0.88 : 0.43;
               if (Math.abs(v.mesh.position.z - other.mesh.position.z) >= halfWidth + otherHalfWidth + 0.08) continue;
               const gapAhead = (other.mesh.position.x - previousX) * v.dir;
-              if (gapAhead <= 0) continue;
-              const safeGap = halfLength + (other.isCar ? 2.25 : 0.82) + 0.55;
+              if (gapAhead < 0) continue;
+              const safeGap = getRoadTrafficSafeGap(v, other.isCar);
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
             for (const rider of state.kampungRiders) {
               if (Math.abs(v.mesh.position.z - rider.mesh.position.z) >= halfWidth + 0.5) continue;
               const gapAhead = (rider.mesh.position.x - previousX) * v.dir;
-              if (gapAhead <= 0) continue;
-              const safeGap = halfLength + 0.82 + 0.55;
+              if (gapAhead < 0) continue;
+              const safeGap = getRoadTrafficSafeGap(v, false);
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
             const nextX = previousX + v.dir * travel;
             const wrapped = (v.dir === 1 && nextX > 73) || (v.dir === -1 && nextX < -73);
-            if (wrapped) v.mesh.position.x = v.dir === 1 ? -73 : 73;
+            let wheelTravel = travel;
+            if (wrapped) {
+              const entryX = v.dir === 1 ? -73 : 73;
+              const blockedAtEntry = !isRoadTrafficEntryClear(v, entryX, state.vehicles, state.kampungRiders);
+              v.mesh.position.x = blockedAtEntry ? (v.dir === 1 ? 73 : -73) : entryX;
+              if (blockedAtEntry) wheelTravel = Math.max(0, (v.mesh.position.x - previousX) * v.dir);
+            }
             else {
               v.mesh.position.x = nextX;
               const crossedCenter = v.dir === 1
@@ -244,7 +250,7 @@
               if (crossedCenter) ambience.vehiclePass(v);
             }
             if (v.isCar && v.mesh.userData.wheels) {
-              v.mesh.userData.wheels.forEach((w) => { w.rotation.z -= v.dir * v.speed * realDt * 2.5; });
+              v.mesh.userData.wheels.forEach((w) => { w.rotation.z -= v.dir * wheelTravel * 2.5; });
             }
           }
 
@@ -348,8 +354,25 @@
           if (w.group.visible) w.mat.color.setHex(Math.sin(tSec * 6 + i) > 0 ? 0x22c55e : 0x064e3b);
         }
 
-        // Pergerakan kamera: Mode Jalan WASD, Ikuti NPC, atau Glide Fokus Blok
-        if (state.mode === 'walk') {
+        // Pergerakan kamera: transisi masuk, Mode Jalan WASD, Ikuti NPC, atau Glide Fokus Blok
+        if (state.cameraEntryTransition) {
+          const transition = state.cameraEntryTransition;
+          transition.elapsed = Math.min(transition.duration, transition.elapsed + realDt);
+          const progress = transition.elapsed / transition.duration;
+          const eased = progress * progress * (3 - 2 * progress);
+          camera.position.lerpVectors(transition.startPosition, transition.endPosition, eased);
+          controls.target.lerpVectors(transition.startTarget, transition.endTarget, eased);
+          if (progress >= 1) {
+            camera.position.copy(transition.endPosition);
+            controls.target.copy(transition.endTarget);
+            const pinnedDistance = getPinnedCameraDistance();
+            controls.minDistance = pinnedDistance;
+            controls.maxDistance = pinnedDistance;
+            state.cameraEntryTransition = null;
+            transition.overlay.classList.remove('is-active');
+            showGameHUD(true);
+          }
+        } else if (state.mode === 'walk') {
           const fwd = new THREE.Vector3();
           camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
           const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();

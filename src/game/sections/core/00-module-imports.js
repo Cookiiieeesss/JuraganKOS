@@ -27,3 +27,4 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       sanitizeProgression,
       updateMissionProgress
     } from '/src/features/progression/progression-system.mjs';
+    import { getRoadTrafficSafeGap, isRoadTrafficEntryClear } from '/src/features/traffic/vehicle-spacing.mjs';
