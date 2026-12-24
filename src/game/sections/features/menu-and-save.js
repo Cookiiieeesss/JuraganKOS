@@ -544,7 +544,7 @@
             buildRoomCount: b.building ? b.buildRoomCount : 0,
             buildLeft: b.building ? Math.max(0, b.buildLeft) : 0,
             buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1,
-            trashCenterPurchased: Boolean(b.trashCenterPurchased),
+            trashCenterPurchased: Boolean(b.trashCenterPurchased || b.trashCenter),
             trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0))
           };
         }),
@@ -817,9 +817,15 @@
             const b = state.blocks.find((x) => x.id === sb.id);
             if (!b) return;
             b.trashCenterCount = Math.max(0, Math.floor(Number(sb.trashCenterCount) || 0));
-            b.trashCenterPurchased = typeof sb.trashCenterPurchased === 'boolean'
-              ? sb.trashCenterPurchased
-              : Number(sb.roomCount || (sb.built ? MAX_ROOMS_PER_BLOCK : 0)) > 0;
+            const trashCenterPurchaseRecorded = Array.isArray(save.economy?.transactions)
+              && save.economy.transactions.some((transaction) => transaction?.desc === `Upgrade Tambahan: Trash Center Blok ${b.id}`);
+            const legacyRoomCount = Number(sb.roomCount || (sb.built ? MAX_ROOMS_PER_BLOCK : 0));
+            b.trashCenterPurchased = Boolean(
+              sb.trashCenterPurchased === true
+              || b.trashCenterCount > 0
+              || trashCenterPurchaseRecorded
+              || (typeof sb.trashCenterPurchased !== 'boolean' && legacyRoomCount > 0)
+            );
             const savedRoomCount = Number(sb.roomCount);
             const roomCount = Number.isInteger(savedRoomCount)
               ? Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK, savedRoomCount))
