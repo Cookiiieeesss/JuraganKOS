@@ -1289,7 +1289,6 @@
       updateHUD();
       updateBadge();
       maybeShowDailyCheckIn();
-      openPriorityDeveloperMessage();
     }
 
     function openNewGameNameModal() {
@@ -1382,6 +1381,8 @@
     function openPriorityDeveloperMessage() {
       const chat = state.chats.find((item) => item.id === 'developer-support');
       if (!chat || chat.developerMessageRead) return;
+      const message = chat.messages.find((item) => item.kind === 'developerSupport');
+      if (message) message.time = fmtStamp();
       state.phoneApp = 'wassap';
       state.whatsappView = 'chat';
       state.activeChatId = chat.id;

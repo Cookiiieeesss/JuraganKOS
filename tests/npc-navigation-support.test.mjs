@@ -270,8 +270,10 @@ test('developer support links are present in Settings and the in-game WhatsApp m
   assert.match(source, /id: 'developer-support'[\s\S]{0,700}kind: 'developerSupport'/);
   assert.match(source, /id: 'developer-support'[^\n]*priority: true/);
   assert.match(source, /message\.priority \? '<div class="mb-1\.5 w-fit rounded-full bg-amber-100/);
-  assert.match(source, /openPriorityDeveloperMessage\(\);/);
-  assert.match(source, /function openPriorityDeveloperMessage\(\)[\s\S]{0,300}togglePhone\(true\)/);
+  assert.match(source, /previousDayMinutes < 12 \* 60 && currentDayMinutes >= 12 \* 60[\s\S]{0,80}openPriorityDeveloperMessage\(\)/);
+  assert.equal((source.match(/openPriorityDeveloperMessage\(\);/g) || []).length, 1);
+  assert.match(source, /function openPriorityDeveloperMessage\(\)[\s\S]{0,500}togglePhone\(true\)/);
+  assert.match(source, /if \(message\) message\.time = fmtStamp\(\)/);
   assert.match(source, /ch\.developerMessageRead = true/);
   assert.match(source, /Kalau kakak berkenan, bantu support aku lewat Saweria/);
   assert.match(source, /Aku Supportnya nanti ya/);

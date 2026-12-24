@@ -38,7 +38,12 @@
         if (!state.menuOpen && state.timeSpeed > 0) {
           const simDt = realDt * state.timeSpeed;
           state.simSeconds += simDt;
+          const previousDayMinutes = getDayMinutes(state.gameMinutes);
           state.gameMinutes += simDt;
+          const currentDayMinutes = getDayMinutes(state.gameMinutes);
+          if (previousDayMinutes < 12 * 60 && currentDayMinutes >= 12 * 60) {
+            openPriorityDeveloperMessage();
+          }
           updateWeather(realDt);
 
           const newDay = getGameDay(state.gameMinutes);

@@ -128,7 +128,7 @@
           developerMessageRead: false,
           supportLaterSent: false,
           messages: [{
-            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 07:00',
+            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 12:00',
             text: 'Halo kak 👋!\n\nMakasih ya sudah bermain Juragan Kos. Semoga game ini bisa menemani kakak saat sedang bosan dan membuat waktu luang kakak terasa lebih seru.\n\nKalau kakak berkenan, bantu support aku lewat Saweria ya. Dukungan kakak bikin aku makin semangat mengembangkan game ini supaya makin seru dan lebih bagus lagi. Makasih banyak! 💛'
           }]
         }

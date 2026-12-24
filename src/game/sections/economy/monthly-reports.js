@@ -269,7 +269,6 @@
       if (state.timeSpeed === 0 && !state.rentModalOpen && !state.workModalOpen && !state.lateRentDecisionModalOpen && state.savedSpeedBeforePnl > 0) {
         setSpeed(state.savedSpeedBeforePnl);
       }
-      openPriorityDeveloperMessage();
     }
 
     let monthlyTransitionPromise = null;
