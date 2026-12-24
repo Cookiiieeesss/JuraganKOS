@@ -298,7 +298,7 @@
       const ht = document.getElementById('npc-habit-title');
       const hd = document.getElementById('npc-habit-desc');
       if (rm && rm.tenant === npc) {
-        const hasGuestViolation = Boolean(rm.guestNpc || rm.guestViolation);
+        const hasGuestViolation = Boolean(rm.guestViolation);
         const hasTenantIssue = Boolean(hasGuestViolation || rm.trashPiles.length > 0 || rm.cleaningActive);
         hb.classList.remove('hidden');
         if (hasGuestViolation && rm.trashPiles.length > 0) {
@@ -350,6 +350,7 @@
     function togglePhone(open = !state.phoneOpen) {
       const wasOpen = state.phoneOpen;
       state.phoneOpen = open;
+      if (!open) state.phoneApp = 'home';
       const shell = document.getElementById('phone-shell');
       if (!shell) return;
       if (open) {
@@ -713,6 +714,21 @@
 
       if (state.phoneApp === 'pencari') {
         const emptyCount = state.rooms.filter((r) => !r.tenant && !r.bankSeized).length;
+        if (state.securityLevel < 1) {
+          root.innerHTML = `
+            <div class="bg-sky-800 px-4 py-3 shrink-0">
+              <div class="font-extrabold text-sm text-white">🔎 Pencari Kos</div>
+              <div class="mt-1 text-[10px] text-sky-100">Pencarian calon penyewa terbuka setelah Pos Security mencapai Level 1.</div>
+            </div>
+            <div class="flex-1 flex items-center justify-center p-5 text-center">
+              <div class="max-w-xs rounded-2xl border border-amber-300/25 bg-amber-950/35 p-4">
+                <div class="text-3xl">🛡️</div>
+                <div class="mt-2 text-sm font-black text-amber-100">Bangun Pos Security</div>
+                <div class="mt-1 text-[10px] leading-relaxed text-slate-300">Setelah Pos Security Level 1 selesai dibangun, calon penyewa dan promosi pencarian akan dibuka.</div>
+              </div>
+            </div>`;
+          return;
+        }
         root.innerHTML = `
           <div class="bg-sky-700 px-3 py-3 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
             <div class="font-extrabold text-sm text-white">🔎 Pencari Kos</div>
@@ -848,6 +864,33 @@
         const motorTheftCompensation = motorTheftRoom
           ? Math.max(0, Number(motorTheftRoom.motorTheftCompensation) || MOTOR_THEFT_COMPENSATION)
           : 0;
+        const weddingEvent = state.randomEvents?.wedding;
+        const romanceEvent = state.randomEvents?.romance;
+        const weddingChoiceOpen = ch.id === 'wedding-rental' && weddingEvent?.status === 'offered';
+        const romanceChoiceOpen = ch.id === romanceEvent?.chatId && ['pending_choice', 'marriage_decision'].includes(romanceEvent?.status);
+        const isRandomEventChat = ch.id === 'wedding-rental' || ch.id === romanceEvent?.chatId;
+        const randomEventChoices = weddingChoiceOpen ? `
+          <div class="shrink-0 border-t border-amber-200 bg-amber-50 px-3 py-2">
+            <div class="mb-1.5 text-[10px] font-bold text-amber-950">Tawaran sewa halaman parkir: Rp 20.000.000 untuk acara dua hari.</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-wedding-choice="accept" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white">Terima Sewa</button>
+              <button data-wedding-choice="decline" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white">Tolak</button>
+            </div>
+          </div>` : romanceChoiceOpen ? (romanceEvent.status === 'marriage_decision' ? `
+            <div class="shrink-0 border-t border-pink-200 bg-rose-50 px-3 py-2">
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Pasangan ini ingin menikah. Apakah mereka boleh tinggal bersama?</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button data-romance-choice="allow" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white">Izinkan Bersama</button>
+                <button data-romance-choice="separate" class="game-btn rounded-lg bg-slate-700 px-2 py-2 text-[10px] font-extrabold text-white">Tetap Terpisah</button>
+              </div>
+            </div>` : `
+            <div class="shrink-0 border-t border-pink-200 bg-rose-50 px-3 py-2">
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Pilih tanggapan untuk curhatan penyewa.</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button data-romance-choice="support" class="game-btn rounded-lg bg-pink-600 px-2 py-2 text-[10px] font-extrabold text-white">Dukung</button>
+                <button data-romance-choice="ignore" class="game-btn rounded-lg bg-slate-700 px-2 py-2 text-[10px] font-extrabold text-white">Abaikan</button>
+              </div>
+            </div>`) : '';
         ch.unread = 0;
         if (ch.id === 'developer-support' && !ch.developerMessageRead) {
           ch.developerMessageRead = true;
@@ -887,7 +930,8 @@
                 <button data-motor-theft-decline="${escapeHtml(motorTheftRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Biarkan Pindah</button>
               </div>
             </div>` : ''}
-            ${ch.id === 'developer-support' ? '<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">Pilih balasan di pesan developer di atas.</div>' : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
+            ${randomEventChoices}
+            ${ch.id === 'developer-support' || isRandomEventChat ? `<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">${isRandomEventChat && !weddingChoiceOpen && !romanceChoiceOpen ? 'Belum ada keputusan yang perlu dipilih.' : ch.id === 'developer-support' ? 'Pilih balasan di pesan developer di atas.' : 'Pilih salah satu tanggapan di atas.'}</div>` : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
               <div class="flex items-center gap-1.5">
                 <input id="wa-input" type="text" placeholder="Ketik pesan" class="min-w-0 flex-1 rounded-full border border-[#e9edef] bg-white px-3.5 py-2.5 text-[12px] text-[#111b21] outline-none placeholder:text-[#667781]" />
                 <button id="wa-send" class="h-9 w-9 shrink-0 rounded-full bg-[#00a884] text-white text-lg font-bold shadow-sm" aria-label="Kirim pesan">➤</button>
@@ -903,6 +947,12 @@
         });
         document.querySelectorAll('[data-motor-theft-decline]').forEach((button) => {
           button.onclick = () => resolveMotorTheft(button.dataset.motorTheftDecline, false);
+        });
+        document.querySelectorAll('[data-wedding-choice]').forEach((button) => {
+          button.onclick = () => resolveWeddingRental(button.dataset.weddingChoice);
+        });
+        document.querySelectorAll('[data-romance-choice]').forEach((button) => {
+          button.onclick = () => resolveTenantRomanceChoice(button.dataset.romanceChoice);
         });
 
         document.getElementById('wa-back').onclick = () => {
@@ -1115,9 +1165,11 @@
       }
 
       if (state.phoneApp === 'promo') {
+        const searchUnlocked = state.securityLevel >= 1;
         root.innerHTML = `
           <div class="bg-fuchsia-700 px-4 py-3 shrink-0">
             <div class="font-extrabold text-sm text-white">📣 Promosi Kos</div>
+            ${searchUnlocked ? '' : '<div class="mt-1 text-[10px] font-semibold text-amber-100">Bangun Pos Security Level 1 untuk membuka pencarian penyewa.</div>'}
             <div class="flex gap-1 mt-2">
               <button data-ptab="digital" class="flex-1 py-1 rounded-lg text-[10px] font-bold ${state.promoTab === 'digital' ? 'bg-slate-950 text-fuchsia-300' : 'bg-white/20 text-white'}">Digital Ads</button>
               <button data-ptab="kol" class="flex-1 py-1 rounded-lg text-[10px] font-bold ${state.promoTab === 'kol' ? 'bg-slate-950 text-fuchsia-300' : 'bg-white/20 text-white'}">KOL & Kampus</button>
@@ -1130,7 +1182,7 @@
                 <p class="text-[10px] text-slate-300">${p.desc}</p>
                 <div class="flex items-center justify-between pt-1">
                   <span class="text-[10px] font-bold text-amber-300">Rp ${fmtRp(p.cost)} • ${p.dur} dtk</span>
-                  <button data-promo="${state.promoTab}:${p.id}" class="px-3 py-1 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-extrabold text-[10px]">Aktifkan</button>
+                  <button data-promo="${state.promoTab}:${p.id}" ${searchUnlocked ? '' : 'disabled'} class="px-3 py-1 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-extrabold text-[10px] disabled:cursor-not-allowed disabled:opacity-45">${searchUnlocked ? 'Aktifkan' : 'Terkunci'}</button>
                 </div>
               </div>`).join('')}
           </div>`;

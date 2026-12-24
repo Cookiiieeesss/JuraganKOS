@@ -551,14 +551,22 @@
       const actionsEl = document.getElementById('block-card-actions');
       const roomCount = getBlockRoomCount(b);
       const remaining = MAX_ROOMS_PER_BLOCK - roomCount;
-      const speedSelector = !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderBuildSpeedSelector(b.id) : '';
-      const paymentSelector = !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderPaymentMethodSelector('block') : '';
+      const requiredLevel = getBlockUnlockLevel(b.id);
+      const lockedByLevel = roomCount === 0 && getPlayerLevel(state.progression.xp) < requiredLevel;
+      const speedSelector = !lockedByLevel && !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderBuildSpeedSelector(b.id) : '';
+      const paymentSelector = !lockedByLevel && !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderPaymentMethodSelector('block') : '';
       if (speedEl) {
         speedEl.innerHTML = `${paymentSelector}${speedSelector}`;
         speedEl.classList.toggle('hidden', !paymentSelector && !speedSelector);
         bindPaymentMethodSelector(speedEl, 'block', () => updateBlockCard(b));
       }
-      if (roomCount === MAX_ROOMS_PER_BLOCK) {
+      if (lockedByLevel) {
+        const playerLevel = getPlayerLevel(state.progression.xp);
+        subEl.textContent = `Terkunci • Perlu Level ${requiredLevel}`;
+        subEl.className = 'text-[11px] text-amber-300 font-semibold';
+        descEl.textContent = `Blok ini terbuka di Level ${requiredLevel}. Level kamu sekarang ${playerLevel}; selesaikan dan klaim misi untuk mendapat XP.`;
+        actionsEl.innerHTML = `<button class="game-btn flex-1 py-2 rounded-xl bg-slate-700 text-slate-300 text-xs font-extrabold" disabled>Terkunci • Level ${requiredLevel}</button>`;
+      } else if (roomCount === MAX_ROOMS_PER_BLOCK) {
         const rs = state.rooms.filter((r) => r.blockId === b.id);
         const occ = rs.filter((r) => r.tenant).length;
         subEl.textContent = `Aktif • ${occ}/${rs.length} Kamar Terisi`;
@@ -614,6 +622,13 @@
       const currentRoomCount = b ? getBlockRoomCount(b) : 0;
       const remaining = MAX_ROOMS_PER_BLOCK - currentRoomCount;
       if (!b || remaining <= 0 || b.building || ![1, remaining].includes(roomCount)) return;
+      const requiredLevel = getBlockUnlockLevel(b.id);
+      const playerLevel = getPlayerLevel(state.progression.xp);
+      if (currentRoomCount === 0 && playerLevel < requiredLevel) {
+        showToast(`${b.name} terbuka di Level ${requiredLevel}. Level kamu sekarang ${playerLevel}.`, 'warn');
+        updateBlockCard(b);
+        return;
+      }
       if (speedBoost !== 0 && (!Number.isInteger(speedBoost) || speedBoost < 1 || speedBoost > 5 || !state.speedBoosts.includes(speedBoost))) {
         showToast('Boost Speed tersebut tidak tersedia.', 'warn');
         return;
@@ -665,6 +680,7 @@
         room.guestNpc = previous.guestNpc;
         room.guestViolation = previous.guestViolation;
         room.tenant = previous.tenant;
+        room.coTenant = previous.coTenant;
         room.upgrades = previous.upgrades;
         Object.keys(UPGRADE_DEFS).forEach((key) => {
           if (room.upgradeMeshes[key]) room.upgradeMeshes[key].visible = room.upgrades[key];

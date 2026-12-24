@@ -285,6 +285,20 @@
       return pts;
     }
 
+    function buildPathToRoomActivity(from, rm, target, targetOutsideRoom = false) {
+      if (!rm || !target) return [];
+      const fromInsideRoom = Boolean(from && from.z <= rm.doorZ);
+      const targetInsideRoom = !targetOutsideRoom;
+      if (fromInsideRoom === targetInsideRoom) return [target.clone()];
+
+      const doorX = rm.cx - 0.55;
+      const doorInside = new THREE.Vector3(doorX, FLOOR_Y, rm.doorZ - 0.62);
+      const doorFront = new THREE.Vector3(doorX, FLOOR_Y, rm.doorZ + 0.68);
+      return fromInsideRoom
+        ? [doorInside, doorFront, target.clone()]
+        : [doorFront, doorInside, target.clone()];
+    }
+
     function buildPathFromRoomToInnerGate(rm, fromPos) {
       const pts = [];
       const start = fromPos || rm.terracePos;
@@ -384,6 +398,9 @@
       { id: 'D', name: 'Blok D', col: 'Kanan Tengah',   xCenter: 11.5, zCenter: -12.0, built: false },
       { id: 'E', name: 'Blok E', col: 'Kanan Belakang', xCenter: 11.5, zCenter: -25.0, built: false }
     ];
+    const BLOCK_UNLOCK_LEVELS = { A: 1, B: 10, C: 20, D: 30, E: 40 };
+    function getBlockUnlockLevel(blockId) { return BLOCK_UNLOCK_LEVELS[blockId] ?? Infinity; }
+    const WEDDING_PARKING_CENTER = { x: 12.2, z: -1.5 };
 
     const UPGRADE_DEFS = {
       kasur:  { name: 'Kasur',      icon: '🛏️', cost: 2_800_000, rentAdd: 180_000 },

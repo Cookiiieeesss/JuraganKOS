@@ -143,11 +143,16 @@
       const dz = target.z - position.z;
       const distance = Math.hypot(dx, dz);
       if (distance < 0.16) {
-        actor.npcObstacleDetour = null;
-        actor.pathBlockedTime = 0;
-        actor.npcPathTarget = null;
-        position.y += (target.y - position.y) * Math.min(1, dt * 8);
-        return true;
+        const endpoint = { x: target.x, y: target.y, z: target.z };
+        if (!isNpcGroundStepBlocked(actor, position, endpoint, allowedPlotId, mover)) {
+          position.x = target.x;
+          position.z = target.z;
+          actor.npcObstacleDetour = null;
+          actor.pathBlockedTime = 0;
+          actor.npcPathTarget = null;
+          position.y += (target.y - position.y) * Math.min(1, dt * 8);
+          return true;
+        }
       }
 
       if (!actor.npcPathTarget ||
@@ -253,7 +258,7 @@
           };
         }
       }
-      return remainingDistance < 0.16;
+      return remainingDistance < 0.03;
     }
     function isSafeForTree(x, z, pad = 2.0) {
       for (let i = 0; i < protectedRoadRects.length; i++) {

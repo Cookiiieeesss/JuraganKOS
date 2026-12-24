@@ -571,6 +571,20 @@
         n.bodyRig.rotation.x += (bow - n.bodyRig.rotation.x) * lerpAmt;
         n.armL.rotation.x += (-0.55 - n.armL.rotation.x) * lerpAmt;
         n.armR.rotation.x += (-0.55 - n.armR.rotation.x) * lerpAmt;
+      } else if (n.activity === 'desk') {
+        n.animPhase += dt * 5.0;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.bodyRig.rotation.x += (-0.08 - n.bodyRig.rotation.x) * lerpAmt;
+        n.armL.rotation.x = -1.06 + Math.sin(n.animPhase) * 0.035;
+        n.armR.rotation.x = -1.04 + Math.cos(n.animPhase * 1.12) * 0.035;
+      } else if (n.activity === 'tv') {
+        n.animPhase += dt * 1.1;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.bodyRig.rotation.x += (0 - n.bodyRig.rotation.x) * lerpAmt;
+        n.armL.rotation.x += (-0.08 - n.armL.rotation.x) * lerpAmt;
+        n.armR.rotation.x += (-0.08 - n.armR.rotation.x) * lerpAmt;
       } else if (n.activity === 'game') {
         n.animPhase += dt * 11.0;
         n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
@@ -1671,6 +1685,7 @@
       state.securityLevel += 1;
       renderSecurityPost();
       audio.cash();
+      if (state.securityLevel === 1) generateApplicant(1.0);
       if (state.securityLevel === 1) {
         addGroupMessage('Sistem', '🛡️ Pos Security sudah selesai dibangun! Segera Hire Security & pasang Portal Masuk di menu Pos Security.', 'system');
         showToast('🛡️ Pos Security selesai dibangun! Sekarang kamu bisa Hire Security & pasang Portal.', 'success');
@@ -1973,8 +1988,9 @@
       const groupTenantName = chat.id === 'group' ? sender.replace(/\s+\([A-E]\d{2}\)$/, '') : '';
       const room = chat.id === 'group'
         ? state.rooms.find((candidate) => candidate.tenant?.name === groupTenantName)
-        : state.rooms.find((candidate) => candidate.tenant?.id === chat.id);
-      return room?.tenant ? naturalizeTenantWhatsAppText(room.tenant, text) : text;
+        : state.rooms.find((candidate) => candidate.tenant?.id === chat.id || candidate.coTenant?.id === chat.id);
+      const tenant = chat.id === 'group' ? room?.tenant : getTenantById(room, chat.id);
+      return tenant ? naturalizeTenantWhatsAppText(tenant, text) : text;
     }
 
     const developerSupportReplyTimers = new Map();
@@ -2056,6 +2072,406 @@
       addChatMessage(ch, from === 'me' ? 'Juragan' : npc.name, text, from);
     }
 
+    function ensureRandomEventChat(id, name) {
+      let chat = state.chats.find((item) => item.id === id);
+      if (!chat) {
+        chat = { id, name, isGroup: false, unread: 0, avatar: '', messages: [] };
+        state.chats.push(chat);
+      } else {
+        chat.name = name;
+      }
+      return chat;
+    }
+
+    function sanitizeRandomEventState(value = {}) {
+      const source = value && typeof value === 'object' ? value : {};
+      const weddingSource = source.wedding && typeof source.wedding === 'object' ? source.wedding : {};
+      const romanceSource = source.romance && typeof source.romance === 'object' ? source.romance : {};
+      const weddingStatuses = new Set(['idle', 'offered', 'active', 'declined', 'expired', 'complete']);
+      const romanceStatuses = new Set(['idle', 'pending_choice', 'waiting', 'marriage_decision', 'cohabiting', 'married_separate', 'ignored', 'cancelled']);
+      const validDay = (item, fallback) => Number.isSafeInteger(Number(item)) ? Math.max(0, Math.min(1_000_000, Number(item))) : fallback;
+      const validText = (item, max = 100) => typeof item === 'string' ? item.slice(0, max) : '';
+      return {
+        wedding: {
+          status: weddingStatuses.has(weddingSource.status) ? weddingSource.status : 'idle',
+          nextCheckDay: validDay(weddingSource.nextCheckDay, state.day + 5),
+          id: validText(weddingSource.id, 80),
+          renterName: validText(weddingSource.renterName, 60),
+          offerDay: validDay(weddingSource.offerDay, 0),
+          expiresDay: validDay(weddingSource.expiresDay, 0),
+          startDay: validDay(weddingSource.startDay, 0),
+          endDay: validDay(weddingSource.endDay, 0)
+        },
+        romance: {
+          status: romanceStatuses.has(romanceSource.status) ? romanceSource.status : 'idle',
+          nextCheckDay: validDay(romanceSource.nextCheckDay, state.day + 4),
+          id: validText(romanceSource.id, 80),
+          chatId: validText(romanceSource.chatId, 100),
+          tenantAId: validText(romanceSource.tenantAId, 100),
+          tenantBId: validText(romanceSource.tenantBId, 100),
+          stage: validDay(romanceSource.stage, 0),
+          supportCount: validDay(romanceSource.supportCount, 0),
+          nextMessageDay: validDay(romanceSource.nextMessageDay, 0)
+        },
+        usedRomanceTenantIds: Array.isArray(source.usedRomanceTenantIds)
+          ? [...new Set(source.usedRomanceTenantIds.filter((id) => typeof id === 'string').map((id) => id.slice(0, 100)))].slice(0, 100)
+          : []
+      };
+    }
+
+    function getTenantRoomById(tenantId) {
+      return state.rooms.find((room) => room.tenant?.id === tenantId || room.coTenant?.id === tenantId) || null;
+    }
+
+    function getTenantById(room, tenantId) {
+      if (room?.tenant?.id === tenantId) return room.tenant;
+      if (room?.coTenant?.id === tenantId) return room.coTenant;
+      return null;
+    }
+
+    function createWeddingTentMesh() {
+      if (state.weddingTentMesh) return state.weddingTentMesh;
+      const tent = new THREE.Group();
+      tent.position.set(WEDDING_PARKING_CENTER.x, 0, WEDDING_PARKING_CENTER.z);
+      tent.userData.npcCollisionIgnore = true;
+      const red = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.88, side: THREE.DoubleSide });
+      const ivory = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.92, side: THREE.DoubleSide });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xd6aa52, metalness: 0.36, roughness: 0.48 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.62, roughness: 0.34 });
+      const carpet = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.95 });
+      const chairFabric = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.94 });
+      const halfW = 4.8;
+      const halfD = 3.25;
+
+      // Tenda hajatan terbuka dengan rangka pipa, atap pelana kain merah-putih, dan rumbai keliling.
+      [-halfW, 0, halfW].forEach((x) => [-halfD, halfD].forEach((z) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 2.92, 8), steel);
+        pole.position.set(x, 1.46, z);
+        pole.castShadow = true;
+        tent.add(pole);
+      }));
+      const beam = (x, y, z, sx, sy, sz) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), steel);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        tent.add(mesh);
+      };
+      beam(0, 2.80, -halfD, halfW * 2, 0.09, 0.09);
+      beam(0, 2.80, halfD, halfW * 2, 0.09, 0.09);
+      beam(-halfW, 2.80, 0, 0.09, 0.09, halfD * 2);
+      beam(halfW, 2.80, 0, 0.09, 0.09, halfD * 2);
+      beam(0, 3.34, 0, halfW * 2, 0.08, 0.08);
+      [-halfW, 0, halfW].forEach((x) => beam(x, 3.12, 0, 0.06, 0.06, halfD * 2));
+
+      for (let panel = 0; panel < 8; panel++) {
+        const x0 = -halfW + (halfW * 2 * panel) / 8;
+        const x1 = -halfW + (halfW * 2 * (panel + 1)) / 8;
+        for (const side of [-1, 1]) {
+          const edgeZ = side * halfD;
+          const material = panel % 2 === 0 ? red : ivory;
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+            x0, 3.38, 0, x1, 3.38, 0, x1, 2.88, edgeZ,
+            x0, 3.38, 0, x1, 2.88, edgeZ, x0, 2.88, edgeZ
+          ], 3));
+          geometry.computeVertexNormals();
+          const panelMesh = new THREE.Mesh(geometry, material);
+          panelMesh.castShadow = true;
+          panelMesh.receiveShadow = true;
+          tent.add(panelMesh);
+          const valance = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.42, 0.07), material);
+          valance.position.set((x0 + x1) / 2, 2.63, side * (halfD - 0.02));
+          tent.add(valance);
+        }
+      }
+      for (const side of [-1, 1]) {
+        for (let panel = 0; panel < 5; panel++) {
+          const z0 = -halfD + (halfD * 2 * panel) / 5;
+          const z1 = -halfD + (halfD * 2 * (panel + 1)) / 5;
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, z1 - z0), panel % 2 ? ivory : red);
+          trim.position.set(side * (halfW - 0.02), 2.63, (z0 + z1) / 2);
+          tent.add(trim);
+        }
+      }
+
+      const carpetRunner = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.045, 5.65), carpet);
+      carpetRunner.position.set(0, 0.035, -0.1);
+      carpetRunner.receiveShadow = true;
+      tent.add(carpetRunner);
+      const addChair = (x, z) => {
+        const chair = new THREE.Group();
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.46), chairFabric);
+        seat.position.y = 0.48;
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.10), chairFabric);
+        back.position.set(0, 0.82, -0.18);
+        chair.add(seat, back);
+        [-0.16, 0.16].forEach((dx) => [-0.16, 0.16].forEach((dz) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.44, 5), gold);
+          leg.position.set(dx, 0.24, dz);
+          chair.add(leg);
+        }));
+        const sash = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.10, 0.08), gold);
+        sash.position.set(0, 0.90, -0.12);
+        chair.add(sash);
+        chair.position.set(x, 0, z);
+        tent.add(chair);
+      };
+      [-2.9, -2.0, -1.1, 1.1, 2.0, 2.9].forEach((x) => [-1.75, -0.35, 1.05].forEach((z) => addChair(x, z)));
+
+      const stage = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.95), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.82 }));
+      stage.position.set(0, 0.14, -2.65);
+      stage.castShadow = true;
+      tent.add(stage);
+      const table = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.65), chairFabric);
+      table.position.set(0, 1.02, -2.72);
+      tent.add(table);
+      [-1, 1].forEach((side) => {
+        const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.12, 0.38), new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.8 }));
+        speaker.position.set(side * 4.05, 0.58, -2.62);
+        tent.add(speaker);
+      });
+
+      const arch = new THREE.Group();
+      [-1.1, 1.1].forEach((x) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 2.25, 8), gold);
+        post.position.set(x, 1.15, 3.45);
+        arch.add(post);
+        for (let i = 0; i < 5; i++) {
+          const flower = new THREE.Mesh(new THREE.SphereGeometry(0.15 + (i % 2) * 0.025, 7, 6), new THREE.MeshStandardMaterial({ color: [0xfff1f2, 0xfda4af, 0xfef3c7][i % 3], roughness: 0.9 }));
+          flower.position.set(x + Math.cos(i * 1.26) * 0.23, 1.8 + Math.sin(i * 1.26) * 0.22, 3.45);
+          arch.add(flower);
+        }
+      });
+      const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.13, 0.12), gold);
+      archTop.position.set(0, 2.25, 3.45);
+      arch.add(archTop);
+      tent.add(arch);
+      scene.add(tent);
+      state.weddingTentMesh = tent;
+      return tent;
+    }
+
+    function removeWeddingTentMesh() {
+      if (!state.weddingTentMesh) return;
+      scene.remove(state.weddingTentMesh);
+      state.weddingTentMesh.traverse((item) => {
+        item.geometry?.dispose?.();
+        const materials = Array.isArray(item.material) ? item.material : [item.material];
+        materials.filter(Boolean).forEach((material) => material.dispose?.());
+      });
+      state.weddingTentMesh = null;
+    }
+
+    function syncWeddingTent() {
+      const wedding = state.randomEvents?.wedding;
+      if (wedding?.status === 'active' && state.day >= wedding.startDay && state.day < wedding.endDay) createWeddingTentMesh();
+      else removeWeddingTentMesh();
+    }
+
+    function createWeddingRentalOffer() {
+      const renterName = pick(['Bu Rina', 'Pak Hendra', 'Bu Siti', 'Pak Dedi', 'Bu Nani', 'Pak Arif']);
+      const eventId = `wedding-${state.day}-${Math.floor(Math.random() * 1_000_000)}`;
+      const wedding = state.randomEvents.wedding;
+      Object.assign(wedding, {
+        id: eventId,
+        status: 'offered',
+        renterName,
+        offerDay: state.day,
+        expiresDay: state.day + 2,
+        startDay: 0,
+        endDay: 0
+      });
+      const chat = ensureRandomEventChat('wedding-rental', `${renterName} · Sewa Hajatan`);
+      addChatMessage(chat, renterName, `Assalamu'alaikum, Pak/Bu Juragan. Keluarga kami sedang menyiapkan hajatan pernikahan dan ingin menyewa halaman parkir kos selama dua hari. Kami menawarkan Rp 20.000.000 untuk sewanya. Apakah halaman bisa kami gunakan?`);
+    }
+
+    function resolveWeddingRental(choice) {
+      const wedding = state.randomEvents.wedding;
+      if (wedding?.status !== 'offered') return;
+      const chat = state.chats.find((item) => item.id === 'wedding-rental');
+      if (!chat) return;
+      if (choice === 'accept') {
+        wedding.status = 'active';
+        wedding.startDay = state.day;
+        wedding.endDay = state.day + 2;
+        addChatMessage(chat, 'Juragan', 'Baik, halaman parkir bisa disewa untuk hajatan dengan biaya Rp 20.000.000.', 'me');
+        recordTransaction(20_000_000, 'Sewa halaman parkir untuk hajatan pernikahan', 'income', 'rev');
+        addChatMessage(chat, wedding.renterName, 'Alhamdulillah, terima kasih banyak, Pak/Bu. Kami akan menjaga kebersihan dan mengembalikan halaman setelah acara.');
+        syncWeddingTent();
+        audio.cash();
+        showToast('Sewa hajatan diterima: Rp 20.000.000 masuk ke KosBank.', 'success');
+      } else {
+        wedding.status = 'declined';
+        wedding.nextCheckDay = state.day + Math.floor(rand(8, 15));
+        addChatMessage(chat, 'Juragan', 'Maaf, halaman parkir belum bisa disewakan untuk acara kali ini.', 'me');
+        addChatMessage(chat, wedding.renterName, 'Baik, Pak/Bu. Terima kasih sudah memberi kabar. Semoga lain waktu ada kesempatan.');
+        showToast('Tawaran sewa hajatan ditolak.', 'info');
+      }
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
+    function getEligibleRomanceResidents() {
+      return state.rooms
+        .filter((room) => room.tenant && !room.coTenant && !room.bankSeized && room.tenant.motoState === 'resident')
+        .map((room) => ({ room, tenant: room.tenant }));
+    }
+
+    function startRandomTenantRomance() {
+      const used = new Set(state.randomEvents.usedRomanceTenantIds);
+      const candidates = getEligibleRomanceResidents().filter(({ tenant }) => !used.has(tenant.id));
+      if (candidates.length < 2) return false;
+      const initiator = pick(candidates);
+      const otherCandidates = candidates.filter((entry) => entry.tenant !== initiator.tenant);
+      const partner = pick(otherCandidates);
+      const eventId = `romance-${state.day}-${Math.floor(Math.random() * 1_000_000)}`;
+      const chatId = eventId;
+      const romance = state.randomEvents.romance;
+      Object.assign(romance, {
+        id: eventId,
+        chatId,
+        status: 'pending_choice',
+        tenantAId: initiator.tenant.id,
+        tenantBId: partner.tenant.id,
+        stage: 0,
+        supportCount: 0,
+        nextMessageDay: 0
+      });
+      state.randomEvents.usedRomanceTenantIds.push(initiator.tenant.id, partner.tenant.id);
+      const chat = ensureRandomEventChat(chatId, `${initiator.tenant.name} · Cerita Hati`);
+      addChatMessage(chat, initiator.tenant.name, `Juragan, aku ingin cerita sedikit. Aku sepertinya mulai suka sama ${partner.tenant.name} dari kamar ${partner.room.label}. Menurut Juragan, aku sebaiknya mencoba mengenalnya lebih dekat?`);
+      return true;
+    }
+
+    function resolveTenantRomanceChoice(choice) {
+      const romance = state.randomEvents.romance;
+      const chat = state.chats.find((item) => item.id === romance?.chatId);
+      if (!chat) return;
+      if (romance.status === 'pending_choice') {
+        const tenant = getTenantById(getTenantRoomById(romance.tenantAId), romance.tenantAId);
+        const sender = tenant?.name || chat.name.split(' · ')[0];
+        if (choice === 'ignore') {
+          romance.status = 'ignored';
+          romance.nextCheckDay = state.day + Math.floor(rand(8, 15));
+          addChatMessage(chat, 'Juragan', 'Terima kasih sudah cerita. Untuk sekarang aku belum bisa ikut campur, ya.', 'me');
+          addChatMessage(chat, sender, 'Tidak apa-apa, Juragan. Terima kasih sudah membaca ceritaku. Aku akan tetap menghormati keputusannya.');
+        } else if (choice === 'support') {
+          romance.supportCount += 1;
+          romance.stage = romance.supportCount;
+          if (romance.supportCount >= 3) {
+            romance.status = 'marriage_decision';
+            addChatMessage(chat, 'Juragan', 'Aku mendukung kalian untuk membicarakan hubungan ini dengan serius.', 'me');
+            addChatMessage(chat, sender, 'Terima kasih, Juragan. Kami sudah saling menyampaikan perasaan dan ingin menikah. Kalau nanti menikah, apakah kami boleh tinggal bersama dalam satu kamar kos?');
+          } else {
+            romance.status = 'waiting';
+            romance.nextMessageDay = state.day + Math.floor(rand(2, 4));
+            addChatMessage(chat, 'Juragan', 'Aku mendukungmu. Kenali dia baik-baik dan bicarakan dengan jujur, ya.', 'me');
+            addChatMessage(chat, sender, 'Makasih, Juragan. Aku akan mencoba bicara baik-baik dengannya dan kabari Juragan lagi.');
+          }
+        }
+      } else if (romance.status === 'marriage_decision' && ['allow', 'separate'].includes(choice)) {
+        const hostRoom = getTenantRoomById(romance.tenantAId);
+        const partnerRoom = getTenantRoomById(romance.tenantBId);
+        const host = getTenantById(hostRoom, romance.tenantAId);
+        const partner = getTenantById(partnerRoom, romance.tenantBId);
+        if (choice === 'allow' && hostRoom && partnerRoom && host && partner && hostRoom !== partnerRoom && !hostRoom.coTenant) {
+          const oldPartnerRoom = partnerRoom;
+          const oldRoomRoute = [
+            ...buildPathToGate(oldPartnerRoom, partner.mesh.position),
+            ...buildPathFromWestRoadToGate(false),
+            ...buildPathToRoom(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z), hostRoom)
+          ];
+          if (oldPartnerRoom.parkedMoto) {
+            scene.remove(oldPartnerRoom.parkedMoto);
+            oldPartnerRoom.parkedMoto = null;
+          }
+          if (oldPartnerRoom.motoSlotIdx >= 0) delete state.usedMotoSlots[oldPartnerRoom.motoSlotIdx];
+          oldPartnerRoom.motoSlotIdx = -1;
+          oldPartnerRoom.tenant = null;
+          oldPartnerRoom.motorTheftPending = false;
+          oldPartnerRoom.motorTheftCompensation = 0;
+          state.pendingRentBills = state.pendingRentBills.filter((bill) => bill.roomLabel !== oldPartnerRoom.label);
+          partner.isCohabitant = true;
+          partner.room = hostRoom.label;
+          partner.roomLabel = hostRoom.label;
+          partner.nextRentBillDay = host.nextRentBillDay;
+          partner.rentArrears = 0;
+          partner.rentDecisionPending = false;
+          partner.routineState = 'idle';
+          partner.currentActivityLabel = `Pindah bersama ke ${hostRoom.label}`;
+          partner.walkQueue = oldRoomRoute;
+          partner.activity = 'walk';
+          hostRoom.coTenant = partner;
+          romance.status = 'cohabiting';
+          const tenantChat = state.chats.find((item) => item.id === partner.id);
+          if (tenantChat) tenantChat.name = `${partner.name} (${hostRoom.label})`;
+          addChatMessage(chat, 'Juragan', `Kalian boleh tinggal bersama di ${hostRoom.label}. Jaga kamar dan tetap penuhi kewajiban sewanya, ya.`, 'me');
+          addChatMessage(chat, host.name, `Terima kasih, Juragan. Kami akan tinggal bersama di ${hostRoom.label} dan menjaga kamar dengan baik.`);
+          showToast(`${partner.name} pindah ke ${hostRoom.label} untuk tinggal bersama pasangannya.`, 'success');
+        } else {
+          romance.status = 'married_separate';
+          addChatMessage(chat, 'Juragan', 'Selamat atas pernikahannya. Untuk saat ini kalian tetap tinggal di kamar masing-masing, ya.', 'me');
+          addChatMessage(chat, host?.name || 'Penghuni kos', 'Baik, Juragan. Kami mengerti dan akan tetap tinggal terpisah. Terima kasih sudah memberi keputusan.');
+          showToast('Pasangan menikah dan tetap tinggal di kamar masing-masing.', 'info');
+        }
+        romance.nextCheckDay = state.day + Math.floor(rand(10, 18));
+        updateDailyMissionProgress();
+        updateHUD();
+      }
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
+    function updateRandomKosEvents() {
+      const events = state.randomEvents;
+      if (!events) return;
+      const day = Math.max(1, Math.floor(Number(state.day) || 1));
+      let changed = false;
+      const wedding = events.wedding;
+      if (wedding.status === 'active' && day >= wedding.endDay) {
+        wedding.status = 'complete';
+        removeWeddingTentMesh();
+        addChatMessage(ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`), wedding.renterName || 'Penyewa Hajatan', 'Acara sudah selesai. Halaman parkir sudah kami bersihkan dan kosongkan. Terima kasih, Pak/Bu.');
+        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
+        changed = true;
+      } else if (wedding.status === 'offered' && day > wedding.expiresDay) {
+        wedding.status = 'expired';
+        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
+        const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
+        addChatMessage(chat, wedding.renterName || 'Penyewa Hajatan', 'Karena belum ada kabar, kami sudah mendapat tempat lain untuk acara. Terima kasih, Pak/Bu.');
+        changed = true;
+      } else if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status) && day >= wedding.nextCheckDay) {
+        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
+        if (Math.random() < 0.28) createWeddingRentalOffer();
+        changed = true;
+      }
+
+      const romance = events.romance;
+      if (romance.status === 'waiting' && day >= romance.nextMessageDay) {
+        const tenant = getTenantById(getTenantRoomById(romance.tenantAId), romance.tenantAId);
+        const partner = getTenantById(getTenantRoomById(romance.tenantBId), romance.tenantBId);
+        if (!tenant || !partner) {
+          romance.status = 'cancelled';
+          romance.nextCheckDay = day + Math.floor(rand(8, 15));
+        } else {
+          romance.status = 'pending_choice';
+          const chat = state.chats.find((item) => item.id === romance.chatId);
+          const text = romance.stage === 1
+            ? `Aku sudah beberapa kali ngobrol dengan ${partner.name}. Rasanya kami cocok dan ingin menjalani hubungan dengan sungguh-sungguh. Menurut Juragan, aku sebaiknya lanjut?`
+            : `Kami makin yakin dengan hubungan ini, Juragan. Aku ingin melamar ${partner.name}. Aku boleh lanjut membicarakan pernikahan dengannya?`;
+          if (chat) addChatMessage(chat, tenant.name, text);
+        }
+        changed = true;
+      } else if (['idle', 'ignored', 'cancelled', 'cohabiting', 'married_separate'].includes(romance.status) && day >= romance.nextCheckDay) {
+        romance.nextCheckDay = day + Math.floor(rand(6, 12));
+        if (Math.random() < 0.24) startRandomTenantRomance();
+        changed = true;
+      }
+      syncWeddingTent();
+      if (changed) scheduleAutoSave();
+    }
+
     function createDailyGroupUpdate() {
       const occupiedRooms = state.rooms.filter((room) => room.tenant);
       if (occupiedRooms.length === 0) return null;
@@ -2110,9 +2526,9 @@
       return pick(freshReplies.length > 0 ? freshReplies : replies);
     }
 
-    function createRelevantTenantReply(chat, room, message) {
+    function createRelevantTenantReply(chat, room, message, tenantOverride = room.tenant) {
       const text = message.toLocaleLowerCase('id-ID');
-      const tenant = room.tenant;
+      const tenant = tenantOverride;
       const weeklyRent = getWeeklyRentAmount(room.rentPrice);
 
       if (/\b(air|bocor|wc|toilet|kamar mandi|keran|pipa|listrik|lampu|ac|rusak|perbaiki)\b/.test(text)) {
@@ -2218,13 +2634,14 @@
 
       const room = chat.isGroup
         ? pick(state.rooms.filter((candidate) => candidate.tenant)) || null
-        : state.rooms.find((candidate) => candidate.tenant?.id === chat.id) || null;
+        : state.rooms.find((candidate) => candidate.tenant?.id === chat.id || candidate.coTenant?.id === chat.id) || null;
+      const respondingTenant = chat.isGroup ? room?.tenant : getTenantById(room, chat.id);
 
       if (INAPPROPRIATE_OWNER_CHAT.test(text)) {
         const response = 'Pak/Bu, pesan itu membuat saya tidak nyaman. Mohon jaga batas dan tetap profesional.';
-        const affectedTenantName = room?.tenant?.name;
-        if (room?.tenant) {
-          addChatMessage(chat, room.tenant.name, response, 'them');
+        const affectedTenantName = respondingTenant?.name;
+        if (respondingTenant) {
+          addChatMessage(chat, respondingTenant.name, response, 'them');
           const reputationBefore = state.reputation;
           evictTenant(room, 'setelah menerima pesan tidak pantas dari pemilik kos');
           state.reputation = Math.max(0, +(reputationBefore - 0.5).toFixed(2));
@@ -2244,16 +2661,17 @@
         return;
       }
 
-      if (!room?.tenant) {
+      if (!respondingTenant) {
         addChatMessage(chat, chat.isGroup ? 'Pak Slamet (Penjaga)' : 'Sistem', chat.isGroup
           ? 'Belum ada penghuni aktif yang bisa membalas di grup saat ini.'
           : 'Penghuni ini sudah tidak tinggal di kos.');
         return;
       }
-      addChatMessage(chat, room.tenant.name, createRelevantTenantReply(chat, room, text), 'them');
+      addChatMessage(chat, respondingTenant.name, createRelevantTenantReply(chat, room, text, respondingTenant), 'them');
     }
 
     function generateApplicant(boost = 1.0, { silent = false, deferRender = false } = {}) {
+      if (state.securityLevel < 1) return;
       if (state.applicants.length >= 6) return;
       const emptyRooms = state.rooms.filter((r) => !r.tenant && !r.bankSeized);
       if (emptyRooms.length === 0) return;
@@ -2285,6 +2703,10 @@
     }
 
     function regenerateApplicants() {
+      if (state.securityLevel < 1) {
+        showToast('Bangun Pos Security hingga Level 1 sebelum mencari penyewa.', 'warn');
+        return;
+      }
       if (!state.rooms.some((room) => !room.tenant && !room.bankSeized)) {
         showToast('Tidak ada kamar kosong untuk menerima calon penghuni.', 'warn');
         return;
@@ -2309,6 +2731,10 @@
     }
 
     function acceptApplicant(appId, roomLabel = null) {
+      if (state.securityLevel < 1) {
+        showToast('Bangun Pos Security hingga Level 1 sebelum menerima penyewa.', 'warn');
+        return;
+      }
       const idx = state.applicants.findIndex((a) => a.id === appId);
       if (idx === -1) return;
       const emptyRooms = state.rooms.filter((r) => !r.tenant && !r.bankSeized);
@@ -2419,6 +2845,10 @@
     }
 
     function activatePromo(cat, id) {
+      if (state.securityLevel < 1) {
+        showToast('Bangun Pos Security hingga Level 1 sebelum mencari penyewa.', 'warn');
+        return;
+      }
       const def = (PROMO_DEFS[cat] || []).find((p) => p.id === id);
       if (!def) return;
       if (state.money < def.cost) {
@@ -2432,6 +2862,25 @@
       audio.cash();
       showToast(`📣 ${def.name} aktif selama ${def.dur} detik!`, 'success');
       updateHUD();
+      renderPhoneIfOpen();
+    }
+
+    function markGuestArrivedAtRoom(guest) {
+      if (!guest?.isGuest || guest.arrivedAtRoom) return;
+      const rm = state.rooms.find((room) => room.guestNpc === guest);
+      if (!rm?.tenant) return;
+      guest.arrivedAtRoom = true;
+      rm.guestViolation = true;
+      rm.tenant.routineState = 'terrace_guest';
+      rm.tenant.currentActivityLabel = 'Menerima Pasangan di Teras ⚠️';
+      rm.tenant.walkQueue = buildPathToRoomActivity(rm.tenant.mesh.position, rm, rm.terracePos, true);
+      rm.tenant.routineTimer = 6;
+      rm.tenant.activity = 'walk';
+      addGroupMessage('Pak Slamet (Penjaga)', `⚠️ Info Juragan: ${rm.tenant.name} (${rm.label}) membawa pasangan ke teras. Silakan klik penghuni untuk Tegur/Usir.`);
+      showToast(`⚠️ ${rm.tenant.name} (${rm.label}) membawa pasangan ke teras!`, 'warn');
+      audio.warn();
+      updateHUD();
+      if (state.selectedNpc === rm.tenant) showNpcCard(rm.tenant);
       renderPhoneIfOpen();
     }
 
@@ -2459,7 +2908,8 @@
       // Tamu dari luar spawn di ujung trotoar barat -> depan Pos Security -> portal -> jalur biru
       guest.mesh.position.set(SPAWN_SIDEWALK_WEST_X, 0.08, 11.20);
       const roomPts = buildPathToRoom(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z), rm);
-      roomPts[roomPts.length - 1] = rm.guestPos.clone();
+      roomPts.splice(-2, 2); // Hentikan di luar pintu; tamu menuju teras tanpa menembus kamar.
+      roomPts.push(rm.guestPos.clone());
       guest.walkQueue = [
         ...buildPathFromWestRoadToGate(false),
         ...roomPts
@@ -2467,14 +2917,8 @@
       scene.add(guest.mesh);
       state.npcs.push(guest);
       rm.guestNpc = guest;
-      rm.guestViolation = true;
-      t.routineState = 'terrace_guest';
-      t.currentActivityLabel = 'Menerima Pasangan di Teras ⚠️';
-      t.walkQueue = [rm.terracePos.clone()];
-      t.activity = 'walk';
-      addGroupMessage('Pak Slamet (Penjaga)', `⚠️ Info Juragan: ${t.name} (${rm.label}) membawa pasangan ke teras. Silakan klik penghuni untuk Tegur/Usir.`);
-      showToast(`⚠️ ${t.name} (${rm.label}) membawa pasangan ke teras!`, 'warn');
-      audio.warn();
+      guest.arrivedAtRoom = false;
+      rm.guestViolation = false;
     }
 
     function getFoodDeliveryBoundaryPoint(y = 0.05) {
@@ -2537,14 +2981,8 @@
       courier.deliveryPhase = 'arriving';
       const securityBoundary = getFoodDeliveryBoundaryPoint();
       courier.speed = 6.2;
-      courier.walkQueue = [
-        new THREE.Vector3(POS_SECURITY_FRONT_X, 0.05, 18.25),
-        new THREE.Vector3(GATE_CENTER_X, 0.05, 18.25),
-        new THREE.Vector3(GATE_CENTER_X, 0.05, 12.60),
-        new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_ENTRY_STOP_Z),
-        new THREE.Vector3(GATE_CENTER_X, 0.05, securityBoundary.z),
-        securityBoundary
-      ];
+      // Ojol mengikuti jalur masuk motor penyewa sampai area pos, lalu berhenti di depan pos.
+      courier.walkQueue = [...buildPathFromWestRoadToGate(true).slice(0, 5), securityBoundary];
       scene.add(motoGroup);
       state.npcs.push(courier);
 
@@ -2708,7 +3146,7 @@
         tenant.activity = 'idle';
         return;
       }
-      if (dist < 0.25 || moveNpcTowardPoint(tenant, target, dt, tenant.speed)) {
+      if (dist < 0.02 || moveNpcTowardPoint(tenant, target, dt, tenant.speed)) {
         tenant.walkQueue.shift();
       }
       tenant.activity = 'walk';
@@ -2905,7 +3343,7 @@
       if (!rm || !rm.tenant) return;
       const t = rm.tenant;
       let did = false;
-      if (rm.guestNpc || rm.guestViolation) {
+      if (rm.guestViolation && rm.guestNpc) {
         const g = rm.guestNpc;
         rm.guestViolation = false;
         rm.guestNpc = null;
@@ -2935,9 +3373,18 @@
         did = true;
       }
       if (did) {
+        if (t.routineState === 'terrace_guest') {
+          t.routineState = 'idle';
+          t.routineTimer = 0;
+          t.walkQueue = [];
+          assignRandomTenantActivity(t, rm);
+        }
         state.reputation = Math.min(5.0, +(state.reputation + 0.03).toFixed(2));
         showToast(`✅ ${t.name} (${rm.label}) sudah ditegur.`, 'success');
         if (state.selectedNpc === t) showNpcCard(t);
+        updateHUD();
+        renderPhoneIfOpen();
+        scheduleAutoSave();
       } else {
         addPrivateMessage(t, 'Mohon jaga kebersihan, ketertiban, dan kenyamanan kos ya. Saya mengingatkan agar aturan bersama tetap dijaga 🙏', 'me');
         showToast(`Teguran umum dikirim kepada ${t.name} lewat WhatsApp.`, 'success');
@@ -2947,12 +3394,18 @@
     function evictTenant(rm, departureReason = '', { reputationAfter } = {}) {
       if (!rm || !rm.tenant) return;
       const t = rm.tenant;
+      const coTenant = rm.coTenant || null;
+      rm.coTenant = null;
       // Usir pasangan sekalian jika ada
       if (rm.guestNpc) {
         const g = rm.guestNpc; rm.guestNpc = null; rm.guestViolation = false;
-        g.leaving = true; g.role = 'Keluar Kos (Diusir)';
-        g.walkQueue = buildPathToGate(rm, g.mesh.position);
-        g.activity = 'walk'; g.speed = 2.8;
+        if (g.arrivedAtRoom) {
+          g.leaving = true; g.role = 'Keluar Kos (Diusir)';
+          g.walkQueue = buildPathToGate(rm, g.mesh.position);
+          g.activity = 'walk'; g.speed = 2.8;
+        } else {
+          removeNpcCleanly(g);
+        }
       }
       // Bersihkan sisa sampah, jemuran, & motor parkir
       rm.trashPiles.forEach((p) => scene.remove(p));
@@ -2981,14 +3434,29 @@
       t.speed = 2.4;
       t.walkQueue = buildPathToGate(rm, t.mesh.position);
       state.evictingNPCs.push(t);
+      if (coTenant) {
+        if (!coTenant.luggageGroup) { coTenant.luggageGroup = buildLuggageGroup(); coTenant.mesh.add(coTenant.luggageGroup); }
+        coTenant.mesh.rotation.x = 0;
+        coTenant.mesh.position.copy(rm.terracePos);
+        coTenant.mesh.position.x += 0.72;
+        coTenant.evicting = true;
+        coTenant.isTenant = false;
+        coTenant.isCohabitant = false;
+        coTenant.role = 'Keluar Kos (Diusir)';
+        coTenant.activity = 'walk';
+        coTenant.speed = 2.4;
+        coTenant.walkQueue = buildPathToGate(rm, coTenant.mesh.position);
+        state.evictingNPCs.push(coTenant);
+      }
       rm.motorTheftPending = false;
       rm.motorTheftCompensation = 0;
       rm.tenant = null;
       updateDailyMissionProgress();
 
+      const departingNames = coTenant ? `${t.name} dan ${coTenant.name}` : t.name;
       addGroupMessage('Sistem', departureReason
-        ? `${t.name} memutuskan pindah dari kamar ${rm.label} ${departureReason}.`
-        : `${t.name} telah dikeluarkan dari kamar ${rm.label} membawa barang bawaannya.`, 'system');
+        ? `${departingNames} memutuskan pindah dari kamar ${rm.label} ${departureReason}.`
+        : `${departingNames} telah dikeluarkan dari kamar ${rm.label} membawa barang bawaannya.`, 'system');
       showToast(departureReason
         ? `🚪 ${t.name} memutuskan pindah dari ${rm.label}.`
         : `🚪 ${t.name} diusir keluar dari ${rm.label}.`, 'danger');
@@ -3008,7 +3476,7 @@
       if (rm.guestViolation && rm.guestNpc) {
         t.routineState = 'terrace_guest';
         t.currentActivityLabel = 'Menerima Pasangan di Teras ⚠️';
-        t.walkQueue = [rm.terracePos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.terracePos, true);
         t.routineTimer = 6;
         return;
       }
@@ -3027,11 +3495,11 @@
             if (rm.clothesRack) rm.clothesRack.visible = true;
             rm.laundryHideAt = state.simSeconds + rand(180, 320);
             t.currentActivityLabel = 'Jemur Pakaian (Libur) 👕';
-            t.walkQueue = [rm.laundryPos.clone()];
+            t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.laundryPos, true);
             t.routineTimer = rand(10, 18);
           } else {
             t.currentActivityLabel = 'Nyapu Halaman (Libur) 🧹';
-            t.walkQueue = [rm.yardSweepPos.clone()];
+            t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.yardSweepPos, true);
             t.routineTimer = rand(10, 16);
           }
           return;
@@ -3058,35 +3526,39 @@
       if (act === 'lie') {
         const bed = rm.upgrades.kasur ? rm.bedLiePos : rm.tikarLiePos;
         t.currentActivityLabel = rm.upgrades.kasur ? 'Tidur di Kasur 🛏️' : 'Tidur di Tikar 😴';
-        t.walkQueue = [bed.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, bed);
         t.routineTimer = rand(8, 15);
       } else if (act === 'wc') {
         t.currentActivityLabel = 'Mandi 🚿';
-        t.walkQueue = [rm.wcStandPos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.wcStandPos);
         t.routineTimer = rand(5, 9);
       } else if (act === 'eat') {
         t.currentActivityLabel = 'Makan 🍜';
-        t.walkQueue = [Math.random() < 0.35 ? rm.terracePos.clone() : rm.eatPos.clone()];
+        const onTerrace = Math.random() < 0.35;
+        const target = onTerrace ? rm.terracePos : rm.eatPos;
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, target, onTerrace);
         t.routineTimer = rand(7, 12);
       } else if (act === 'game') {
         t.currentActivityLabel = 'Main Game 🎮';
-        t.walkQueue = [Math.random() < 0.3 ? rm.terracePos.clone() : rm.gamePos.clone()];
+        const onTerrace = Math.random() < 0.3;
+        const target = onTerrace ? rm.terracePos : rm.gamePos;
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, target, onTerrace);
         t.routineTimer = rand(8, 14);
       } else if (act === 'desk') {
         t.currentActivityLabel = 'Kerja / Laptop 💻';
-        t.walkQueue = [rm.deskPos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.deskPos);
         t.routineTimer = rand(7, 13);
       } else if (act === 'tv') {
         t.currentActivityLabel = 'Nonton TV 📺';
-        t.walkQueue = [rm.tvPos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.tvPos);
         t.routineTimer = rand(7, 12);
       } else if (act === 'cook') {
         t.currentActivityLabel = 'Memasak 🍳';
-        t.walkQueue = [rm.cookPos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.cookPos);
         t.routineTimer = rand(6, 11);
       } else if (act === 'terrace') {
         t.currentActivityLabel = 'Santai di Teras ☕';
-        t.walkQueue = [rm.terracePos.clone()];
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.terracePos, true);
         t.routineTimer = rand(6, 12);
       } else {
         t.currentActivityLabel = 'Keluar ke Jalan & Balik 🚶';
@@ -3101,7 +3573,7 @@
     }
 
     function updateTenantRoutine(t, dt) {
-      const rm = state.rooms.find((r) => r.tenant === t);
+      const rm = state.rooms.find((r) => r.tenant === t || r.coTenant === t);
       if (!rm) return;
       if (t.lastSatisfactionDay !== state.day) {
         t.lastSatisfactionDay = state.day;
@@ -3176,7 +3648,7 @@
             return;
           }
           rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.6 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.2;
-          if (dist < 0.25 || moveNpcTowardPoint(t, tgt, dt, t.speed)) t.walkQueue.shift();
+          if (dist < 0.02 || moveNpcTowardPoint(t, tgt, dt, t.speed)) t.walkQueue.shift();
           t.activity = 'walk';
           animateHuman(t, dt);
         } else {
@@ -3263,7 +3735,7 @@
         }
         rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
         t.mesh.rotation.x = 0;
-        if (dist < 0.25 || moveNpcTowardPoint(t, tgt, dt, 2.2)) {
+        if (dist < 0.02 || moveNpcTowardPoint(t, tgt, dt, 2.2)) {
           t.walkQueue.shift();
         } else {
           t.activity = 'walk';
@@ -3273,12 +3745,20 @@
         if (t.routineState === 'lie') t.activity = 'lie';
         else if (t.routineState === 'terrace_guest') t.activity = 'chat';
         else if (t.routineState === 'eat') t.activity = 'eat';
-        else if (t.routineState === 'game' || t.routineState === 'desk') t.activity = 'game';
-        else if (t.routineState === 'wc') t.activity = 'shower';
+        else if (t.routineState === 'game') t.activity = 'game';
+        else if (t.routineState === 'desk') {
+          t.activity = 'desk';
+          t.mesh.rotation.y = -Math.PI / 2;
+        } else if (t.routineState === 'tv') {
+          t.activity = 'tv';
+          t.mesh.rotation.y = Math.PI / 2;
+        } else if (t.routineState === 'wc') t.activity = 'shower';
         else if (t.routineState === 'laundry') t.activity = 'laundry';
         else if (t.routineState === 'sweep_yard') t.activity = 'sweep';
-        else if (t.routineState === 'cook') t.activity = 'cook';
-        else t.activity = 'idle';
+        else if (t.routineState === 'cook') {
+          t.activity = 'cook';
+          t.mesh.rotation.y = Math.atan2(0.44, 0.33);
+        } else t.activity = 'idle';
         t.routineTimer -= dt;
         if (t.routineTimer <= 0) assignRandomTenantActivity(t, rm);
       }

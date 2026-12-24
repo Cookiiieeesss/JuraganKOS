@@ -21,6 +21,12 @@
       dailyCheckInDismissed: false,
       dailyCheckInResult: null,
       progression: { xp: 0, missionDay: 0, missions: [] },
+      randomEvents: {
+        wedding: { status: 'idle', nextCheckDay: 7, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0 },
+        romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },
+        usedRomanceTenantIds: []
+      },
+      weddingTentMesh: null,
       day: 1,
       month: 1,
       gameRunId: createGameRunId(),

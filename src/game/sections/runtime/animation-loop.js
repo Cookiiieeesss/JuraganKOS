@@ -56,6 +56,7 @@
             updateDailyMissionProgress();
             checkMonthRollover(newDay);
             processLoanDay(newDay);
+            updateRandomKosEvents();
             const cEl = document.getElementById('hud-clock');
             if (cEl) { cEl.classList.remove('clock-pulse'); void cEl.offsetWidth; cEl.classList.add('clock-pulse'); }
           }
@@ -109,7 +110,7 @@
                   n.mesh.rotation.y = Math.atan2(dx, dz);
                   n.activity = 'idle';
                 } else {
-                  if (dist < 0.3) n.walkQueue.shift();
+                  if (dist < 0.02) n.walkQueue.shift();
                   else {
                     moveNpcTowardPoint(n, tgt, realDt, n.speed);
                   }
@@ -128,13 +129,16 @@
                   n.mesh.rotation.y = Math.atan2(dx, dz);
                   n.activity = 'idle';
                 } else {
-                  if (dist < 0.28) n.walkQueue.shift();
+                  if (dist < 0.02) n.walkQueue.shift();
                   else {
                     moveNpcTowardPoint(n, tgt, realDt, 2.4);
                   }
                   n.activity = 'walk';
                 }
-              } else n.activity = 'chat';
+              } else {
+                n.activity = 'chat';
+                markGuestArrivedAtRoom(n);
+              }
               animateHuman(n, realDt);
             } else if (n.isTenant) {
               const previousActivity = n._lastAmbientActivity;

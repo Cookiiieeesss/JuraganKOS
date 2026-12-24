@@ -408,6 +408,26 @@
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
           rentArrears: Math.max(0, Number(rm.tenant.rentArrears) || 0),
           rentDecisionPending: Boolean(rm.tenant.rentDecisionPending)
+        } : null,
+        coTenant: rm.coTenant ? {
+          chatId: rm.coTenant.id,
+          name: rm.coTenant.name,
+          gender: rm.coTenant.gender,
+          hijab: rm.coTenant.hijab,
+          shirt: rm.coTenant.shirt,
+          skin: rm.coTenant.skin,
+          job: rm.coTenant.job,
+          habitId: rm.coTenant.habit?.id || 'tenang',
+          mood: rm.coTenant.mood || 90,
+          satisfaction: Number.isFinite(Number(rm.coTenant.satisfaction)) ? Number(rm.coTenant.satisfaction) : 92,
+          lastSatisfactionDay: Number.isFinite(Number(rm.coTenant.lastSatisfactionDay)) ? Number(rm.coTenant.lastSatisfactionDay) : state.day,
+          nextRentBillDay: Number.isFinite(Number(rm.coTenant.nextRentBillDay)) ? Math.max(state.day + 1, Number(rm.coTenant.nextRentBillDay)) : state.day + RENT_BILL_INTERVAL_DAYS,
+          dayOff: rm.coTenant.dayOff ?? 6,
+          lastChoreDay: rm.coTenant.lastChoreDay ?? -99,
+          choreCooldownUntil: rm.coTenant.choreCooldownUntil || 0,
+          rentArrears: Math.max(0, Number(rm.coTenant.rentArrears) || 0),
+          rentDecisionPending: Boolean(rm.coTenant.rentDecisionPending),
+          isCohabitant: true
         } : null
       }));
 
@@ -444,6 +464,11 @@
           xp: state.progression.xp,
           missionDay: state.progression.missionDay,
           missions: state.progression.missions.map((item) => ({ ...item }))
+        },
+        randomEvents: {
+          wedding: { ...state.randomEvents.wedding },
+          romance: { ...state.randomEvents.romance },
+          usedRomanceTenantIds: [...state.randomEvents.usedRomanceTenantIds]
         },
         savedAt: new Date().toISOString(),
         settings: { ...state.settings },
@@ -533,7 +558,11 @@
           motoColor: a.motoColor, time: a.time
         })),
         chats: state.chats.slice().sort((a, b) => {
-          const chatPriority = (chat) => chat.id === 'developer-support' ? 3 : chat.id === 'group' ? 2 : chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 1 : 0;
+          const chatPriority = (chat) => chat.id === 'developer-support' ? 6
+            : chat.id === 'wedding-rental' ? 5
+              : chat.id === state.randomEvents.romance.chatId ? 4
+                : chat.id === 'group' ? 3
+                  : chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 2 : 0;
           return chatPriority(b) - chatPriority(a);
         }).slice(0, 20).map((c) => ({
           id: c.id, name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0,
@@ -769,6 +798,10 @@
             state.weather = createWeatherState(state.gameMinutes);
           }
         }
+        state.randomEvents = sanitizeRandomEventState(save.randomEvents || {
+          wedding: { nextCheckDay: state.day + Math.floor(rand(5, 9)) },
+          romance: { nextCheckDay: state.day + Math.floor(rand(4, 8)) }
+        });
 
         // 2. Blok kos yang sudah dibangun
         if (Array.isArray(save.blocks)) {
@@ -1013,6 +1046,39 @@
                 state.usedMotoSlots[sr.motoSlotIdx] = rm.label;
               }
             }
+            if (sr.coTenant && rm.tenant && !sr.bankSeized) {
+              const st = sr.coTenant;
+              const habit = HABIT_TRAITS.find((h) => h.id === st.habitId) || HABIT_TRAITS[0];
+              const npc = createRealisticHuman({
+                name: st.name, role: 'Penghuni Kos', room: rm.label, job: st.job,
+                gender: st.gender, shirt: st.shirt, skin: st.skin, hijab: st.hijab,
+                activity: 'idle', roomLabel: rm.label, isTenant: true,
+                mood: st.mood || 90, habit, dayOff: st.dayOff ?? 6
+              });
+              if (typeof st.chatId === 'string' && st.chatId
+                && !state.rooms.some((room) => room.tenant?.id === st.chatId || room.coTenant?.id === st.chatId)) {
+                npc.id = st.chatId;
+              }
+              npc.satisfaction = Number.isFinite(Number(st.satisfaction)) ? Math.max(0, Math.min(100, Number(st.satisfaction))) : (Number(st.mood) || 90);
+              npc.lastSatisfactionDay = Number.isFinite(Number(st.lastSatisfactionDay)) ? Number(st.lastSatisfactionDay) : state.day;
+              npc.nextRentBillDay = Number.isFinite(Number(st.nextRentBillDay))
+                ? Math.max(state.day + 1, Number(st.nextRentBillDay))
+                : state.day + RENT_BILL_INTERVAL_DAYS;
+              npc.lastChoreDay = st.lastChoreDay ?? -99;
+              npc.choreCooldownUntil = st.choreCooldownUntil || 0;
+              npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
+              npc.rentDecisionPending = Boolean(st.rentDecisionPending);
+              npc.isCohabitant = true;
+              npc.motoState = 'resident';
+              npc.mesh.position.copy(rm.insidePos);
+              npc.mesh.position.x += 0.78;
+              npc.mesh.position.z -= 0.18;
+              scene.add(npc.mesh);
+              rm.coTenant = npc;
+              state.npcs.push(npc);
+              ensurePrivateChat(npc);
+              assignRandomTenantActivity(npc, rm);
+            }
             if (sr.bankSeized) markRoomAsBankSeized(rm);
           });
         }
@@ -1061,6 +1127,7 @@
           });
         }
 
+        syncWeddingTent();
         cacheNpcEnvironmentCollisionBoxes();
         resumeDeveloperSupportReply();
         applySettings(false);
