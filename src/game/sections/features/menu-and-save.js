@@ -65,6 +65,17 @@
       document.getElementById('auth-error')?.classList.add('hidden');
     }
 
+    let googleSignInReady = false;
+    let googleSignInSetupPromise = null;
+    let googleSignInIdentity = null;
+    const googleSignInButtonOptions = {
+      theme: 'filled_blue',
+      size: 'large',
+      shape: 'pill',
+      text: 'continue_with',
+      width: 280
+    };
+
     async function waitForGoogleIdentity() {
       for (let attempt = 0; attempt < 50; attempt++) {
         if (window.google?.accounts?.id) return window.google.accounts.id;
@@ -73,18 +84,41 @@
       throw new Error('Layanan Google belum termuat. Muat ulang halaman atau gunakan Guest.');
     }
 
-    function startGoogleSignInSetup() {
-      configureGoogleSignIn().catch((err) => {
-        const placeholder = document.getElementById('google-signin-placeholder');
-        if (placeholder) {
-          placeholder.textContent = 'Login Google belum tersedia';
-          placeholder.title = err?.message || 'Server akun belum tersambung.';
-        }
-        showAuthError(err?.message || 'Login Google gagal disiapkan.');
-      });
+    function showGoogleSignInUnavailable(err) {
+      const placeholder = document.getElementById('google-signin-placeholder');
+      if (placeholder) {
+        placeholder.textContent = 'Login Google belum tersedia';
+        placeholder.title = err?.message || 'Server akun belum tersambung.';
+      }
+      showAuthError(err?.message || 'Login Google gagal disiapkan.');
     }
 
-    async function configureGoogleSignIn() {
+    function startGoogleSignInSetup() {
+      configureGoogleSignIn().catch(showGoogleSignInUnavailable);
+    }
+
+    function configureGoogleSignIn(onReady = null) {
+      if (googleSignInReady) {
+        renderGoogleLinkButton();
+        onReady?.();
+        return Promise.resolve();
+      }
+      if (!googleSignInSetupPromise) {
+        googleSignInSetupPromise = initializeGoogleSignIn(onReady)
+          .then(() => { googleSignInReady = true; })
+          .finally(() => { googleSignInSetupPromise = null; });
+      }
+      return googleSignInSetupPromise;
+    }
+
+    function renderGoogleLinkButton() {
+      const linkButton = document.getElementById('set-google-link-button');
+      if (linkButton && state.account?.provider === 'guest' && googleSignInIdentity) {
+        googleSignInIdentity.renderButton(linkButton, googleSignInButtonOptions);
+      }
+    }
+
+    async function initializeGoogleSignIn(onReady) {
       const response = await fetchWithTimeout(apiEndpoint('/api/auth?mode=config'), { cache: 'no-store' }, 15000);
       const config = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -109,16 +143,10 @@
           authenticatePlayer({ provider: 'google', credential: result.credential, linkGuestAccount: state.account?.provider === 'guest' });
         }
       });
-      const buttonOptions = {
-        theme: 'filled_blue',
-        size: 'large',
-        shape: 'pill',
-        text: 'continue_with',
-        width: 280
-      };
-      identity.renderButton(document.getElementById('google-signin-button'), buttonOptions);
-      const linkButton = document.getElementById('set-google-link-button');
-      if (linkButton && state.account?.provider === 'guest') identity.renderButton(linkButton, buttonOptions);
+      identity.renderButton(document.getElementById('google-signin-button'), googleSignInButtonOptions);
+      googleSignInIdentity = identity;
+      renderGoogleLinkButton();
+      onReady?.();
     }
 
     async function completePlayerAuthentication(player) {
@@ -226,7 +254,6 @@
         response = await fetchWithTimeout(apiEndpoint('/api/auth?mode=me'), { cache: 'no-store' }, 15000);
       } catch (err) {
         showAuthError(`Tidak dapat menghubungi server akun: ${err?.message || 'periksa koneksi.'}`);
-        startGoogleSignInSetup();
         return false;
       }
       if (response.status === 401) {
@@ -240,14 +267,11 @@
           await authenticatePlayer({ provider: 'guest', guestToken });
           return Boolean(state.account);
         }
-        document.getElementById('auth-screen')?.classList.remove('hidden');
-        startGoogleSignInSetup();
         return false;
       }
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         showAuthError(result.error || `Gagal memuat akun (HTTP ${response.status}).`);
-        startGoogleSignInSetup();
         return false;
       }
       await completePlayerAuthentication(result.player);

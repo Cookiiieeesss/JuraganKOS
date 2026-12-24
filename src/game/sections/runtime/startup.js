@@ -16,9 +16,20 @@
         updateHUD();
         updateBadge();
         generateApplicant(1.0); // 1 pelamar awal siap dicek di HP Juragan
-        setStatus('Memuat akun dan data tersimpan...', 88);
+        setStatus('Memulihkan sesi akun...', 88);
         authenticated = await detectClientIpAndLoadMeta();
-        setStatus(authenticated ? 'Siap! Membuka Menu Utama...' : 'Menunggu pendaftaran akun...', 100);
+        if (authenticated) {
+          setStatus('Sesi dipulihkan. Membuka menu utama...', 100);
+        } else {
+          setStatus('Menyiapkan Login Google...', 92);
+          try {
+            await configureGoogleSignIn(() => setStatus('Google siap. Menyiapkan pilihan masuk...', 98));
+            setStatus('Login siap. Pilih Google atau Guest.', 100);
+          } catch (err) {
+            showGoogleSignInUnavailable(err);
+            setStatus('Google belum tersedia. Login Guest siap.', 100);
+          }
+        }
         renderer.render(scene, camera);
       } catch (err) {
         showFatalError(err?.message || err);

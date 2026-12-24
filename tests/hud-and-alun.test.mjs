@@ -4,8 +4,17 @@ import { readFile } from 'node:fs/promises';
 import { loadGameSource } from './load-game-source.mjs';
 
 const { combined: indexHtml } = await loadGameSource();
+const startupSource = await readFile(new URL('../src/game/sections/runtime/startup.js', import.meta.url), 'utf8');
 const missionLevelLogo = await readFile(new URL('../assets/mission-level-logo.svg', import.meta.url), 'utf8');
 const staticCopyScript = await readFile(new URL('../scripts/copy-static.mjs', import.meta.url), 'utf8');
+
+test('startup waits for Google readiness before showing sign-in, while restored sessions skip it', () => {
+  assert.match(indexHtml, /id="auth-screen" class="hidden fixed/);
+  assert.match(startupSource, /authenticated = await detectClientIpAndLoadMeta\(\);[\s\S]{0,700}if \(authenticated\)[\s\S]{0,260}await configureGoogleSignIn\(\(\) => setStatus\([\s\S]{0,260}Google belum tersedia\. Login Guest siap\./);
+  assert.match(startupSource, /if \(!authenticated \|\| !state\.account\)[\s\S]{0,150}classList\.remove\('hidden'\)/);
+  assert.match(startupSource, /\} else \{\s*openMainMenu\(\);\s*\}/);
+  assert.doesNotMatch(startupSource, /Menunggu pendaftaran akun/);
+});
 
 test('game HUD stays as one screen-space panel and the menu opens settings directly', () => {
   assert.match(indexHtml, /<header id="hud-top"[^>]*hud-pill/);
