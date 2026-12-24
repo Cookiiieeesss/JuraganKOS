@@ -3803,6 +3803,7 @@
         const block = cleanupBlock;
         const trashCenter = block.trashCenterPoint;
         if (t.trashCarryPile) {
+          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
           if (!t.trashCarryRoute) t.trashCarryRoute = buildTrashCenterPath(rm);
           const nextTrashWaypoint = t.trashCarryRoute[0];
           if (nextTrashWaypoint) {
@@ -3829,6 +3830,7 @@
         }
         if (t.trashReturnRoute) {
           if (t.trashReturnRoute.length > 0) {
+            rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
             const returnWaypoint = t.trashReturnRoute[0];
             if (moveNpcTowardPoint(t, returnWaypoint, dt, 2.3)) t.trashReturnRoute.shift();
             t.activity = 'walk';
@@ -3851,9 +3853,9 @@
         const dist = Math.hypot(dx, dz);
         t.mesh.rotation.x = 0;
         if (dist > 0.55) {
+          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
           moveNpcTowardPoint(t, pile.position, dt, 2.3);
           t.activity = 'walk';
-          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.2;
         } else {
           t.activity = 'sweep';
           t.routineTimer -= dt;

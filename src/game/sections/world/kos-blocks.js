@@ -479,9 +479,11 @@
     function buildTrashCenterPath(room) {
       const block = state.blocks.find((item) => item.id === room.blockId);
       if (!block?.trashCenterPoint) return [];
+      const doorInside = new THREE.Vector3(room.cx - 0.55, FLOOR_Y, room.doorZ - 0.62);
       const doorFront = new THREE.Vector3(room.cx - 0.55, FLOOR_Y, room.doorZ + 0.68);
       const frontWalkZ = room.blockZ + ROOM_DEPTH / 2 + 1.85;
       return [
+        doorInside,
         doorFront,
         new THREE.Vector3(doorFront.x, 0.08, frontWalkZ),
         new THREE.Vector3(block.trashCenterPoint.x, 0.08, frontWalkZ),
