@@ -1,4 +1,4 @@
-export const KOS_TAX_TURNOVER_THRESHOLD = 1_000_000;
+export const KOS_TAX_TURNOVER_THRESHOLD = 1_000_000_000;
 export const KOS_TAX_RATE = 0.005;
 
 export function calculateKosMonthlyTax(monthlyTurnover) {
