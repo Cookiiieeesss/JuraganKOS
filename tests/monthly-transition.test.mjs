@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { runMonthlyTransitionOnce } from '../monthly-transition.mjs';
+import { runMonthlyTransitionOnce } from '../src/features/monthly/monthly-transition.mjs';
 import admob from '../admob.config.json' with { type: 'json' };
 
 const require = createRequire(import.meta.url);

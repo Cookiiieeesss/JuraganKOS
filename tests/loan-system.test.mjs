@@ -8,7 +8,7 @@ import {
   getBankAnnualRate,
   planLoanForeclosure,
   isUrgentSaleExpired
-} from '../loan-system.mjs';
+} from '../src/features/finance/loan-system.mjs';
 
 test('secured and unsecured bank rates include the current BI benchmark plus a game spread', () => {
   assert.equal(GAME_BANK_REFERENCE_RATE, 0.0625);

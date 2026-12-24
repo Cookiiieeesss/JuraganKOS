@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { loadGameSource } from './load-game-source.mjs';
 
-const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const { combined: indexHtml } = await loadGameSource();
 const missionLevelLogo = await readFile(new URL('../assets/mission-level-logo.svg', import.meta.url), 'utf8');
 const staticCopyScript = await readFile(new URL('../scripts/copy-static.mjs', import.meta.url), 'utf8');
 

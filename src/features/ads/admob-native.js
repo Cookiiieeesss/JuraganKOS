@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob, AdmobConsentStatus, InterstitialAdPluginEvents } from '@capacitor-community/admob';
-import config from './admob.config.json';
+import config from '../../../admob.config.json';
 
 const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 const testMode = config.testMode && import.meta.env.MODE !== 'production';

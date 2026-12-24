@@ -1,0 +1,684 @@
+    /* =====================================================================
+     * 10. BANGUNAN KOS (BLOK A LENGKAP + BLOK B–E FONDASI & KONSTRUKSI)
+     * ===================================================================== */
+    function createFoundationBlock(blockDef, firstRoomIndex = 0, includeHitbox = true) {
+      const grp = new THREE.Group();
+      grp.userData.npcBlockArchitecture = true;
+      const remainingRoomCount = MAX_ROOMS_PER_BLOCK - firstRoomIndex;
+      const w = ROOM_WIDTH * remainingRoomCount;
+      const d = ROOM_DEPTH;
+      const centerOffsetX = firstRoomIndex * ROOM_WIDTH / 2;
+      grp.position.set(blockDef.xCenter + centerOffsetX, 0, blockDef.zCenter);
+
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, d + 1.4), MAT.concrete);
+      slab.position.set(0, 0.12, 0.65); slab.receiveShadow = true; grp.add(slab);
+      const backBrick = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.22), MAT.brick));
+      backBrick.position.set(0, 0.72, -d / 2 + 0.12); backBrick.castShadow = true; grp.add(backBrick);
+      const backLeft = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.85, 0.20), MAT.wall));
+      backLeft.position.set(-w * 0.27, 0.62, -d / 2 + 0.12); grp.add(backLeft);
+
+      for (let i = 0; i <= 4; i++) {
+        const cx = -w / 2 + i * ROOM_WIDTH;
+        [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
+          const col = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.24), MAT.concrete));
+          col.position.set(cx, 0.92, cz); col.castShadow = true; grp.add(col);
+          for (let r = 0; r < 2; r++) {
+            const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 5), MAT.rebar);
+            rb.position.set(cx + (r - 0.5) * 0.09, 2.02, cz); grp.add(rb);
+          }
+        });
+      }
+
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd0be96, roughness: 0.96 });
+      const gravMat = new THREE.MeshStandardMaterial({ color: 0x737882, roughness: 0.96 });
+      for (let i = 0; i < remainingRoomCount; i++) {
+        const rx = (i - (remainingRoomCount - 1) / 2) * ROOM_WIDTH;
+        const sand = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.48, 12), sandMat); sand.position.set(rx - 0.4, 0.46, 0.35); grp.add(sand);
+        const grav = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.28, 10), gravMat); grav.position.set(rx + 0.9, 0.36, -0.35); grp.add(grav);
+        const tarp = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.55), MAT.tarp); tarp.position.set(rx + 0.55, 0.35, 0.85); grp.add(tarp);
+        const bricks = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 0.46), MAT.brick); bricks.position.set(rx - 0.7, 0.42, -1.05); grp.add(bricks);
+      }
+
+      const pc = document.createElement('canvas'); pc.width = 256; pc.height = 96;
+      const pg = pc.getContext('2d');
+      pg.fillStyle = '#0f172a'; pg.fillRect(0, 0, 256, 96);
+      pg.strokeStyle = '#f59e0b'; pg.lineWidth = 6; pg.strokeRect(4, 4, 248, 88);
+      pg.fillStyle = '#fde047'; pg.font = 'bold 34px Inter, sans-serif'; pg.textAlign = 'center';
+      pg.fillText(blockDef.name.toUpperCase(), 128, 44);
+      pg.fillStyle = '#e2e8f0'; pg.font = '600 18px Inter, sans-serif';
+      pg.fillText('Siap Bangun', 128, 74);
+      const pTex = new THREE.CanvasTexture(pc); pTex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.65, 0.08), new THREE.MeshStandardMaterial({ map: pTex }));
+      sign.position.set(0, 1.35, d / 2 + 1.0); grp.add(sign);
+
+      if (includeHitbox) {
+        const hitBlock = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH * MAX_ROOMS_PER_BLOCK + 0.8, 2.2, d + 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+        hitBlock.position.set(-centerOffsetX, 1.1, 0.5);
+        hitBlock.userData.blockId = blockDef.id;
+        grp.add(hitBlock); grp.userData.hitMesh = hitBlock; blockClickables.push(hitBlock);
+      }
+
+      scene.add(grp);
+      return grp;
+    }
+
+    function createCompletedBlock(blockDef, roomCount = MAX_ROOMS_PER_BLOCK) {
+      const grp = new THREE.Group();
+      grp.userData.npcBlockArchitecture = true;
+      const totalW = ROOM_WIDTH * roomCount;
+      const centerOffsetX = (roomCount - MAX_ROOMS_PER_BLOCK) * ROOM_WIDTH / 2;
+      const zC = blockDef.zCenter;
+      grp.position.set(blockDef.xCenter + centerOffsetX, 0, zC);
+
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, FLOOR_Y, ROOM_DEPTH + 1.55), MAT.stone);
+      slab.position.set(0, FLOOR_Y / 2, 0.65); slab.receiveShadow = true; slab.castShadow = true; grp.add(slab);
+      const terraceFloor = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.3, 0.06, 1.38), MAT.tile);
+      terraceFloor.position.set(0, FLOOR_Y + 0.03, ROOM_DEPTH / 2 + 0.68); terraceFloor.receiveShadow = true; grp.add(terraceFloor);
+      const backWall = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.16, ROOM_HEIGHT, 0.18), MAT.wall));
+      backWall.position.set(0, FLOOR_Y + ROOM_HEIGHT / 2, -ROOM_DEPTH / 2); backWall.castShadow = true; backWall.receiveShadow = true; grp.add(backWall);
+      const endWallL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall));
+      endWallL.position.set(-totalW / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); endWallL.castShadow = true; grp.add(endWallL);
+      const endWallR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, ROOM_DEPTH), MAT.wall));
+      endWallR.position.set(totalW / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); endWallR.castShadow = true; grp.add(endWallR);
+
+      const rooms = [];
+      for (let i = 0; i < roomCount; i++) {
+        const localCx = (i - (roomCount - 1) / 2) * ROOM_WIDTH;
+        const worldCx = blockDef.xCenter + (i - (MAX_ROOMS_PER_BLOCK - 1) / 2) * ROOM_WIDTH;
+        const worldCz = zC + 3.05;
+        const rNum = `${blockDef.id}0${i + 1}`;
+        const roomGroup = new THREE.Group();
+        roomGroup.position.set(localCx, 0, 0);
+        grp.add(roomGroup);
+
+        const rFloor = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH - 0.1, 0.05, ROOM_DEPTH - 0.12), MAT.tile);
+        rFloor.position.set(0, FLOOR_Y + 0.025, 0); rFloor.receiveShadow = true; roomGroup.add(rFloor);
+
+        if (i < roomCount - 1) {
+          const part = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.14, ROOM_HEIGHT, ROOM_DEPTH), MAT.wallInner));
+          part.position.set(ROOM_WIDTH / 2, FLOOR_Y + ROOM_HEIGHT / 2, 0); roomGroup.add(part);
+        }
+
+        // Dinding depan terpotong pintu (-0.95..-0.15) dan jendela (+0.35..+1.45)
+        const fZ = ROOM_DEPTH / 2;
+        const segL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.95, ROOM_HEIGHT, 0.16), MAT.wall));
+        segL.position.set(-1.425, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segL.castShadow = true; roomGroup.add(segL);
+        const segM = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.50, ROOM_HEIGHT, 0.16), MAT.wall));
+        segM.position.set(0.10, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segM.castShadow = true; roomGroup.add(segM);
+        const segR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.45, ROOM_HEIGHT, 0.16), MAT.wall));
+        segR.position.set(1.675, FLOOR_Y + ROOM_HEIGHT / 2, fZ); segR.castShadow = true; roomGroup.add(segR);
+        const doorTop = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.85, 0.16), MAT.wall));
+        doorTop.position.set(-0.55, FLOOR_Y + 2.525, fZ); doorTop.castShadow = true; roomGroup.add(doorTop);
+        const winBot = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.96, 0.16), MAT.wall));
+        winBot.position.set(0.90, FLOOR_Y + 0.48, fZ); winBot.castShadow = true; roomGroup.add(winBot);
+        const winTop = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.82, 0.16), MAT.wall));
+        winTop.position.set(0.90, FLOOR_Y + 2.54, fZ); winTop.castShadow = true; roomGroup.add(winTop);
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.42), MAT.accent);
+        hood.position.set(0.90, FLOOR_Y + 2.22, fZ + 0.18); hood.castShadow = true; roomGroup.add(hood);
+
+        // Kusen & Daun Pintu
+        const frameL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameL.position.set(-0.95, FLOOR_Y + 1.06, fZ); roomGroup.add(frameL);
+        const frameR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameR.position.set(-0.15, FLOOR_Y + 1.06, fZ); roomGroup.add(frameR);
+        const frameT = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.20), MAT.woodDark)); frameT.position.set(-0.55, FLOOR_Y + 2.10, fZ); roomGroup.add(frameT);
+
+        const doorPivot = new THREE.Group();
+        doorPivot.position.set(-0.92, FLOOR_Y, fZ + 0.04);
+        const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.06, 0.055), MAT.wood);
+        doorLeaf.position.set(0.38, 1.03, 0); doorLeaf.castShadow = true; doorPivot.add(doorLeaf);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), MAT.brass);
+        knob.position.set(0.66, 0.98, 0.05); doorPivot.add(knob);
+        roomGroup.add(doorPivot);
+
+        // Jendela berongga 4 sisi + gorden samping + kaca bening transparan agar interior terlihat jelas!
+        const glassMat = makeWindowGlassMat();
+        const winGroup = new THREE.Group();
+        winGroup.position.set(0.90, FLOOR_Y + 1.54, fZ + 0.02);
+        const wfT = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.06, 0.09), MAT.woodDark); wfT.position.y = 0.58; winGroup.add(wfT);
+        const wfB = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.06, 0.09), MAT.woodDark); wfB.position.y = -0.58; winGroup.add(wfB);
+        const wfL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.16, 0.09), MAT.woodDark); wfL.position.x = -0.54; winGroup.add(wfL);
+        const wfR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.16, 0.09), MAT.woodDark); wfR.position.x = 0.54; winGroup.add(wfR);
+        const wfM = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.10, 0.04), MAT.woodDark); winGroup.add(wfM);
+        const curtMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9, side: THREE.DoubleSide });
+        const curL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.04, 0.03), curtMat); curL.position.set(-0.44, 0, -0.10); winGroup.add(curL);
+        const curR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.04, 0.03), curtMat); curR.position.set(0.44, 0, -0.10); winGroup.add(curR);
+        const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 1.10), glassMat);
+        winGlass.position.z = 0.015; winGroup.add(winGlass);
+        roomGroup.add(winGroup);
+
+        // Lampu plafon interior kamar (hangat saat malam sehingga isi kamar jelas terlihat lewat jendela)
+        const roomLampMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffd27d, emissiveIntensity: 0.0 });
+        const roomBulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), roomLampMat);
+        roomBulb.position.set(0, FLOOR_Y + 2.75, 0.15); roomGroup.add(roomBulb);
+        roomLights.push(roomLampMat);
+
+        // Tikar tidur bawaan (terlihat sampai upgrade Kasur dibeli)
+        const gTikar = new THREE.Group();
+        const tikarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 1.72), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.92 }));
+        tikarMesh.position.set(-1.05, FLOOR_Y + 0.065, -1.20); gTikar.add(tikarMesh);
+        const tikarPil = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.10, 0.28), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 }));
+        tikarPil.position.set(-1.05, FLOOR_Y + 0.12, -1.86); gTikar.add(tikarPil);
+        roomGroup.add(gTikar);
+
+        // Plat nomor kamar
+        const nc = document.createElement('canvas'); nc.width = 128; nc.height = 64;
+        const ng = nc.getContext('2d');
+        ng.fillStyle = '#0f172a'; ng.fillRect(0, 0, 128, 64);
+        ng.strokeStyle = '#38bdf8'; ng.lineWidth = 5; ng.strokeRect(4, 4, 120, 56);
+        ng.fillStyle = '#ffffff'; ng.font = 'bold 34px Inter, sans-serif'; ng.textAlign = 'center';
+        ng.fillText(rNum, 64, 44);
+        const nTex = new THREE.CanvasTexture(nc); nTex.colorSpace = THREE.SRGBColorSpace;
+        const nPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.03), new THREE.MeshStandardMaterial({ map: nTex }));
+        nPlate.position.set(-0.55, FLOOR_Y + 2.38, fZ + 0.10); roomGroup.add(nPlate);
+
+        // Kolom teras & lampu teras
+        const tCol = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, 0.18), MAT.trimWhite);
+        tCol.position.set(ROOM_WIDTH / 2, FLOOR_Y + ROOM_HEIGHT / 2, fZ + 1.24); tCol.castShadow = true; roomGroup.add(tCol);
+        const umpak = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.26), MAT.stone);
+        umpak.position.set(ROOM_WIDTH / 2, FLOOR_Y + 0.18, fZ + 1.24); roomGroup.add(umpak);
+        const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffd27d, emissiveIntensity: 0.0 });
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), lampMat);
+        lamp.position.set(-0.1, FLOOR_Y + 2.66, fZ + 0.65); roomGroup.add(lamp);
+        blockLamps.push(lampMat);
+
+        // ========== WC & KAMAR MANDI DALAM (WAJIB ADA DI SETIAP KAMAR!) ==========
+        const kmFloor = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.06, 1.42), MAT.bathFloor);
+        kmFloor.position.set(1.06, FLOOR_Y + 0.035, -1.52); roomGroup.add(kmFloor);
+        const kmWallSide = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.45, 1.42), MAT.bathWall);
+        kmWallSide.position.set(0.30, FLOOR_Y + 1.24, -1.52); roomGroup.add(kmWallSide);
+        const kmWallFrontR = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.45, 0.10), MAT.bathWall);
+        kmWallFrontR.position.set(1.38, FLOOR_Y + 1.24, -0.82); roomGroup.add(kmWallFrontR);
+        const kmWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.55, 0.10), MAT.bathWall);
+        kmWallTop.position.set(0.62, FLOOR_Y + 2.19, -0.82); roomGroup.add(kmWallTop);
+        const kmVent = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.12), MAT.steel);
+        kmVent.position.set(0.62, FLOOR_Y + 2.24, -0.82); roomGroup.add(kmVent);
+        const kmLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.25 });
+        const kmLamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), kmLampMat);
+        kmLamp.position.set(1.06, FLOOR_Y + 2.38, -1.48); roomGroup.add(kmLamp);
+        roomLights.push(kmLampMat);
+
+        const kmDoorPivot = new THREE.Group();
+        kmDoorPivot.position.set(0.31, FLOOR_Y, -0.82);
+        const kmDoor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.92, 0.045), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.36 }));
+        kmDoor.position.set(0.31, 0.96, 0); kmDoorPivot.add(kmDoor);
+        const kmKnob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), MAT.chrome);
+        kmKnob.position.set(0.54, 0.95, 0.04); kmDoorPivot.add(kmKnob);
+        kmDoorPivot.rotation.y = -0.85;
+        roomGroup.add(kmDoorPivot);
+
+        const wcBase = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.15, 0.38, 12), MAT.ceramicWhite);
+        wcBase.position.set(1.32, FLOOR_Y + 0.22, -1.94); roomGroup.add(wcBase);
+        const wcSeat = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 8, 14), MAT.ceramicWhite);
+        wcSeat.rotation.x = Math.PI / 2; wcSeat.position.set(1.32, FLOOR_Y + 0.42, -1.92); roomGroup.add(wcSeat);
+        const wcTank = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.18), MAT.ceramicWhite);
+        wcTank.position.set(1.32, FLOOR_Y + 0.58, -2.18); roomGroup.add(wcTank);
+        const wcFlush = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.05), MAT.chrome);
+        wcFlush.position.set(1.32, FLOOR_Y + 0.78, -2.18); roomGroup.add(wcFlush);
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.34), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.05, metalness: 0.92 }));
+        mirror.position.set(0.37, FLOOR_Y + 1.48, -1.48); roomGroup.add(mirror);
+        const matWC = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.26), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.95 }));
+        matWC.position.set(0.65, FLOOR_Y + 0.06, -0.64); roomGroup.add(matWC);
+        const drain = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.12), MAT.steel);
+        drain.position.set(0.86, FLOOR_Y + 0.068, -1.68); roomGroup.add(drain);
+        const shPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.75, 6), MAT.chrome);
+        shPole.position.set(1.72, FLOOR_Y + 1.05, -1.25); roomGroup.add(shPole);
+        const shHead = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.06, 10), MAT.chrome);
+        shHead.position.set(1.58, FLOOR_Y + 1.92, -1.25); shHead.rotation.z = 0.45; roomGroup.add(shHead);
+        const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.16, 0.34, 10), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }));
+        bucket.position.set(1.56, FLOOR_Y + 0.22, -1.35); roomGroup.add(bucket);
+
+        // ========== GRUP UPGRADE ISI KAMAR ==========
+        const upMeshes = {};
+
+        const gKasur = new THREE.Group(); gKasur.visible = false;
+        const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.22, 1.85), MAT.wood);
+        bedFrame.position.set(-1.10, FLOOR_Y + 0.16, -1.25); gKasur.add(bedFrame);
+        const headboard = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.72, 0.10), MAT.woodDark);
+        headboard.position.set(-1.10, FLOOR_Y + 0.56, -2.14); gKasur.add(headboard);
+        const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.22, 1.74), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+        mattress.position.set(-1.10, FLOOR_Y + 0.38, -1.24); gKasur.add(mattress);
+        const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 1.05), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.88 }));
+        blanket.position.set(-1.10, FLOOR_Y + 0.49, -0.88); gKasur.add(blanket);
+        [-1.36, -0.84].forEach((px) => {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.28), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 }));
+          pil.position.set(px, FLOOR_Y + 0.52, -1.92); gKasur.add(pil);
+        });
+        roomGroup.add(gKasur); upMeshes.kasur = gKasur;
+
+        const gMeja = new THREE.Group(); gMeja.visible = false;
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 1.02), MAT.wood);
+        deskTop.position.set(-1.42, FLOOR_Y + 0.74, 0.78); gMeja.add(deskTop);
+        [[-1.64,0.34],[-1.20,0.34],[-1.64,1.22],[-1.20,1.22]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.05), MAT.steel);
+          leg.position.set(lx, FLOOR_Y + 0.36, lz); gMeja.add(leg);
+        });
+        const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.34), MAT.steel);
+        lapBase.position.set(-1.42, FLOOR_Y + 0.78, 0.78); gMeja.add(lapBase);
+        const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.34), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.3 }));
+        lapScr.position.set(-1.54, FLOOR_Y + 0.89, 0.78); gMeja.add(lapScr);
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.38), MAT.accent);
+        chair.position.set(-0.96, FLOOR_Y + 0.45, 0.78); gMeja.add(chair);
+        roomGroup.add(gMeja); upMeshes.meja = gMeja;
+
+        // AC Indoor + Blower Outdoor di DINDING BELAKANG kos tepat sesuai kamarnya!
+        const gAC = new THREE.Group(); gAC.visible = false;
+        const acIn = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.26, 0.22), MAT.ceramicWhite);
+        acIn.position.set(-1.05, FLOOR_Y + 2.38, -2.14); gAC.add(acIn);
+        const backExtZ = -ROOM_DEPTH / 2 - 0.14;
+        const brkL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.38), MAT.steel); brkL.position.set(-1.25, FLOOR_Y + 1.54, backExtZ - 0.06); gAC.add(brkL);
+        const brkR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.38), MAT.steel); brkR.position.set(-0.85, FLOOR_Y + 1.54, backExtZ - 0.06); gAC.add(brkR);
+        const acOut = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.50, 0.28), MAT.trimWhite);
+        acOut.position.set(-1.05, FLOOR_Y + 1.82, backExtZ - 0.10); acOut.castShadow = true; gAC.add(acOut);
+        const fanRing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 14), MAT.steel);
+        fanRing.rotation.x = Math.PI / 2; fanRing.position.set(-1.14, FLOOR_Y + 1.82, backExtZ - 0.24); gAC.add(fanRing);
+        const acFan = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.055, 0.03), MAT.chrome);
+        acFan.position.set(-1.14, FLOOR_Y + 1.82, backExtZ - 0.26); gAC.add(acFan);
+        const cuPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.65, 6), MAT.copper);
+        cuPipe.position.set(-0.66, FLOOR_Y + 2.08, backExtZ - 0.02); gAC.add(cuPipe);
+        state.acFans.push({ mesh: acFan, group: gAC });
+        roomGroup.add(gAC); upMeshes.ac = gAC;
+
+        const gTV = new THREE.Group(); gTV.visible = false;
+        const tvBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.96), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25 }));
+        tvBox.position.set(1.74, FLOOR_Y + 1.48, 0.22); gTV.add(tvBox);
+        const tvScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.88), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1d4ed8, emissiveIntensity: 0.25 }));
+        tvScr.position.set(1.69, FLOOR_Y + 1.48, 0.22); gTV.add(tvScr);
+        const tvCab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.88), MAT.wood);
+        tvCab.position.set(1.62, FLOOR_Y + 0.26, 0.22); gTV.add(tvCab);
+        roomGroup.add(gTV); upMeshes.tv = gTV;
+
+        const gWifi = new THREE.Group(); gWifi.visible = false;
+        const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.14), MAT.steel);
+        rBox.position.set(0.90, FLOOR_Y + 2.35, fZ - 0.16); gWifi.add(rBox);
+        [-0.08, 0.08].forEach((ax) => {
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 5), MAT.steel);
+          ant.position.set(0.90 + ax, FLOOR_Y + 2.46, fZ - 0.18); gWifi.add(ant);
+        });
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), ledMat);
+        led.position.set(0.90, FLOOR_Y + 2.35, fZ - 0.24); gWifi.add(led);
+        state.wifiLeds.push({ mat: ledMat, group: gWifi });
+        roomGroup.add(gWifi); upMeshes.wifi = gWifi;
+
+        const gKompor = new THREE.Group(); gKompor.visible = false;
+        const kCab = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.50), MAT.woodDark);
+        kCab.position.set(1.36, FLOOR_Y + 0.38, 1.38); gKompor.add(kCab);
+        const stove = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.38), MAT.chrome);
+        stove.position.set(1.36, FLOOR_Y + 0.77, 1.38); gKompor.add(stove);
+        [1.22, 1.50].forEach((bx) => {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.015, 6, 10), MAT.steel);
+          ring.rotation.x = Math.PI / 2; ring.position.set(bx, FLOOR_Y + 0.815, 1.38); gKompor.add(ring);
+        });
+        const lpg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 }));
+        lpg.position.set(0.84, FLOOR_Y + 0.20, 1.48); gKompor.add(lpg);
+        roomGroup.add(gKompor); upMeshes.kompor = gKompor;
+
+        // Jemuran pakaian lipat (tampil saat penghuni menjemur pakaian di hari libur kerja!)
+        const clothesRack = new THREE.Group();
+        clothesRack.position.set(1.02, FLOOR_Y + 0.06, fZ + 0.82);
+        clothesRack.visible = false;
+        [-0.44, 0.44].forEach((rx) => {
+          const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.05, 5), MAT.chrome);
+          leg1.position.set(rx, 0.50, -0.14); leg1.rotation.x = 0.24; clothesRack.add(leg1);
+          const leg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.05, 5), MAT.chrome);
+          leg2.position.set(rx, 0.50, 0.14); leg2.rotation.x = -0.24; clothesRack.add(leg2);
+        });
+        const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.96, 6), MAT.chrome);
+        topBar.rotation.z = Math.PI / 2; topBar.position.set(0, 0.98, 0); clothesRack.add(topBar);
+        const midBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.94, 5), MAT.chrome);
+        midBar.rotation.z = Math.PI / 2; midBar.position.set(0, 0.68, 0); clothesRack.add(midBar);
+        [[ -0.30, 0x38bdf8 ], [ -0.05, 0xf43f5e ], [ 0.20, 0xfacc15 ], [ 0.36, 0x22c55e ]].forEach(([cx, col], ci) => {
+          const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, ci === 3 ? 0.34 : 0.42, 0.03), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }));
+          shirt.position.set(cx, ci % 2 === 0 ? 0.77 : 0.74, ci % 2 === 0 ? 0.02 : -0.02);
+          clothesRack.add(shirt);
+        });
+        roomGroup.add(clothesRack);
+
+        rooms.push({
+          label: rNum,
+          blockId: blockDef.id,
+          col: blockDef.col,
+          cx: worldCx,
+          zCenter: worldCz,
+          blockZ: zC,
+          doorZ: zC + fZ + 0.04,
+          insidePos: new THREE.Vector3(worldCx - 0.15, FLOOR_Y, zC + 0.65),
+          terracePos: new THREE.Vector3(worldCx - 0.55, FLOOR_Y, worldCz),
+          laundryPos: new THREE.Vector3(worldCx + 0.52, FLOOR_Y, worldCz),
+          guestPos: new THREE.Vector3(worldCx + 0.55, FLOOR_Y, worldCz),
+          bedLiePos: new THREE.Vector3(worldCx - 1.10, FLOOR_Y + 0.60, zC - 1.25),
+          tikarLiePos: new THREE.Vector3(worldCx - 1.05, FLOOR_Y + 0.20, zC - 1.20),
+          wcStandPos: new THREE.Vector3(worldCx + 0.75, FLOOR_Y, zC - 1.25),
+          deskPos: new THREE.Vector3(worldCx - 0.90, FLOOR_Y, zC + 0.78),
+          eatPos: new THREE.Vector3(worldCx - 0.15, FLOOR_Y, zC + 0.35),
+          gamePos: new THREE.Vector3(worldCx - 0.95, FLOOR_Y, zC - 0.05),
+          tvPos: new THREE.Vector3(worldCx + 0.50, FLOOR_Y, zC + 0.22),
+          cookPos: new THREE.Vector3(worldCx + 0.92, FLOOR_Y, zC + 1.05),
+          yardSweepPos: new THREE.Vector3(worldCx - 0.35, 0.06, worldCz + 1.45),
+          clothesRack,
+          laundryHideAt: 0,
+          hasWC: true,
+          baseRent: 950_000,
+          rentPrice: 950_000,
+          doorOpen: false,
+          doorPivot,
+          glassMat,
+          tikarGroup: gTikar,
+          upgrades: { kasur: false, meja: false, ac: false, tv: false, wifi: false, kompor: false },
+          upgradeMeshes: upMeshes,
+          tenant: null,
+          guestNpc: null,
+          guestViolation: false,
+          guestCooldownUntilSec: 0,
+          trashPiles: [],
+          trashCooldownUntilSec: 0,
+          cleaningActive: false,
+          parkedMoto: null,
+          motoSlotIdx: -1
+        });
+      }
+
+      const farCol = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, 0.18), MAT.trimWhite);
+      farCol.position.set(-totalW / 2, FLOOR_Y + ROOM_HEIGHT / 2, ROOM_DEPTH / 2 + 1.24); farCol.castShadow = true; grp.add(farCol);
+      const farUmpak = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.26), MAT.stone);
+      farUmpak.position.set(-totalW / 2, FLOOR_Y + 0.18, ROOM_DEPTH / 2 + 1.24); grp.add(farUmpak);
+
+      const roofMat = MAT.roof.clone(); roofMat.transparent = true; roofMat.opacity = 1.0;
+      const gutterMat = MAT.trimWhite.clone(); gutterMat.transparent = true; gutterMat.opacity = 1.0;
+      const roofSpanZ = ROOM_DEPTH + 2.3;
+      const roof = createHipRoofMesh(totalW / 2 + 0.68, roofSpanZ / 2, Math.max(0.5, totalW / 2 - 2.35), 2.35, roofMat);
+      roof.position.set(0, FLOOR_Y + ROOM_HEIGHT, 0.60); grp.add(roof);
+      const gutter = new THREE.Mesh(new THREE.BoxGeometry(totalW + 1.3, 0.10, 0.14), gutterMat);
+      gutter.position.set(0, FLOOR_Y + ROOM_HEIGHT - 0.04, 0.60 + roofSpanZ / 2); grp.add(gutter);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, FLOOR_Y + ROOM_HEIGHT, 6), MAT.trimWhite);
+      pipe.position.set(totalW / 2 + 0.25, (FLOOR_Y + ROOM_HEIGHT) / 2, ROOM_DEPTH / 2 + 0.1); grp.add(pipe);
+
+      const hitBlock = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.8, 3.6, ROOM_DEPTH + 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+      hitBlock.position.set(-centerOffsetX, 1.8, 0.5);
+      hitBlock.userData.blockId = blockDef.id;
+      grp.add(hitBlock); grp.userData.hitMesh = hitBlock; blockClickables.push(hitBlock);
+
+      scene.add(grp);
+      return { mesh: grp, rooms, roofMat, gutterMat, roofMesh: roof };
+    }
+
+    function createBlockWithRemainingFoundation(blockDef, roomCount) {
+      const built = createCompletedBlock(blockDef, roomCount);
+      if (roomCount < MAX_ROOMS_PER_BLOCK) {
+        built.mesh.attach(createFoundationBlock(blockDef, roomCount, false));
+      }
+      return built;
+    }
+
+    function initBlocks() {
+      state.blocks = [];
+      state.rooms = [];
+      blockClickables.length = 0;
+      BLOCK_DEFS.forEach((def) => {
+        if (def.built) {
+          const built = createCompletedBlock(def);
+          state.blocks.push({ ...def, roomCount: MAX_ROOMS_PER_BLOCK, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: built.mesh, roofMat: built.roofMat, gutterMat: built.gutterMat, roofMesh: built.roofMesh });
+          state.rooms.push(...built.rooms);
+        } else {
+          const fnd = createFoundationBlock(def);
+          state.blocks.push({ ...def, roomCount: 0, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: fnd, roofMat: null, gutterMat: null, roofMesh: null });
+        }
+      });
+      state.blocks.forEach((block) => {
+        block.trashCenter = null;
+        block.trashCenterPoint = null;
+        block.trashCenterPurchased = false;
+        block.trashCenterCount = 0;
+      });
+    }
+
+    function installBlockTrashCenter(block, { silent = false } = {}) {
+      if (!block || block.trashCenterPurchased || getBlockRoomCount(block) <= 0) return false;
+      block.trashCenterPurchased = true;
+      const center = buildBlockTrashCenterMesh(block.id);
+      center.userData.npcCollisionIgnore = true;
+      const blockRightX = block.xCenter + ROOM_WIDTH * MAX_ROOMS_PER_BLOCK / 2;
+      center.position.set(blockRightX + 0.98, 0, block.zCenter + 0.45);
+      center.rotation.y = Math.PI / 2;
+      center.castShadow = true;
+      scene.add(center);
+      block.trashCenter = center;
+      block.trashCenterPoint = new THREE.Vector3(center.position.x + 1.05, 0.08, center.position.z);
+      updateBlockTrashCenter(block);
+      state.rooms.filter((room) => room.blockId === block.id && room.trashPiles?.length).forEach((room) => {
+        room.cleaningActive = true;
+      });
+      if (!silent) {
+        audio.build();
+        showToast(`🗑️ Trash Center Blok ${block.id} terpasang.`, 'success');
+        updateHUD();
+        renderPhoneIfOpen(true);
+        scheduleAutoSave();
+      }
+      return true;
+    }
+
+    function buyBlockTrashCenter(blockId) {
+      const block = state.blocks.find((item) => item.id === blockId);
+      if (!block || block.trashCenterPurchased) return;
+      if (getBlockRoomCount(block) <= 0) {
+        showToast(`Bangun kamar di Blok ${block.id} sebelum memasang Trash Center.`, 'warn');
+        return;
+      }
+      if (state.money < TRASH_CENTER_INSTALL_COST) {
+        showToast(`Saldo kurang! Butuh Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}.`, 'danger');
+        return;
+      }
+      recordTransaction(-TRASH_CENTER_INSTALL_COST, `Upgrade Tambahan: Trash Center Blok ${block.id}`, 'expense', 'capex');
+      installBlockTrashCenter(block);
+    }
+
+    function buildTrashCenterPath(room) {
+      const block = state.blocks.find((item) => item.id === room.blockId);
+      if (!block?.trashCenterPoint) return [];
+      const doorFront = new THREE.Vector3(room.cx - 0.55, FLOOR_Y, room.doorZ + 0.68);
+      const frontWalkZ = room.blockZ + ROOM_DEPTH / 2 + 1.85;
+      return [
+        doorFront,
+        new THREE.Vector3(doorFront.x, 0.08, frontWalkZ),
+        new THREE.Vector3(block.trashCenterPoint.x, 0.08, frontWalkZ),
+        block.trashCenterPoint.clone()
+      ].filter((point, index, points) => index === 0 || point.distanceToSquared(points[index - 1]) > 0.04);
+    }
+
+    function focusBlock(blockId, openCard = true) {
+      const b = state.blocks.find((x) => x.id === blockId);
+      if (!b) return;
+      state.selectedBlockId = blockId;
+      state.followNpc = null;
+      if (state.mode === 'walk') {
+        state.mode = 'orbit';
+        document.getElementById('lbl-cam-mode').textContent = 'Orbit';
+        document.getElementById('walk-hint').classList.add('hidden');
+      }
+      const target = new THREE.Vector3(b.xCenter, 0.6, b.zCenter + 0.5);
+      const offset = getResponsiveCamOffset();
+      state.camGoalTarget = target.clone();
+      state.camGoalPos = target.clone().add(offset);
+
+      document.querySelectorAll('.blk-btn').forEach((btn) => {
+        const active = btn.dataset.focusBlock === blockId;
+        btn.className = active
+          ? 'blk-btn game-btn px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-sky-500/35 text-sky-100 border border-sky-400/50 flex items-center gap-1'
+          : 'blk-btn game-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1';
+      });
+      if (openCard) updateBlockCard(b);
+      else document.getElementById('block-card')?.classList.add('hidden');
+    }
+
+    function renderBuildSpeedSelector(blockId) {
+      if (state.speedBoosts.length === 0) return '';
+      const counts = new Map();
+      state.speedBoosts.forEach((boost) => counts.set(boost, (counts.get(boost) || 0) + 1));
+      const options = [...counts.entries()].sort((a, b) => a[0] - b[0])
+        .map(([boost, count]) => `<option value="${boost}">⚡ +${boost}× (total ${boost + 1}×, stok ${count})</option>`)
+        .join('');
+      return `
+        <label class="flex items-center justify-between gap-2 rounded-xl bg-sky-950/55 border border-sky-400/20 px-2.5 py-2 text-[10px]">
+          <span class="font-bold text-sky-200">Boost satu proyek</span>
+          <select data-build-speed="${blockId}" class="game-select game-select-sm max-w-[60%] rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] font-bold text-white">
+            <option value="0">Kecepatan normal</option>
+            ${options}
+          </select>
+        </label>`;
+    }
+
+    function getSelectedBuildSpeedBoost(container, blockId) {
+      if (!container) return 0;
+      const select = Array.from(container.querySelectorAll('[data-build-speed]'))
+        .find((element) => element.dataset.buildSpeed === blockId);
+      const boost = Number(select?.value);
+      return Number.isInteger(boost) && boost >= 1 && boost <= 5 ? boost : 0;
+    }
+
+    function updateBlockCard(b) {
+      const card = document.getElementById('block-card');
+      if (!card || !b) return;
+      closeAllSideCards();
+      if (window.innerWidth < 820 && state.phoneOpen) togglePhone(false);
+      state.selectedBlockId = b.id;
+      state.blockCardOpen = true;
+      document.getElementById('block-card-name').textContent = `${b.name} (${b.col})`;
+      const subEl = document.getElementById('block-card-sub');
+      const descEl = document.getElementById('block-card-desc');
+      const speedEl = document.getElementById('block-card-speed');
+      const actionsEl = document.getElementById('block-card-actions');
+      const roomCount = getBlockRoomCount(b);
+      const remaining = MAX_ROOMS_PER_BLOCK - roomCount;
+      const speedSelector = !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderBuildSpeedSelector(b.id) : '';
+      const paymentSelector = !b.building && roomCount < MAX_ROOMS_PER_BLOCK ? renderPaymentMethodSelector('block') : '';
+      if (speedEl) {
+        speedEl.innerHTML = `${paymentSelector}${speedSelector}`;
+        speedEl.classList.toggle('hidden', !paymentSelector && !speedSelector);
+        bindPaymentMethodSelector(speedEl, 'block', () => updateBlockCard(b));
+      }
+      if (roomCount === MAX_ROOMS_PER_BLOCK) {
+        const rs = state.rooms.filter((r) => r.blockId === b.id);
+        const occ = rs.filter((r) => r.tenant).length;
+        subEl.textContent = `Aktif • ${occ}/${rs.length} Kamar Terisi`;
+        subEl.className = 'text-[11px] text-emerald-300 font-semibold';
+        descEl.textContent = occ > 0
+          ? 'Atap otomatis transparan agar aktivitas penghuni & isi kamar terlihat jelas.'
+          : 'Semua kamar di blok ini masih kosong dengan WC dalam.';
+        actionsEl.innerHTML = '<button id="block-card-action" class="game-btn flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold">Atur & Upgrade Kamar</button>';
+        actionsEl.querySelector('#block-card-action').onclick = () => { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); };
+      } else if (b.building) {
+        subEl.textContent = `Dalam Konstruksi (${formatConstructionTime(b.buildLeft)})`;
+        subEl.className = 'text-[11px] text-sky-300 font-semibold';
+        descEl.textContent = `Tukang sedang membangun ${b.buildRoomCount} kamar dengan WC dalam${b.buildSpeedMultiplier > 1 ? `, dipercepat ${b.buildSpeedMultiplier}×` : ''}.`;
+        actionsEl.innerHTML = '<button class="game-btn flex-1 py-2 rounded-xl bg-amber-500/30 text-amber-200 text-xs font-extrabold" disabled>Sedang Dibangun...</button>';
+      } else if (remaining < MAX_ROOMS_PER_BLOCK) {
+        subEl.textContent = `Aktif • ${roomCount}/${MAX_ROOMS_PER_BLOCK} kamar selesai`;
+        subEl.className = 'text-[11px] text-emerald-300 font-semibold';
+        descEl.textContent = `Tambah kamar satu per satu atau selesaikan ${remaining} kamar yang tersisa.`;
+        actionsEl.innerHTML = `
+          <button data-block-build="${b.id}" data-room-count="1" class="game-btn flex-1 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-extrabold">Tambah 1 • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM, 10)}</button>
+          ${remaining > 1 ? `<button data-block-build="${b.id}" data-room-count="${remaining}" class="game-btn flex-1 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-extrabold">Lengkapi ${remaining} • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM * remaining, 10 * remaining)}</button>` : ''}`;
+        actionsEl.querySelectorAll('[data-block-build]').forEach((button) => {
+          button.onclick = () => startBuildBlock(button.dataset.blockBuild, Number(button.dataset.roomCount), getSelectedBuildSpeedBoost(speedEl, b.id), state.paymentMethods.block);
+        });
+      } else {
+        subEl.textContent = 'Fondasi Siap Bangun';
+        subEl.className = 'text-[11px] text-amber-300 font-semibold';
+        descEl.textContent = `Pilih bangun 1 kamar terlebih dahulu atau sekaligus 4 kamar. Biaya per kamar Rp ${fmtRp(RAB_PER_ROOM)}.`;
+        actionsEl.innerHTML = `
+          <button data-block-build="${b.id}" data-room-count="1" class="game-btn flex-1 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-extrabold">Bangun 1 Kamar • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM, 10)}</button>
+          <button data-block-build="${b.id}" data-room-count="${MAX_ROOMS_PER_BLOCK}" class="game-btn flex-1 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-extrabold">Bangun 4 • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM * MAX_ROOMS_PER_BLOCK, 10 * MAX_ROOMS_PER_BLOCK)}</button>`;
+        actionsEl.querySelectorAll('[data-block-build]').forEach((button) => {
+          button.onclick = () => startBuildBlock(button.dataset.blockBuild, Number(button.dataset.roomCount), getSelectedBuildSpeedBoost(speedEl, b.id), state.paymentMethods.block);
+        });
+      }
+      card.classList.remove('hidden');
+      syncHudSafeBounds();
+    }
+
+    function spawnConstructionDust(x, z) {
+      if (state.constructionDust.length >= 48) return;
+      const m = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(rand(0.28, 0.55), 0),
+        new THREE.MeshBasicMaterial({ color: 0xe7e5e4, transparent: true, opacity: 0.45 })
+      );
+      m.position.set(x + rand(-6, 6), rand(0.6, 2.2), z + rand(-2.5, 2.5));
+      scene.add(m);
+      state.constructionDust.push({ m, life: 1.0 });
+    }
+
+    function startBuildBlock(blockId, roomCount = 1, speedBoost = 0, paymentMethod = state.paymentMethods.block) {
+      const b = state.blocks.find((x) => x.id === blockId);
+      const currentRoomCount = b ? getBlockRoomCount(b) : 0;
+      const remaining = MAX_ROOMS_PER_BLOCK - currentRoomCount;
+      if (!b || remaining <= 0 || b.building || ![1, remaining].includes(roomCount)) return;
+      if (speedBoost !== 0 && (!Number.isInteger(speedBoost) || speedBoost < 1 || speedBoost > 5 || !state.speedBoosts.includes(speedBoost))) {
+        showToast('Boost Speed tersebut tidak tersedia.', 'warn');
+        return;
+      }
+      const cost = RAB_PER_ROOM * roomCount;
+      const goldCost = 10 * roomCount;
+      if (!payWithCashOrGold(paymentMethod, cost, goldCost, `Bangun ${b.name} (${roomCount} Kamar + WC Dalam)`)) return;
+      if (speedBoost > 0) state.speedBoosts.splice(state.speedBoosts.indexOf(speedBoost), 1);
+      b.building = true;
+      b.buildRoomCount = roomCount;
+      b.buildSpeedMultiplier = 1 + speedBoost;
+      b.buildLeft = BUILD_SECONDS * roomCount / b.buildSpeedMultiplier;
+      audio.build();
+      showToast(`🏗️ Pembangunan ${b.name} dimulai (${roomCount} kamar${speedBoost ? `, bonus Speed +${speedBoost}× (total ${b.buildSpeedMultiplier}×)` : ''}, estimasi ${formatConstructionTime(b.buildLeft)})!`, 'info');
+      updateHUD();
+      if (state.selectedBlockId === b.id) updateBlockCard(b);
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }
+
+    function finishBuildBlock(b) {
+      b.building = false;
+      const addedRoomCount = b.buildRoomCount;
+      b.roomCount = Math.min(MAX_ROOMS_PER_BLOCK, getBlockRoomCount(b) + addedRoomCount);
+      b.built = b.roomCount === MAX_ROOMS_PER_BLOCK;
+      b.buildRoomCount = 0;
+      b.buildLeft = 0;
+      b.buildSpeedMultiplier = 1;
+      const previousRooms = new Map(state.rooms.filter((room) => room.blockId === b.id).map((room) => [room.label, room]));
+      state.rooms = state.rooms.filter((room) => room.blockId !== b.id);
+      if (b.mesh) {
+        if (b.mesh.userData?.hitMesh) {
+          const hIdx = blockClickables.indexOf(b.mesh.userData.hitMesh);
+          if (hIdx !== -1) blockClickables.splice(hIdx, 1);
+        }
+        scene.remove(b.mesh);
+      }
+      const built = createBlockWithRemainingFoundation(b, b.roomCount);
+      built.rooms.forEach((room) => {
+        const previous = previousRooms.get(room.label);
+        if (!previous) return;
+        room.rentPrice = previous.rentPrice;
+        room.motoSlotIdx = previous.motoSlotIdx;
+        room.guestCooldownUntilSec = previous.guestCooldownUntilSec;
+        room.trashCooldownUntilSec = previous.trashCooldownUntilSec;
+        room.trashPiles = previous.trashPiles;
+        room.cleaningActive = previous.cleaningActive;
+        room.parkedMoto = previous.parkedMoto;
+        room.guestNpc = previous.guestNpc;
+        room.guestViolation = previous.guestViolation;
+        room.tenant = previous.tenant;
+        room.upgrades = previous.upgrades;
+        Object.keys(UPGRADE_DEFS).forEach((key) => {
+          if (room.upgradeMeshes[key]) room.upgradeMeshes[key].visible = room.upgrades[key];
+        });
+        if (room.upgrades.kasur && room.tikarGroup) room.tikarGroup.visible = false;
+        room.doorOpen = previous.doorOpen;
+        room.doorPivot.rotation.y = previous.doorPivot.rotation.y;
+      });
+      b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh;
+      cacheNpcEnvironmentCollisionBoxes();
+      state.rooms.push(...built.rooms);
+      audio.cash();
+      showToast(`🎉 ${b.name} selesai! ${addedRoomCount} kamar baru siap disewa.`, 'success');
+      addGroupMessage('Sistem', `${b.name} selesai dibangun! Kini memiliki ${b.roomCount}/${MAX_ROOMS_PER_BLOCK} kamar, total kos ${state.rooms.length} unit.`, 'system');
+      updateHUD();
+      if (state.selectedBlockId === b.id) updateBlockCard(b);
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+    }

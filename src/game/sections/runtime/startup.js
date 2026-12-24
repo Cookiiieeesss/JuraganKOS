@@ -1,0 +1,76 @@
+    /* =====================================================================
+     * 19. INISIALISASI UTAMA SAAT HALAMAN SELESAI DIMUAT
+     * ===================================================================== */
+    async function init() {
+      let authenticated = false;
+      try {
+        buildEnvironment();
+        buildKampungNeighborhood();
+        buildRiceFieldsAndMountains();
+        initBlocks();
+        cacheNpcEnvironmentCollisionBoxes();
+        initNPCsAndTraffic();
+        updateLighting(state.lightingTime, 0);
+        wireEvents();
+        syncHudSafeBounds();
+        updateHUD();
+        updateBadge();
+        generateApplicant(1.0); // 1 pelamar awal siap dicek di HP Juragan
+        setStatus('Memuat akun dan data tersimpan...', 88);
+        authenticated = await detectClientIpAndLoadMeta();
+        setStatus(authenticated ? 'Siap! Membuka Menu Utama...' : 'Menunggu pendaftaran akun...', 100);
+        renderer.render(scene, camera);
+      } catch (err) {
+        showFatalError(err?.message || err);
+      } finally {
+        const ls = document.getElementById('loading-screen');
+        if (ls) setTimeout(() => ls.classList.add('hidden-fade'), 320);
+
+        if (!authenticated || !state.account) {
+          document.getElementById('auth-screen')?.classList.remove('hidden');
+        } else if (state.pendingMonthlyAdKey) {
+          state.hasSessionStarted = true;
+          openPnlModal(true);
+        } else if (sessionStorage.getItem('jk_autostart_new') === '1') {
+          sessionStorage.removeItem('jk_autostart_new');
+          const pendingKosName = getPendingKosName();
+          if (pendingKosName) {
+            sessionStorage.removeItem('jk_new_kos_name');
+            updateKosSignboard(pendingKosName);
+            state.hasSessionStarted = true;
+            state.cachedSaveData = null;
+            grantWelcomeGoldBonus();
+            setSpeed(10);
+            closeMainMenu();
+            saveGameNow(false);
+            showToast(`✨ Permainan baru dimulai: ${pendingKosName}!`, 'success');
+            showToast('🎁 Bonus pemain baru: 10 Emas sudah masuk ke KosBank.', 'success');
+          } else {
+            openMainMenu();
+            startNewGame();
+          }
+        } else {
+          openMainMenu();
+        }
+      }
+      window.addEventListener('beforeunload', () => {
+        if (state.hasSessionStarted && state.settings.autoSave) {
+          try { localStorage.setItem(localSaveStorageKey(), JSON.stringify(buildSaveData())); }
+          catch (err) { console.warn('Cadangan save lokal tidak dapat ditulis saat keluar.', err); }
+        }
+      });
+      if (authenticated && !state.menuOpen) {
+        animationFrameId = requestAnimationFrame(animate);
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+    window.addEventListener('juragankos:privacy-options', (event) => {
+      document.getElementById('set-ad-privacy-btn')?.classList.toggle('hidden', !event.detail?.required);
+    });

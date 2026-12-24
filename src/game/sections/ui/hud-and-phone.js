@@ -1,0 +1,1172 @@
+    /* =====================================================================
+     * 15. HUD, LABEL KAMAR, NPC CARD, & HP JURAGAN
+     * ===================================================================== */
+    function syncHudSafeBounds() {
+      const topEl = document.getElementById('hud-top');
+      const botEl = document.getElementById('hud-bottom');
+      const phoneShell = document.getElementById('phone-shell');
+      const viewportHeight = Math.max(1, window.visualViewport?.height ?? window.innerHeight);
+      const activeElement = document.activeElement;
+      const phoneInputFocused = state.phoneOpen && phoneShell?.contains(activeElement)
+        && (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement);
+      if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
+      const topH = topEl && !topEl.classList.contains('hidden') ? Math.ceil(topEl.getBoundingClientRect().bottom + 8) : 76;
+      const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
+      const topSafe = Math.max(54, Math.min(200, topH));
+      const botSafe = Math.max(54, Math.min(200, botH));
+      document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
+      document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
+
+      const availH = Math.max(120, viewportHeight - topSafe - botSafe - 12);
+      const ph = phoneShell;
+      if (ph) {
+        const shellHeight = Math.min(560, availH);
+        const maxWidth = Math.max(160, Math.min(window.innerWidth - 16, window.innerWidth < 640 ? 310 : 356));
+        const shellWidth = Math.min(maxWidth, Math.max(240, shellHeight * 0.64));
+        ph.style.width = `${shellWidth}px`;
+        ph.style.height = `${shellHeight}px`;
+        ph.style.maxHeight = `${shellHeight}px`;
+      }
+      ['npc-card', 'block-card', 'kavling-card', 'security-card'].forEach((id) => {
+        const c = document.getElementById(id);
+        if (c) c.style.maxHeight = `${availH}px`;
+      });
+    }
+
+    function updateConstructionHUD() {
+      const hud = document.getElementById('construction-hud');
+      if (!hud) return;
+      const activeBlocks = state.blocks.filter((block) => block.building);
+      if (activeBlocks.length === 0) {
+        if (!hud.classList.contains('hidden')) {
+          hud.classList.add('hidden');
+          hud.replaceChildren();
+          hud.dataset.signature = '';
+        }
+        return;
+      }
+
+      const signature = activeBlocks
+        .map((block) => `${block.id}:${block.buildRoomCount}:${formatConstructionTime(block.buildLeft)}`)
+        .join('|');
+      if (hud.dataset.signature === signature) return;
+      hud.dataset.signature = signature;
+      const activeById = new Map(activeBlocks.map((block) => [block.id, block]));
+      document.querySelectorAll('[data-build-countdown]').forEach((countdown) => {
+        const block = activeById.get(countdown.dataset.buildCountdown);
+        if (block) countdown.textContent = formatConstructionTime(block.buildLeft);
+      });
+      hud.classList.remove('hidden');
+      hud.innerHTML = activeBlocks.map((block) => {
+        const duration = BUILD_SECONDS * block.buildRoomCount / (block.buildSpeedMultiplier || 1);
+        const progress = Math.round((1 - Math.max(0, block.buildLeft) / duration) * 100);
+        return `
+          <div class="hud-pill rounded-2xl border border-amber-400/35 px-3 py-2">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="truncate text-[10px] font-bold text-amber-200">🏗️ ${block.name} • ${block.buildRoomCount} kamar${block.buildSpeedMultiplier > 1 ? ` • ⚡${block.buildSpeedMultiplier}×` : ''}</div>
+                <div class="text-[9px] text-slate-300">Sisa pembangunan</div>
+              </div>
+              <span class="shrink-0 font-mono text-base font-black tabular-nums text-white">${formatConstructionTime(block.buildLeft)}</span>
+            </div>
+            <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-700/80">
+              <div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, progress))}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function updateHUD() {
+      ensureDailyMissionBoard();
+      updateDailyMissionProgress({ notify: false, persist: false, render: false });
+      const playerLevel = getPlayerLevel(state.progression.xp);
+      const xpProgress = getLevelProgress(state.progression.xp);
+      const levelEl = document.getElementById('hud-level');
+      const xpLabelEl = document.getElementById('hud-xp-label');
+      const xpBarEl = document.getElementById('hud-xp-bar');
+      if (levelEl) levelEl.textContent = String(playerLevel);
+      if (xpLabelEl) xpLabelEl.textContent = `${xpProgress}/${XP_PER_LEVEL} XP`;
+      if (xpBarEl) xpBarEl.style.width = `${xpProgress / XP_PER_LEVEL * 100}%`;
+      const mEl = document.getElementById('hud-money');
+      if (mEl) mEl.textContent = fmtRp(state.money);
+      const goldEl = document.getElementById('hud-gold');
+      if (goldEl) goldEl.textContent = String(state.gold);
+      const goldTrendEl = document.getElementById('hud-gold-trend');
+      const goldTrend = getGoldMarketTrend();
+      if (goldTrendEl) {
+        const trend = {
+          up: { text: '▲', className: 'text-emerald-300', label: 'Harga emas game naik' },
+          down: { text: '▼', className: 'text-rose-300', label: 'Harga emas game turun' },
+          flat: { text: '•', className: 'text-slate-300', label: 'Harga emas game stabil' }
+        }[goldTrend];
+        goldTrendEl.textContent = trend.text;
+        goldTrendEl.className = `text-[8px] font-black ${trend.className}`;
+        goldTrendEl.title = trend.label;
+      }
+      const rentableRooms = getRentableRoomCount();
+      const occ = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
+      const occEl = document.getElementById('hud-occ');
+      if (occEl) occEl.textContent = `${occ}/${rentableRooms}`;
+      const repEl = document.getElementById('hud-rep');
+      if (repEl) repEl.textContent = state.reputation.toFixed(1);
+
+      const monthlyDebtEl = document.getElementById('hud-monthly-debt');
+      if (monthlyDebtEl) monthlyDebtEl.textContent = 'Rp ' + fmtRp(getMonthlyDebtDue());
+      const totalDebtEl = document.getElementById('hud-total-debt');
+      if (totalDebtEl) totalDebtEl.textContent = 'Rp ' + fmtRp(getTotalOutstandingDebt());
+      const dEl = document.getElementById('hud-day');
+      if (dEl) dEl.textContent = `Bln ${state.month} • Hr ${state.dayOfMonth}`;
+      const cEl = document.getElementById('hud-clock');
+      const clockStr = fmtDayClock(state.gameMinutes);
+      if (cEl) cEl.textContent = clockStr;
+      const weatherEl = document.getElementById('hud-weather');
+      if (weatherEl) {
+        const profile = RAIN_WEATHER_PROFILES.find((candidate) => candidate.id === state.weather.rainType);
+        weatherEl.textContent = state.weather.raining ? `🌧️ ${profile?.label || 'Hujan'}` : '';
+        weatherEl.classList.toggle('hidden', !state.weather.raining);
+      }
+      const phClock = document.getElementById('ph-status-time');
+      if (phClock) phClock.textContent = `H${state.day} • ${clockStr}`;
+      const bar = document.getElementById('hud-sec-bar');
+      if (bar) bar.style.width = `${(getDayMinutes(state.gameMinutes) / MINUTES_PER_DAY) * 100}%`;
+
+      const promoPill = document.getElementById('hud-promo-pill');
+      const promoTxt = document.getElementById('hud-promo-text');
+      if (promoPill && promoTxt) {
+        if (state.activePromos.length > 0) {
+          promoPill.classList.remove('hidden');
+          promoTxt.textContent = `${state.activePromos.length} Promo • ${Math.ceil(state.activePromos[0].left)}d`;
+        } else promoPill.classList.add('hidden');
+      }
+
+      const collectBtn = document.getElementById('btn-collect-rent');
+      const collectAmt = document.getElementById('hud-collect-amt');
+      if (collectBtn && collectAmt) {
+        const pendingTotal = getPendingRentTotal();
+        if (pendingTotal > 0) {
+          collectBtn.classList.remove('hidden');
+          collectAmt.textContent = `Rp ${fmtRp(pendingTotal)}`;
+        } else collectBtn.classList.add('hidden');
+      }
+
+      // Titik status pada tombol Blok A-E
+      state.blocks.forEach((b) => {
+        const dot = document.getElementById(`blk-dot-${b.id}`);
+        if (!dot) return;
+        dot.className = b.building
+          ? 'w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping'
+          : getBlockRoomCount(b) > 0
+            ? 'w-1.5 h-1.5 rounded-full bg-emerald-400'
+            : 'w-1.5 h-1.5 rounded-full bg-amber-400';
+      });
+      updateConstructionHUD();
+    }
+
+    function updateBadge() {
+      const unreadChats = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
+      const total = unreadChats + state.applicants.length;
+      const b = document.getElementById('hp-badge');
+      if (!b) return;
+      if (total > 0) { b.textContent = total > 99 ? '99+' : String(total); b.classList.remove('hidden'); }
+      else b.classList.add('hidden');
+    }
+
+    function getTenantSatisfaction(room) {
+      if (!room?.tenant) return 0;
+      const base = Number.isFinite(Number(room.tenant.satisfaction))
+        ? Number(room.tenant.satisfaction)
+        : (Number(room.tenant.mood) || 92);
+      const upgradeBonus = Object.entries({ kasur: 2, meja: 1, ac: 3, tv: 1, wifi: 2, kompor: 1 })
+        .reduce((sum, [key, bonus]) => sum + (room.upgrades?.[key] ? bonus : 0), 0);
+      const trashPenalty = Math.min(30, (room.trashPiles?.length || 0) * 10);
+      const issuePenalty = (room.guestViolation ? 18 : 0) + (room.tenant.rentArrears > 0 ? 10 : 0);
+      return Math.max(0, Math.min(100, Math.round(base + upgradeBonus - trashPenalty - issuePenalty)));
+    }
+
+    function updateRoomLabels() {
+      updateRentBillPopups();
+      const layer = document.getElementById('room-labels-layer');
+      if (!layer) return;
+      const topEl = document.getElementById('hud-top');
+      const botEl = document.getElementById('hud-bottom');
+      const minY = (topEl ? topEl.getBoundingClientRect().bottom : 60) + 26;
+      const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
+
+      const selRooms = state.rooms.filter((r) => r.blockId === state.selectedBlockId);
+      while (layer.children.length > selRooms.length) layer.lastChild.remove();
+      const projVec = new THREE.Vector3();
+      const items = [];
+
+      selRooms.forEach((rm, i) => {
+        let el = layer.children[i];
+        if (!el) {
+          el = document.createElement('button');
+          el.className = 'room-tag';
+          layer.appendChild(el);
+        }
+        projVec.set(rm.cx, FLOOR_Y + 3.1, rm.blockZ + 0.5);
+        projVec.project(camera);
+        if (projVec.z > 1 || projVec.z < -1) { el.style.display = 'none'; return; }
+        const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+        if (sx < 40 || sx > window.innerWidth - 40 || sy < minY || sy > maxY) { el.style.display = 'none'; return; }
+        el.style.display = 'block';
+        const hasWarn = rm.guestViolation || rm.trashPiles.length > 0;
+        el.className = hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+        el.textContent = rm.tenant
+          ? `${rm.label} • ${getTenantSatisfaction(rm)}%${hasWarn ? ' ⚠️' : ''}`
+          : `${rm.label} • Kosong`;
+        el.title = rm.tenant
+          ? `${rm.label} · ${rm.tenant.name} · Kepuasan menempati kos ${getTenantSatisfaction(rm)}%`
+          : `${rm.label} · Kosong`;
+        el.onclick = () => {
+          if (rm.tenant) showNpcCard(rm.tenant);
+          else { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); }
+        };
+        items.push({ el, sx, sy });
+      });
+
+      // Keep each label anchored above its own room as the camera moves.
+      for (const item of items) {
+        item.el.style.left = `${item.sx}px`;
+        item.el.style.top = `${item.sy}px`;
+      }
+    }
+
+    function updateRentBillPopups() {
+      const layer = document.getElementById('rent-bill-layer');
+      if (!layer) return;
+
+      const byRoom = new Map();
+      state.pendingRentBills.forEach((bill) => {
+        const key = bill.roomLabel;
+        const entry = byRoom.get(key) || { roomLabel: key, amount: 0, count: 0 };
+        entry.amount += Number(bill.amount) || 0;
+        entry.count++;
+        byRoom.set(key, entry);
+      });
+
+      const bills = Array.from(byRoom.values());
+      if (state.menuOpen || bills.length === 0) {
+        layer.classList.add('hidden');
+        while (layer.firstChild) layer.firstChild.remove();
+        return;
+      }
+
+      layer.classList.remove('hidden');
+      const topEl = document.getElementById('hud-top');
+      const botEl = document.getElementById('hud-bottom');
+      const minY = (topEl ? topEl.getBoundingClientRect().bottom : 60) + 32;
+      const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 12;
+      const projectPosition = new THREE.Vector3();
+      const roomsByLabel = new Map(state.rooms.map((room) => [room.label, room]));
+      const items = [];
+
+      while (layer.children.length > bills.length) layer.lastChild.remove();
+      bills.forEach((bill, index) => {
+        let el = layer.children[index];
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'rent-bill-popup';
+          const roomLabel = document.createElement('span');
+          const amount = document.createElement('span');
+          amount.className = 'rent-bill-popup-amount';
+          el.append(roomLabel, amount);
+          layer.appendChild(el);
+        }
+
+        const room = roomsByLabel.get(bill.roomLabel);
+        if (!room) {
+          el.style.display = 'none';
+          return;
+        }
+        projectPosition.set(room.cx, FLOOR_Y + 4.0, room.blockZ + 0.5).project(camera);
+        if (projectPosition.z > 1 || projectPosition.z < -1) {
+          el.style.display = 'none';
+          return;
+        }
+        const sx = (projectPosition.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projectPosition.y * 0.5 + 0.5) * window.innerHeight;
+        if (sx < 70 || sx > window.innerWidth - 70 || sy < minY || sy > maxY) {
+          el.style.display = 'none';
+          return;
+        }
+
+        el.style.display = 'flex';
+        el.children[0].textContent = `Tagihan Kamar ${bill.roomLabel}`;
+        el.children[1].textContent = `${bill.count > 1 ? `${bill.count} minggu • ` : ''}Rp ${fmtRp(bill.amount)}`;
+        el.title = `${bill.count} tagihan mingguan untuk Kamar ${bill.roomLabel}`;
+        items.push({ el, sx, sy });
+      });
+
+      items.sort((a, b) => a.sx - b.sx);
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i - 1; j >= 0; j--) {
+          if (Math.abs(items[i].sx - items[j].sx) < 148 && Math.abs(items[i].sy - items[j].sy) < 44) {
+            items[i].sy = Math.max(minY + 44, items[j].sy - 44);
+          }
+        }
+        items[i].el.style.left = `${items[i].sx}px`;
+        items[i].el.style.top = `${items[i].sy}px`;
+      }
+    }
+
+    function showNpcCard(npc) {
+      if (!npc) return;
+      closeAllSideCards();
+      if (window.innerWidth < 820 && state.phoneOpen) togglePhone(false);
+      state.selectedNpc = npc;
+      const card = document.getElementById('npc-card');
+      if (!card) return;
+      document.getElementById('npc-card-name').textContent = npc.name;
+      document.getElementById('npc-card-role').textContent = npc.role;
+      document.getElementById('npc-card-room').textContent = npc.roomLabel ? `Kamar ${npc.roomLabel}` : npc.room;
+      document.getElementById('npc-card-job').textContent = npc.habit ? `${npc.job} • ${npc.habit.label}` : npc.job;
+      const rm = npc.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null;
+
+      const satisfactionBox = document.getElementById('npc-satisfaction-box');
+      const satisfactionValue = document.getElementById('npc-card-satisfaction-value');
+      const satisfactionBar = document.getElementById('npc-card-satisfaction-bar');
+      if (npc.isTenant && rm?.tenant === npc) {
+        const satisfaction = getTenantSatisfaction(rm);
+        satisfactionBox?.classList.remove('hidden');
+        if (satisfactionValue) satisfactionValue.textContent = `${satisfaction}%`;
+        if (satisfactionBar) {
+          satisfactionBar.style.width = `${satisfaction}%`;
+          satisfactionBar.className = `h-full rounded-full transition-[width] ${satisfaction >= 75 ? 'bg-emerald-400' : satisfaction >= 45 ? 'bg-amber-400' : 'bg-rose-400'}`;
+        }
+      } else {
+        satisfactionBox?.classList.add('hidden');
+      }
+
+      const actBox = document.getElementById('npc-activity-box');
+      if (actBox) {
+        if (npc.isTenant || npc.isStaff) {
+          actBox.classList.remove('hidden');
+          document.getElementById('npc-card-activity').textContent = npc.currentActivityLabel || 'Santai';
+          document.getElementById('npc-card-dayoff').textContent = npc.isStaff
+            ? 'Shift Harian'
+            : `${WEEKDAY_NAMES[npc.dayOff ?? 6]}${isTenantDayOff(npc) ? ' (Hari Ini!)' : ''}`;
+        } else {
+          actBox.classList.add('hidden');
+        }
+      }
+
+      const hb = document.getElementById('npc-habit-box');
+      const ht = document.getElementById('npc-habit-title');
+      const hd = document.getElementById('npc-habit-desc');
+      if (rm && rm.tenant === npc && (rm.guestViolation || rm.trashPiles.length > 0 || rm.cleaningActive)) {
+        hb.classList.remove('hidden');
+        if (rm.guestViolation && rm.trashPiles.length > 0) {
+          ht.textContent = '⚠️ Bawa Pasangan & Sampah Menumpuk!';
+          hd.textContent = rm.cleaningActive
+            ? `Penyewa sedang membawa sampah ke Trash Center Blok ${rm.blockId}. Tegur soal pasangan atau Usir.`
+            : 'Tegur agar pasangan pulang + sampah dibersihkan, atau Usir.';
+        } else if (rm.guestViolation) {
+          ht.textContent = '⚠️ Membawa Pasangan ke Teras!';
+          hd.textContent = 'Tegur agar pasangan keluar & minta maaf di WA, atau Usir.';
+        } else if (rm.cleaningActive) {
+          ht.textContent = `🗑️ Sampah diangkut ke Trash Center Blok ${rm.blockId}`;
+          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok.`;
+        } else {
+          ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
+          hd.textContent = 'Tegur agar penghuni menyapu bersih semua sampah sekarang, atau Usir.';
+        }
+        const warnButton = document.getElementById('npc-warn-btn');
+        warnButton.classList.toggle('hidden', rm.cleaningActive && !rm.guestViolation);
+        warnButton.onclick = () => warnTenant(rm);
+        document.getElementById('npc-evict-btn').onclick = () => evictTenant(rm);
+      } else {
+        hb.classList.add('hidden');
+      }
+
+      const chatBtn = document.getElementById('npc-chat-btn');
+      if (npc.isTenant && rm && rm.tenant === npc) {
+        chatBtn.classList.remove('hidden');
+        chatBtn.onclick = () => {
+          ensurePrivateChat(npc);
+          state.phoneApp = 'wassap';
+          state.whatsappView = 'chat';
+          state.activeChatId = npc.id;
+          togglePhone(true);
+        };
+      } else chatBtn.classList.add('hidden');
+
+      card.classList.remove('hidden');
+      syncHudSafeBounds();
+    }
+
+    function togglePhone(open = !state.phoneOpen) {
+      const wasOpen = state.phoneOpen;
+      state.phoneOpen = open;
+      const shell = document.getElementById('phone-shell');
+      if (!shell) return;
+      if (open) {
+        if (!wasOpen) state.phoneBaseViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
+        if (window.innerWidth < 820) closeAllSideCards();
+        shell.classList.remove('hidden');
+        syncHudSafeBounds();
+        renderPhone();
+      } else {
+        shell.classList.add('hidden');
+        state.phoneBaseViewportHeight = 0;
+      }
+      updateBadge();
+    }
+
+    function renderPhoneIfOpen(preserveScroll = false) {
+      if (!state.phoneOpen) return;
+      const root = document.getElementById('phone-content');
+      const focusedInputId = root?.contains(document.activeElement)
+        && (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+        ? document.activeElement.id
+        : '';
+      const focusedInputValue = focusedInputId ? document.activeElement.value : '';
+      const scrollContainer = preserveScroll ? root?.querySelector('.phone-scroll') : null;
+      const scrollTop = scrollContainer?.scrollTop ?? 0;
+      const scrollLeft = scrollContainer?.scrollLeft ?? 0;
+      renderPhone();
+      if (scrollContainer) {
+        const refreshedScrollContainer = root?.querySelector('.phone-scroll');
+        if (refreshedScrollContainer) {
+          refreshedScrollContainer.scrollTop = scrollTop;
+          refreshedScrollContainer.scrollLeft = scrollLeft;
+        }
+      }
+      if (focusedInputId && root) {
+        const refreshedInput = Array.from(root.querySelectorAll('input, textarea'))
+          .find((input) => input.id === focusedInputId);
+        if (refreshedInput) {
+          refreshedInput.value = focusedInputValue;
+          refreshedInput.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    function escapeHtml(value) {
+      const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
+    }
+
+    async function loadPlayerRankings() {
+      if (state.rankingLoading) return;
+      state.rankingLoading = true;
+      state.rankingError = '';
+      renderPhoneIfOpen(true);
+      try {
+        const response = await fetchWithTimeout(apiEndpoint('/api/ranking'), { cache: 'no-store' }, 15000);
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Ranking gagal dimuat (HTTP ${response.status}).`);
+        if (!Array.isArray(result.players)) throw new Error('Format data ranking dari server tidak valid.');
+        if (result.players.some((player) => !player
+          || !Number.isSafeInteger(player.rank) || player.rank < 1
+          || typeof player.kosName !== 'string'
+          || !Number.isSafeInteger(player.money)
+          || !Number.isSafeInteger(player.gold)
+          || !Number.isSafeInteger(player.goldPrice)
+          || !Number.isSafeInteger(player.totalWealth))) {
+          throw new Error('Data ranking dari server tidak valid.');
+        }
+        state.rankingPlayers = result.players.map((player) => ({
+          rank: player.rank,
+          kosName: player.kosName,
+          money: player.money,
+          gold: player.gold,
+          goldPrice: player.goldPrice,
+          totalWealth: player.totalWealth,
+          isMe: player.isMe === true
+        }));
+      } catch (err) {
+        state.rankingError = err?.message || 'Ranking gagal dimuat.';
+      } finally {
+        state.rankingLoading = false;
+        if (state.phoneOpen && state.phoneApp === 'ranking') renderPhoneIfOpen(true);
+      }
+    }
+
+    function settleDefaultedLoan(id) {
+      const loan = state.loans.contracts.find((item) => item.id === id && item.defaulted && !item.closed);
+      if (!loan) return;
+      const amount = loan.balance + (Number(loan.interestRemaining) || 0);
+      if (state.money < amount) {
+        showToast(`Kas belum cukup. Pelunasan tunggakan Rp ${fmtRp(amount)}.`, 'warn');
+        return;
+      }
+      recordLoanPayment(amount, Number(loan.interestRemaining) || 0, `Pelunasan tunggakan pinjaman ${loan.id}`);
+      loan.balance = 0;
+      loan.interestRemaining = 0;
+      loan.closed = true;
+      updateHUD();
+      renderPhoneIfOpen();
+    }
+
+    function renderLoanApp(provider) {
+      const root = document.getElementById('phone-content');
+      if (!root) return;
+      const isBank = provider === 'bank';
+      const appLoans = state.loans.contracts.filter((loan) => loan.provider === provider);
+      const bankAmountChoices = Array.from({ length: 20 }, (_, index) => (index + 1) * 10_000_000);
+      const pinjolAmountChoices = [10, 15, 20, 25, 30, 35, 40, 45, 50].map((millions) => millions * 1_000_000);
+      const bankTenorChoices = [12, 18, 24, 30, 36, 42, 48, 54, 60];
+      const pinjolTenorChoices = [14, 30, 60, 90, 120, 150, 180, 270, 365];
+      const chooseNearest = (value, choices) => choices.reduce((best, candidate) => Math.abs(candidate - value) < Math.abs(best - value) ? candidate : best, choices[0]);
+      const amountChoices = isBank ? bankAmountChoices : pinjolAmountChoices;
+      const amount = chooseNearest(Number(state.loanDraft.principal) || 10_000_000, amountChoices);
+      const bankMonths = chooseNearest(Number(state.loanDraft.months) || 12, bankTenorChoices);
+      const tenorDays = chooseNearest(Number(state.loanDraft.tenorDays) || 14, pinjolTenorChoices);
+      const amountOptions = amountChoices.map((choice) => `<option value="${choice}" ${choice === amount ? 'selected' : ''}>Rp ${fmtRp(choice)}</option>`).join('');
+      const bankTenorOptions = bankTenorChoices.map((months) => `<option value="${months}" ${months === bankMonths ? 'selected' : ''}>${months} bulan</option>`).join('');
+      const pinjolTenorOptions = pinjolTenorChoices.map((days) => `<option value="${days}" ${days === tenorDays ? 'selected' : ''}>${days === 14 ? '14 hari' : days === 365 ? '12 bulan' : `${days / 30} bulan`}</option>`).join('');
+      const secured = Boolean(state.loanDraft.secured);
+      const bankRate = getBankAnnualRate(secured);
+      const bankInstallment = calculateMonthlyInstallment(amount, bankRate, bankMonths);
+      const bankTotalRepayment = bankInstallment * bankMonths;
+      const pinjolTerms = createPinjolTerms(amount, tenorDays);
+      root.innerHTML = `
+        <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br ${isBank ? 'from-slate-900 via-blue-950 to-slate-900' : 'from-slate-950 via-rose-950 to-slate-900'} p-3 space-y-3 text-xs">
+          <header class="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
+            <button id="loan-home-btn" class="game-btn h-8 w-8 rounded-xl bg-white/10 text-lg text-white" aria-label="Kembali ke home">&#8249;</button>
+            <div class="min-w-0 flex-1">
+              <div class="font-black text-white">${isBank ? 'Pinjaman KosBank' : 'Dana Kilat • Pinjol'}</div>
+              <div class="text-[9px] text-slate-300">${isBank ? 'Agunan dan tanpa agunan' : 'Tenor 14 hari sampai 12 bulan'}</div>
+            </div>
+            <div class="text-right text-[9px] text-amber-200">Rating aset<br><b class="text-sm">${Math.round(state.liabilityAssetRating)}/100</b></div>
+          </header>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl border border-white/10 bg-slate-950/65 p-2"><div class="text-[9px] text-slate-400">Total utang</div><b class="text-rose-200">Rp ${fmtRp(getTotalOutstandingDebt())}</b></div>
+            <div class="rounded-xl border border-white/10 bg-slate-950/65 p-2"><div class="text-[9px] text-slate-400">Angsuran aktif/bln</div><b class="text-amber-200">Rp ${fmtRp(getMonthlyDebtDue())}</b></div>
+          </div>
+          ${isBank ? `
+            <section class="rounded-2xl border border-sky-300/25 bg-slate-900/90 p-3 space-y-2.5">
+              <div class="font-extrabold text-white">Ajukan pinjaman bank</div>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Jenis pinjaman
+                <select id="loan-secured" class="game-select game-select-bank w-full">
+                  <option value="secured" ${secured ? 'selected' : ''}>Dengan agunan Kos • ${((getBankAnnualRate(true)) * 100).toFixed(2)}% efektif/tahun</option>
+                  <option value="unsecured" ${!secured ? 'selected' : ''}>Tanpa agunan • ${((getBankAnnualRate(false)) * 100).toFixed(2)}% efektif/tahun</option>
+                </select>
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–200 jt)
+                <select id="bank-loan-amount" class="game-select game-select-bank w-full">${amountOptions}</select>
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (12–60 bulan)
+                <select id="bank-loan-months" class="game-select game-select-bank w-full">${bankTenorOptions}</select>
+              </label>
+              <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">
+                Suku bunga game: BI Rate 6,25% + margin ${secured ? '3%' : '8%'} = <b class="text-sky-200">${(bankRate * 100).toFixed(2)}% efektif/tahun</b>.<br>
+                Angsuran perkiraan: <b class="text-amber-200">Rp ${fmtRp(bankInstallment)}/bulan</b>.<br>
+                Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(bankTotalRepayment)}</b> selama ${bankMonths} bulan.<br>
+                ${secured ? `Agunan tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}; kebutuhan agunan Rp ${fmtRp(Math.ceil(amount * 1.25))}.` : 'Pinjaman tanpa agunan.'}
+              </div>
+              <button id="bank-loan-apply" class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat WhatsApp mulai H-7.</div>
+            </section>` : `
+            <section class="rounded-2xl border border-rose-300/25 bg-slate-900/90 p-3 space-y-2.5">
+              <div class="font-extrabold text-white">Ajukan pinjaman Dana Kilat</div>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Nominal (Rp 10 jt–50 jt)
+                <select id="pinjol-loan-amount" class="game-select game-select-pinjol w-full">${amountOptions}</select>
+              </label>
+              <label class="block space-y-1 text-[10px] font-bold text-slate-300">Tenor (14–365 hari; maksimal 12 bulan)
+                <select id="pinjol-tenor-days" class="game-select game-select-pinjol w-full">${pinjolTenorOptions}</select>
+              </label>
+              <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
+                Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(pinjolTerms?.totalPayment || 0)}</b>.<br>
+                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> &#215; ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.
+              </div>
+              <button id="pinjol-loan-apply" class="game-btn w-full rounded-xl bg-rose-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat WhatsApp mulai H-14.</div>
+            </section>`}
+          <section class="space-y-2">
+            <div class="font-extrabold text-white">Riwayat pinjaman</div>
+            ${appLoans.length ? appLoans.slice().reverse().map((loan) => `
+              <article class="rounded-xl border border-white/10 bg-slate-950/70 p-2.5 space-y-1">
+                <div class="flex justify-between gap-2"><b class="text-white">Rp ${fmtRp(loan.principal)} • ${loan.id}</b><span class="text-[9px] ${loan.closed ? 'text-emerald-300' : loan.defaulted ? 'text-rose-300' : 'text-amber-200'}">${loan.closed ? 'Lunas' : loan.defaulted ? 'Default' : 'Aktif'}</span></div>
+                <div class="text-[10px] text-slate-300">Sisa pokok Rp ${fmtRp(loan.balance)} • Angsuran Rp ${fmtRp(loan.installmentAmount)} • Jatuh tempo Hari ${loan.nextDueDay || '-'}</div>
+                ${loan.missedInstallments ? `<div class="text-[9px] text-rose-300">Angsuran terlewat ${loan.missedInstallments}/3</div>` : ''}
+                ${loan.defaulted && !loan.closed && loan.balance > 0 ? `<button data-settle-loan="${loan.id}" class="mt-1 rounded-lg bg-amber-300 px-2 py-1 text-[9px] font-black text-slate-950">Lunasi sisa Rp ${fmtRp(loan.balance + (loan.interestRemaining || 0))}</button>` : ''}
+              </article>`).join('') : `<div class="rounded-xl bg-slate-950/65 p-3 text-center text-[10px] text-slate-400">Belum ada pinjaman ${isBank ? 'bank' : 'pinjol'}.</div>`}
+          </section>
+        </div>`;
+      document.getElementById('loan-home-btn')?.addEventListener('click', () => { state.phoneApp = 'home'; renderPhone(); });
+      const updateDraft = () => {
+        state.loanDraft.principal = Number(document.getElementById(isBank ? 'bank-loan-amount' : 'pinjol-loan-amount')?.value || 10_000_000);
+        if (isBank) {
+          state.loanDraft.months = Number(document.getElementById('bank-loan-months')?.value || 12);
+          state.loanDraft.secured = document.getElementById('loan-secured')?.value === 'secured';
+        } else state.loanDraft.tenorDays = Number(document.getElementById('pinjol-tenor-days')?.value || 14);
+        renderPhone();
+      };
+      root.querySelectorAll('#bank-loan-amount, #bank-loan-months, #loan-secured, #pinjol-loan-amount, #pinjol-tenor-days').forEach((select) => select.addEventListener('change', updateDraft));
+      document.getElementById('bank-loan-apply')?.addEventListener('click', () => takeBankLoan(amount, bankMonths, secured));
+      document.getElementById('pinjol-loan-apply')?.addEventListener('click', () => takePinjolLoan(amount, tenorDays));
+      root.querySelectorAll('[data-settle-loan]').forEach((button) => button.addEventListener('click', () => settleDefaultedLoan(button.dataset.settleLoan)));
+    }
+
+    function renderPhone() {
+      const root = document.getElementById('phone-content');
+      if (!root) return;
+
+      if (state.phoneApp === 'loan-bank' || state.phoneApp === 'loan-pinjol') {
+        renderLoanApp(state.phoneApp === 'loan-bank' ? 'bank' : 'pinjol');
+        return;
+      }
+
+      if (state.phoneApp === 'home') {
+        const unreadWA = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
+        const appN = state.applicants.length;
+        root.innerHTML = `
+          <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 flex flex-col justify-start gap-6">
+            <div class="text-center pt-3 shrink-0">
+              <div class="text-3xl font-black text-white tabular-nums">${fmtDayClock(state.gameMinutes)}</div>
+              <div class="text-xs text-sky-200/80 mt-1">Bulan ${state.month} • Hari ke-${state.dayOfMonth} • Rating ⭐ ${state.reputation.toFixed(1)}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-3.5 shrink-0">
+              <button data-app="pencari" class="ph-app relative rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-2xl shadow-lg">🔎</div>
+                <span class="text-xs font-bold text-white">Pencari Kos</span>
+                ${appN > 0 ? `<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">${appN}</span>` : ''}
+              </button>
+              <button data-app="wassap" class="ph-app relative rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-600 flex items-center justify-center text-2xl shadow-lg">💬</div>
+                <span class="text-xs font-bold text-white">WhatsApp</span>
+                ${unreadWA > 0 ? `<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">${unreadWA}</span>` : ''}
+              </button>
+              <button data-app="bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-2xl shadow-lg">🏦</div>
+                <span class="text-xs font-bold text-white">KosBank</span>
+              </button>
+              <button data-app="loan-bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-5 9 5M4 10h16M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18" /></svg></div>
+                <span class="text-xs font-bold text-white">Pinjaman Bank</span>
+              </button>
+              <button data-app="loan-pinjol" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-600 flex items-center justify-center shadow-lg" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.2" /><circle cx="12" cy="11" r="3.2" /><path d="M12 9.2v3.6m1.2-2.7c-.3-.4-.7-.6-1.2-.6-.7 0-1.2.4-1.2 1s.5.8 1.2 1c.7.2 1.2.5 1.2 1s-.5 1-1.2 1c-.5 0-.9-.2-1.2-.6M10 18h4" /></svg></div>
+                <span class="text-xs font-bold text-white">Dana Kilat</span>
+              </button>
+              <button data-app="promo" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-fuchsia-400 to-pink-600 flex items-center justify-center text-2xl shadow-lg">📣</div>
+                <span class="text-xs font-bold text-white">Promosi</span>
+              </button>
+              <button data-app="ranking" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
+                <span class="text-xs font-bold text-white">Ranking</span>
+              </button>
+              <button data-app="missions" class="ph-app relative rounded-3xl bg-cyan-950/35 hover:bg-cyan-900/55 border border-cyan-300/30 p-4 flex flex-col items-center gap-2 transition">
+                <img src="./assets/mission-level-logo.svg" alt="" class="h-12 w-12 rounded-2xl border border-cyan-200/30 shadow-lg" />
+                <span class="text-xs font-bold text-white">Misi &amp; Level</span>
+                ${state.progression.missions.some((item) => item.completed && !item.claimed) ? '<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center">!</span>' : ''}
+              </button>
+            </div>
+            <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-3 text-[11px] text-slate-300 flex items-center justify-between shrink-0">
+              <span>Kas Tersedia</span>
+              <span class="font-extrabold text-emerald-300 tabular-nums">Rp ${fmtRp(state.money)}</span>
+            </div>
+          </div>`;
+        root.querySelectorAll('.ph-app').forEach((btn) => {
+          btn.onclick = () => {
+            state.phoneApp = btn.dataset.app;
+            if (state.phoneApp === 'wassap') state.whatsappView = 'list';
+            renderPhone();
+            if (state.phoneApp === 'ranking') loadPlayerRankings();
+          };
+        });
+        return;
+      }
+
+      if (state.phoneApp === 'missions') {
+        ensureDailyMissionBoard();
+        updateDailyMissionProgress({ notify: false, persist: false, render: false });
+        const level = getPlayerLevel(state.progression.xp);
+        const xpProgress = getLevelProgress(state.progression.xp);
+        const slots = getUnlockedBusinessSlots(level);
+        const cards = state.progression.missions.map((item) => {
+          const target = Math.max(1, Number(item.target) || 1);
+          const progress = Math.min(target, Math.max(0, Number(item.progress) || 0));
+          const pct = Math.min(100, progress / target * 100);
+          const progressLabel = item.kind === 'cash'
+            ? `Rp ${fmtRp(progress)} / Rp ${fmtRp(target)}`
+            : item.kind === 'rooms'
+              ? `${progress}/${target} kamar terisi`
+              : `${progress}/${target}`;
+          const action = item.claimed
+            ? '<span class="rounded-lg bg-slate-700 px-2 py-1 text-[9px] font-bold text-slate-300">Sudah diklaim</span>'
+            : item.completed
+              ? `<button data-claim-mission="${escapeHtml(item.id)}" class="game-btn rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[9px] font-black text-slate-950 hover:bg-emerald-300">Klaim Rp ${fmtRp(item.reward)} +${item.xpReward} XP</button>`
+              : `<span class="rounded-lg bg-slate-700/80 px-2 py-1 text-[9px] font-bold text-slate-300">Rp ${fmtRp(item.reward)} +${item.xpReward} XP</span>`;
+          return `<article class="rounded-2xl border ${item.completed ? 'border-emerald-400/40 bg-emerald-950/25' : 'border-white/10 bg-slate-950/65'} p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[11px] font-extrabold text-white">${escapeHtml(item.title)}</div><div class="mt-1 text-[9px] leading-relaxed text-slate-300">${escapeHtml(item.description)}</div></div>${action}</div>
+            <div class="flex items-center justify-between text-[9px] text-slate-400"><span>${progressLabel}</span><span>${item.completed ? 'Selesai' : 'Misi harian'}</span></div>
+            <div class="h-1.5 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-cyan-300'}" style="width:${pct}%"></div></div>
+          </article>`;
+        }).join('');
+        root.innerHTML = `<header class="shrink-0 bg-gradient-to-r from-[#214e69] to-[#39afbd] px-3.5 py-3 text-white">
+          <div class="flex items-center justify-between gap-2"><div><div class="text-sm font-black">Misi Harian &amp; Level ${level}</div><div class="text-[9px] font-bold">Hari game ${state.day} · ${xpProgress}/${XP_PER_LEVEL} XP ke level berikutnya</div></div><button id="missions-home-btn" class="game-btn rounded-lg bg-slate-950/15 px-2 py-1 text-[9px] font-extrabold">HP utama</button></div>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-950/25"><div class="h-full rounded-full bg-cyan-100" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
+        </header>
+        <div class="flex-1 overflow-y-auto phone-scroll space-y-2.5 p-3">
+          <section class="rounded-xl border border-sky-300/20 bg-sky-950/35 p-2.5 text-[9px] leading-relaxed text-sky-100"><b class="text-white">Usaha cabang di map baru:</b> ${slots} slot terbuka. Satu slot terbuka setiap 5 level; slot dapat dipakai saat map usaha baru tersedia.</section>
+          ${cards}
+        </div>`;
+        root.querySelector('#missions-home-btn')?.addEventListener('click', () => { state.phoneApp = 'home'; renderPhone(); });
+        root.querySelectorAll('[data-claim-mission]').forEach((button) => {
+          button.addEventListener('click', () => claimDailyMission(button.dataset.claimMission));
+        });
+        return;
+      }
+
+      if (state.phoneApp === 'ranking') {
+        const rankRows = state.rankingPlayers.map((player) => {
+          const rank = Number.isSafeInteger(player.rank) ? player.rank : 0;
+          const money = Number.isSafeInteger(player.money) ? player.money : 0;
+          const gold = Number.isSafeInteger(player.gold) ? player.gold : 0;
+          const goldPrice = Number.isSafeInteger(player.goldPrice) ? player.goldPrice : 0;
+          const totalWealth = Number.isSafeInteger(player.totalWealth) ? player.totalWealth : 0;
+          const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+          return `
+            <div class="rounded-xl border ${player.isMe ? 'border-amber-300/60 bg-amber-950/35' : 'border-white/10 bg-slate-800/80'} p-2.5">
+              <div class="flex items-start gap-2">
+                <div class="w-8 shrink-0 pt-0.5 text-center text-xs font-black text-amber-200">${medal}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-[11px] font-extrabold text-white">${escapeHtml(player.kosName)}</div>
+                  ${player.isMe ? '<div class="text-[9px] font-semibold text-amber-200">Akun Anda</div>' : ''}
+                </div>
+                <div class="shrink-0 text-right">
+                  <div class="text-[10px] font-extrabold text-emerald-300">Rp ${fmtRp(money)}</div>
+                  <div class="text-[9px] font-bold text-amber-200">${gold.toLocaleString('id-ID')} Emas</div>
+                </div>
+              </div>
+              <div class="mt-1 flex items-center justify-between gap-2 border-t border-white/10 pt-1 text-[8px]">
+                <span class="text-slate-400">Emas @ Rp ${fmtRp(goldPrice)}/gr</span>
+                <span class="text-right font-bold text-sky-200">Total kekayaan • Rp ${fmtRp(totalWealth)}</span>
+              </div>
+            </div>`;
+        }).join('');
+        root.innerHTML = `
+          <div class="bg-violet-700 px-3.5 py-3 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-white">🏆 Ranking Juragan Kos</div>
+              <button id="ranking-refresh-btn" type="button" ${state.rankingLoading ? 'disabled' : ''} class="game-btn rounded-lg bg-violet-950/55 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-violet-950 disabled:opacity-50">↻ Segarkan</button>
+            </div>
+            <div class="mt-1 text-[9px] text-violet-100">Urutan: kas + emas × harga game • dari progres tersimpan</div>
+          </div>
+          <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2 text-xs">
+            ${state.rankingLoading ? '<div class="py-8 text-center text-slate-300">Mengambil data ranking...</div>' : ''}
+            ${state.rankingError ? `<div role="alert" class="rounded-xl border border-rose-400/30 bg-rose-950/60 p-3 text-[10px] text-rose-200">${escapeHtml(state.rankingError)}</div>` : ''}
+            ${!state.rankingLoading && !state.rankingError && state.rankingPlayers.length === 0
+              ? '<div class="py-8 text-center text-[10px] leading-relaxed text-slate-400">Belum ada progres tersimpan untuk ditampilkan. Ranking akan terisi setelah player menyimpan permainan.</div>'
+              : ''}
+            ${rankRows}
+          </div>`;
+        root.querySelector('#ranking-refresh-btn')?.addEventListener('click', loadPlayerRankings);
+        return;
+      }
+
+      if (state.phoneApp === 'pencari') {
+        const emptyCount = state.rooms.filter((r) => !r.tenant && !r.bankSeized).length;
+        root.innerHTML = `
+          <div class="bg-sky-700 px-3 py-3 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+            <div class="font-extrabold text-sm text-white">🔎 Pencari Kos</div>
+            <div class="ml-auto flex items-center gap-1.5">
+              <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">${emptyCount} Kamar Kosong</span>
+              <button id="applicant-regenerate-btn" type="button" ${emptyCount === 0 ? 'disabled' : ''} class="game-btn rounded-lg bg-sky-950/50 px-2 py-1 text-[9px] font-extrabold text-white hover:bg-sky-950 disabled:cursor-not-allowed disabled:opacity-50" title="Buat ulang daftar calon penghuni">↻ Cari Lagi</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2.5">
+            ${state.applicants.length === 0
+              ? `<div class="text-center text-xs text-slate-400 py-10">Belum ada calon penghuni masuk. Aktifkan iklan di aplikasi <b>Promosi</b> atau tunggu sebentar.</div>`
+              : state.applicants.map((a) => `
+                <div class="rounded-2xl bg-slate-800 border border-white/10 p-3 space-y-2">
+                  <div class="flex items-center gap-2.5">
+                    <img src="${a.avatar}" class="w-11 h-11 rounded-full border border-sky-400/50 object-cover" alt="" />
+                    <div class="min-w-0 flex-1">
+                      <div class="font-extrabold text-xs text-white truncate">${a.name}</div>
+                      <div class="text-[10px] text-sky-300">${a.job} • Budget Rp ${fmtRp(a.budget)}</div>
+                    </div>
+                  </div>
+                  <p class="text-[10px] text-slate-300 leading-relaxed">"${a.bio}"</p>
+                  <div class="text-[10px] text-amber-200 bg-amber-950/50 border border-amber-500/30 rounded-xl px-2 py-1">Sifat: ${a.habit.label}</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button data-reject="${a.id}" class="py-1.5 rounded-xl bg-slate-700 hover:bg-rose-600 text-[11px] font-bold text-white">Tolak</button>
+                    <button data-accept="${a.id}" class="py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[11px] font-extrabold text-slate-950">Terima</button>
+                  </div>
+                </div>`).join('')}
+          </div>`;
+        document.getElementById('applicant-regenerate-btn')?.addEventListener('click', regenerateApplicants);
+        root.querySelectorAll('[data-accept]').forEach((b) => { b.onclick = () => acceptApplicant(b.dataset.accept); });
+        root.querySelectorAll('[data-reject]').forEach((b) => { b.onclick = () => rejectApplicant(b.dataset.reject); });
+        return;
+      }
+
+      if (state.phoneApp === 'wassap') {
+        const chatAvatar = (chat, size = 'w-12 h-12') => {
+          const safeAvatar = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(chat.avatar || '') ? chat.avatar : '';
+          return safeAvatar
+            ? `<img src="${safeAvatar}" alt="" class="${size} rounded-full object-cover" />`
+            : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.id === 'developer-support' ? '☕' : chat.isGroup ? '👥' : '👤'}</div>`;
+        };
+
+        if (state.whatsappView !== 'chat') {
+          const filter = state.whatsappFilter || 'all';
+          const chats = state.chats.filter((chat) => {
+            if (filter === 'unread') return (chat.unread || 0) > 0;
+            if (filter === 'groups') return chat.isGroup;
+            return true;
+          }).sort((a, b) => Number(b.id === 'developer-support') - Number(a.id === 'developer-support'));
+          root.innerHTML = `
+            <div class="flex-1 min-h-0 flex flex-col bg-white text-[#111b21]">
+              <header class="shrink-0 bg-[#075e54] text-white shadow-sm">
+                <div class="h-14 px-4 flex items-center justify-between">
+                  <h2 class="text-xl font-medium tracking-tight">WhatsApp</h2>
+                  <div class="flex items-center gap-4 text-xl">
+                    <button id="wa-search-toggle" class="game-btn hover:opacity-80" aria-label="Cari chat">⌕</button>
+                    <span aria-hidden="true">⋮</span>
+                  </div>
+                </div>
+                ${state.whatsappSearchOpen ? `
+                  <div class="px-3 pb-2">
+                    <input id="wa-search-input" type="search" placeholder="Cari chat" class="w-full rounded-lg bg-white px-3 py-2 text-sm text-[#111b21] outline-none" />
+                  </div>` : ''}
+                <div class="flex h-11 items-stretch px-2 text-[11px] font-bold uppercase tracking-wide">
+                  ${[['all', 'Semua'], ['unread', 'Belum dibaca'], ['groups', 'Grup']].map(([key, label]) => `
+                    <button data-wa-filter="${key}" class="flex-1 border-b-[3px] ${filter === key ? 'border-white text-white' : 'border-transparent text-white/70'}">${label}</button>`).join('')}
+                </div>
+              </header>
+              <div id="wa-chat-list" class="flex-1 overflow-y-auto phone-scroll bg-white">
+                ${chats.length ? chats.map((chat) => {
+                  const messages = Array.isArray(chat.messages) ? chat.messages : [];
+                  const last = messages[messages.length - 1];
+                  const previewPrefix = !last || last.from === 'system' ? '' : last.from === 'me' ? 'Anda: ' : chat.isGroup && last.sender ? `${last.sender}: ` : '';
+                  const preview = last ? `${previewPrefix}${last.text}` : 'Belum ada pesan';
+                  const stamp = last?.time?.split(' ').pop() || '';
+                  const searchText = `${chat.name} ${preview}`.toLocaleLowerCase();
+                  return `
+                    <button data-wa-chat="${escapeHtml(chat.id)}" data-search="${escapeHtml(searchText)}" class="w-full min-h-[72px] px-3 flex items-center gap-3 text-left hover:bg-[#f5f6f6] border-b border-[#e9edef]">
+                      ${chatAvatar(chat)}
+                      <span class="min-w-0 flex-1 py-3">
+                        <span class="flex items-center justify-between gap-2">
+                          <span class="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}${chat.id === 'developer-support' && !chat.developerMessageRead ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Prioritas</span>' : ''}</span>
+                          <span class="shrink-0 text-[10px] ${(chat.unread || 0) ? 'text-[#00a884]' : 'text-[#667781]'}">${escapeHtml(stamp)}</span>
+                        </span>
+                        <span class="mt-1 flex items-center justify-between gap-2">
+                          <span class="truncate text-[11px] text-[#667781]">${escapeHtml(preview)}</span>
+                          ${(chat.unread || 0) > 0 ? `<span class="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-bold flex items-center justify-center">${chat.unread}</span>` : ''}
+                        </span>
+                      </span>
+                    </button>`;
+                }).join('') : `<div class="px-5 py-12 text-center text-sm text-[#667781]">Tidak ada chat pada kategori ini.</div>`}
+              </div>
+            </div>`;
+
+          document.getElementById('wa-search-toggle').onclick = () => {
+            state.whatsappSearchOpen = !state.whatsappSearchOpen;
+            renderPhone();
+            if (state.whatsappSearchOpen) document.getElementById('wa-search-input')?.focus();
+          };
+          document.querySelectorAll('[data-wa-filter]').forEach((button) => {
+            button.onclick = () => {
+              state.whatsappFilter = button.dataset.waFilter;
+              renderPhone();
+            };
+          });
+          document.querySelectorAll('[data-wa-chat]').forEach((button) => {
+            button.onclick = () => {
+              state.activeChatId = button.dataset.waChat;
+              state.whatsappView = 'chat';
+              const selected = state.chats.find((chat) => chat.id === state.activeChatId);
+              if (selected) selected.unread = 0;
+              updateBadge();
+              renderPhone();
+            };
+          });
+          const searchInput = document.getElementById('wa-search-input');
+          if (searchInput) {
+            searchInput.oninput = () => {
+              const query = searchInput.value.trim().toLocaleLowerCase();
+              document.querySelectorAll('[data-wa-chat]').forEach((row) => {
+                row.classList.toggle('hidden', !row.dataset.search.includes(query));
+              });
+            };
+          }
+          return;
+        }
+
+        const ch = state.chats.find((chat) => chat.id === state.activeChatId) || state.chats[0];
+        if (!ch) return;
+        ch.unread = 0;
+        if (ch.id === 'developer-support' && !ch.developerMessageRead) {
+          ch.developerMessageRead = true;
+          scheduleAutoSave();
+        }
+        updateBadge();
+        root.innerHTML = `
+          <div class="flex-1 min-h-0 flex flex-col bg-[#efeae2] text-[#111b21]">
+            <header class="h-14 shrink-0 bg-[#075e54] text-white flex items-center gap-2 px-2 shadow-sm">
+              <button id="wa-back" class="game-btn w-8 h-9 text-xl" aria-label="Kembali ke daftar chat">‹</button>
+              ${chatAvatar(ch, 'w-9 h-9')}
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-[13px] font-semibold">${escapeHtml(ch.name)}</div>
+                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : 'Penghuni kos'}</div>
+              </div>
+              <div class="flex items-center gap-3 pr-1 text-lg text-white/95" aria-hidden="true"><span>⌕</span><span>⋮</span></div>
+            </header>
+            <div id="wa-scroll" class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2" style="background-color:#efeae2;background-image:radial-gradient(circle at 20% 20%,rgba(17,27,33,.035) 0 1px,transparent 1.5px);background-size:18px 18px">
+              ${(ch.messages || []).map((message) => message.from === 'system'
+                ? `<div class="mx-auto max-w-[92%] rounded-lg bg-[#fff4c4] px-2.5 py-1.5 text-center text-[10px] leading-relaxed text-[#54656f] shadow-sm">${escapeHtml(message.text)}</div>`
+                : `<div class="max-w-[84%] rounded-lg px-2.5 py-1.5 shadow-sm ${message.from === 'me' ? 'ml-auto rounded-tr-none bg-[#d9fdd3] text-[#111b21]' : 'mr-auto rounded-tl-none bg-white text-[#111b21]'}">
+                    ${ch.isGroup && message.from !== 'me' ? `<div class="mb-0.5 text-[10px] font-semibold text-[#075e54]">${escapeHtml(message.sender)}</div>` : ''}
+                    ${message.priority ? '<div class="mb-1.5 w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Pesan prioritas</div>' : ''}
+                    <div class="whitespace-pre-wrap break-words text-[12px] leading-snug">${escapeHtml(message.text)}</div>
+                    ${message.kind === 'developerSupport' ? `
+                      <div class="mt-3 grid gap-1.5 border-t border-slate-200 pt-2">
+                        <a href="https://saweria.co/Cookiiieeesss" target="_blank" rel="noopener noreferrer" class="game-btn flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300">☕ Support Dev</a>
+                        <button data-dev-support-later="${escapeHtml(ch.id)}" ${ch.supportLaterSent ? 'disabled' : ''} class="game-btn rounded-lg border border-emerald-300/50 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-default disabled:opacity-60">${ch.supportLaterSent ? 'Aku Supportnya nanti ya ✓' : 'Aku Supportnya nanti ya'}</button>
+                      </div>` : ''}
+                    <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? '<span class="text-[#53bdeb]">✓✓</span>' : ''}</div>
+                  </div>`).join('')}
+            </div>
+            ${ch.id === 'developer-support' ? '<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">Pilih balasan di pesan developer di atas.</div>' : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
+              <div class="flex items-center gap-1.5">
+                <input id="wa-input" type="text" placeholder="Ketik pesan" class="min-w-0 flex-1 rounded-full border border-[#e9edef] bg-white px-3.5 py-2.5 text-[12px] text-[#111b21] outline-none placeholder:text-[#667781]" />
+                <button id="wa-send" class="h-9 w-9 shrink-0 rounded-full bg-[#00a884] text-white text-lg font-bold shadow-sm" aria-label="Kirim pesan">➤</button>
+              </div>
+            </div>`}
+          </div>`;
+
+        document.querySelectorAll('[data-dev-support-later]').forEach((button) => {
+          button.onclick = () => sendDeveloperSupportLater(ch);
+        });
+
+        document.getElementById('wa-back').onclick = () => {
+          state.whatsappView = 'list';
+          renderPhone();
+        };
+        const sc = document.getElementById('wa-scroll');
+        if (sc) sc.scrollTop = sc.scrollHeight;
+        const send = () => {
+          const inp = document.getElementById('wa-input');
+          const txt = inp?.value.trim();
+          if (!txt) return;
+          sendOwnerWhatsAppMessage(ch, txt);
+        };
+        document.getElementById('wa-send').onclick = send;
+        document.getElementById('wa-input').onkeydown = (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            send();
+          }
+        };
+        return;
+      }
+
+      if (state.phoneApp === 'bank') {
+        const occ = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
+        const estWeekly = state.rooms.reduce((s, r) => s + (r.tenant ? getWeeklyRentAmount(r.rentPrice) : 0), 0);
+        const pendingTotal = getPendingRentTotal();
+        const nextBillDay = (Math.floor(state.day / RENT_BILL_INTERVAL_DAYS) + 1) * RENT_BILL_INTERVAL_DAYS;
+        const boughtCount = getPurchasedPlotsCount();
+        const ownedPlots = state.kavlingPlots.filter((p) => p.status !== 'owned_npc' && !p.mergedInto);
+        const estKavRev = state.kavlingPlots.reduce((s, p) => s + (p.status === 'built' && KAVLING_UPGRADES[p.builtType] ? KAVLING_UPGRADES[p.builtType].monthlyRev : 0), 0);
+        const marketTrend = getGoldMarketTrend();
+        const goldMaxTrade = Math.max(1, Math.floor(state.gold), Math.floor(state.money / state.goldMarket.price));
+        const goldAmountOptions = [...new Set([1, 2, 5, 10, 20, 50, 100, goldMaxTrade])]
+          .filter((amount) => amount <= goldMaxTrade)
+          .sort((a, b) => a - b)
+          .map((amount) => `<option value="${amount}" ${amount === 1 ? 'selected' : ''}>${amount} gram${amount === goldMaxTrade && amount > 1 ? ' (maksimal)' : ''}</option>`)
+          .join('');
+        const marketTrendLabel = { up: '▲ Naik', down: '▼ Turun', flat: '• Stabil' }[marketTrend];
+        const marketTrendColor = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-slate-300' }[marketTrend];
+        root.innerHTML = `
+          <div class="bg-amber-600 px-3.5 py-3 shrink-0">
+            <div class="font-extrabold text-sm text-white">🏦 KosBank Juragan</div>
+            <div class="flex gap-1 mt-2">
+              ${[['overview','Ringkas'],['emas','Emas'],['kamar','Kamar'],['kavling','Kavling'],['mutasi','Mutasi']].map(([k, lbl]) => `
+                <button data-btab="${k}" class="flex-1 py-1 rounded-lg text-[10px] font-bold ${state.bankTab === k ? 'bg-slate-950 text-amber-300' : 'bg-white/20 text-white'}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2.5 text-xs">
+            ${state.bankTab === 'overview' ? `
+              <div class="rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-amber-400/35 p-3.5">
+                <div class="text-[10px] text-slate-400">Saldo Kas Saat Ini</div>
+                <div class="text-xl font-black text-emerald-300 tabular-nums mt-0.5">Rp ${fmtRp(state.money)}</div>
+                <div class="text-[10px] text-slate-300 mt-2">Tagihan Kos/Minggu (7/30 bulanan): <b>Rp ${fmtRp(estWeekly)}</b> (${occ}/${state.rooms.length})</div>
+                <div class="text-[9.5px] text-amber-200 mt-0.5">Jadwal tagih berikutnya: Hari ke-${nextBillDay} • 00.00</div>
+                <div class="text-[10px] text-sky-300 mt-0.5">Usaha Kavling/Bln: <b>Rp ${fmtRp(estKavRev)}</b> (${boughtCount} rumah dibeli)</div>
+                <div class="text-[10px] text-amber-200 mt-0.5"><span class="inline-flex items-center gap-1">${goldIconMarkup(12)} Emas: <b>${state.gold}</b></span> • ⚡ Boost Speed: <b>${state.speedBoosts.length}</b></div>
+                ${pendingTotal > 0 ? `<button id="bank-collect-btn" class="mt-2.5 w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px]">💵 Collect Tagihan (Rp ${fmtRp(pendingTotal)})</button>` : ''}
+              </div>
+              <div class="space-y-1.5">
+                <div class="font-bold text-slate-300 text-[11px]">Ekspansi Blok Kos</div>
+                ${state.blocks.map((b) => {
+                  const roomCount = getBlockRoomCount(b);
+                  const remaining = MAX_ROOMS_PER_BLOCK - roomCount;
+                  return `
+                    <div class="rounded-xl bg-slate-800 border border-white/10 p-2.5 space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="font-bold text-white">${b.name} (${b.col})</div>
+                          <div class="text-[10px] text-slate-400">${b.building ? `Konstruksi ${b.buildRoomCount} kamar • Sisa <span data-build-countdown="${b.id}">${formatConstructionTime(b.buildLeft)}</span>` : `${roomCount}/${MAX_ROOMS_PER_BLOCK} kamar • Rp ${fmtRp(RAB_PER_ROOM)} per kamar`}</div>
+                        </div>
+                        ${remaining === 0 ? `<span class="text-[10px] font-bold text-emerald-300">Aktif</span>` : b.building ? `<span class="text-[10px] font-bold text-sky-300">⏳</span>` : ''}
+                      </div>
+                      ${remaining > 0 && !b.building ? `
+                        ${renderBuildSpeedSelector(b.id)}
+                        ${renderPaymentMethodSelector('block')}
+                        <div class="grid ${remaining > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+                          <button data-build="${b.id}" data-room-count="1" class="rounded-lg bg-amber-400 hover:bg-amber-300 px-2 py-1.5 text-slate-950 font-extrabold text-[10px]">+1 Kamar • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM, 10)}</button>
+                          ${remaining > 1 ? `<button data-build="${b.id}" data-room-count="${remaining}" class="rounded-lg bg-emerald-400 hover:bg-emerald-300 px-2 py-1.5 text-slate-950 font-extrabold text-[10px]">${roomCount === 0 ? 'Bangun 4' : `Lengkapi ${remaining}`} • ${formatPaymentAmount(state.paymentMethods.block, RAB_PER_ROOM * remaining, 10 * remaining)}</button>` : ''}
+                        </div>` : ''}
+                    </div>`;
+                }).join('')}
+              </div>` : state.bankTab === 'emas' ? `
+              <div class="rounded-2xl bg-gradient-to-br from-amber-950/80 to-slate-900 border border-amber-300/35 p-3.5 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-[10px] text-slate-400">Harga Emas game • 1 gram</div>
+                    <div class="text-lg font-black text-amber-200 tabular-nums">Rp ${fmtRp(state.goldMarket.price)}</div>
+                  </div>
+                  <span class="rounded-full bg-slate-950/70 px-2 py-1 text-[10px] font-extrabold ${marketTrendColor}">${marketTrendLabel}</span>
+                </div>
+                ${renderGoldMarketChart()}
+                <div class="grid grid-cols-2 gap-2 text-[10px]">
+                  <div class="rounded-xl bg-slate-950/60 p-2"><span class="text-slate-400">Saldo Kas</span><div class="font-extrabold text-emerald-300">Rp ${fmtRp(state.money)}</div></div>
+                  <div class="rounded-xl bg-slate-950/60 p-2"><span class="text-slate-400">Saldo Emas</span><div class="font-extrabold text-amber-200">${state.gold} Emas</div></div>
+                </div>
+                <label class="block space-y-1 text-[10px] font-bold text-slate-300" for="gold-trade-amount">
+                  Jumlah Emas
+                  <select id="gold-trade-amount" class="game-select game-select-gold w-full">${goldAmountOptions}</select>
+                </label>
+                <div id="gold-trade-preview" class="rounded-xl bg-slate-950/60 p-2 text-[10px] text-slate-300"></div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button data-gold-trade="buy" class="game-btn py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px]"><span class="inline-flex items-center justify-center gap-1.5">${goldIconMarkup(14)}<span>Beli Emas</span></span></button>
+                  <button data-gold-trade="sell" class="game-btn py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px]">💰 Jual Emas</button>
+                </div>
+                <p class="text-[9px] leading-relaxed text-slate-400">Harga acuan Emas mengikuti nilai per gram versi game. Perubahan harga bergerak acak tiap 7 hari game dan tidak mengambil data atau berita nyata.</p>
+              </div>` : state.bankTab === 'kamar' ? `
+              <div class="space-y-2.5">
+                <section class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950/65 via-slate-900 to-slate-800 p-3 space-y-2.5">
+                  <div class="flex items-start gap-2">
+                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-400/15 text-lg">🗑️</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[11px] font-black uppercase tracking-wide text-emerald-200">Upgrade Tambahan</div>
+                      <div class="text-[10px] font-bold text-white">Trash Center Blok • 660 L</div>
+                      <div class="mt-0.5 text-[9px] leading-relaxed text-slate-300">Tempat pembuangan besar di sisi kanan blok. Harga acuan unit outdoor 660 L.</div>
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    ${state.blocks.map((block) => {
+                      const active = Boolean(block.trashCenterPurchased);
+                      const available = getBlockRoomCount(block) > 0;
+                      return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
+                        <div class="min-w-0">
+                          <div class="text-[10px] font-bold text-white">${block.name}</div>
+                          <div class="text-[9px] ${active ? 'text-emerald-300' : 'text-slate-400'}">${active ? `Terpasang • ${block.trashCenterCount || 0} kantong` : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                        </div>
+                        <button data-trash-center="${block.id}" ${active || !available ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold ${active ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400'}">${active ? '✓ Aktif' : 'Pasang'}</button>
+                      </div>`;
+                    }).join('')}
+                  </div>
+                </section>
+                ${state.rooms.map((rm) => `
+                  <div class="rounded-2xl bg-slate-800 border border-white/10 p-2.5 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="font-extrabold text-white">Kamar ${rm.label} <span class="text-[9px] text-sky-300">WC Dalam</span></span>
+                      <span class="text-[10px] font-bold ${rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.tenant ? rm.tenant.name.split(' ')[0] : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1">
+                      ${Object.entries(UPGRADE_DEFS).map(([k, d]) => `
+                        <button data-up="${rm.label}:${k}" ${rm.upgrades[k] ? 'disabled' : ''} class="px-1.5 py-1 rounded-lg text-[9px] font-bold border ${rm.upgrades[k] ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300' : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-sky-600/30'}">
+                          ${d.icon} ${d.name}${rm.upgrades[k] ? ' ✓' : ''}
+                        </button>`).join('')}
+                    </div>
+                  </div>`).join('')}
+              </div>` : state.bankTab === 'kavling' ? `
+              <div class="rounded-2xl bg-slate-800/80 border border-sky-400/30 p-2.5 space-y-1.5">
+                <div class="font-extrabold text-white flex justify-between"><span>Rumah Kampung Dibeli</span><span class="text-sky-300">${boughtCount} Unit</span></div>
+                <div class="grid grid-cols-2 gap-1 text-[9px] text-center">
+                  <div class="rounded-lg p-1 ${boughtCount >= 1 ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-900 text-slate-400'}">1 Rmh: <b>Warung</b></div>
+                  <div class="rounded-lg p-1 ${boughtCount >= 2 ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-900 text-slate-400'}">2 Sejajar: <b>Indomart/Alfa</b></div>
+                  <div class="rounded-lg p-1 ${boughtCount >= 4 ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-900 text-slate-400'}">4 Rmh: <b>Mushola</b></div>
+                  <div class="rounded-lg p-1 ${boughtCount >= 20 ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-900 text-slate-400'}">20 Rmh: <b>Arena</b></div>
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                ${ownedPlots.length === 0
+                  ? `<div class="text-slate-400 text-[11px] text-center py-5">Klik rumah kampung mana saja di peta 3D untuk menawar & membelinya!</div>`
+                  : ownedPlots.map((p) => `
+                    <div class="rounded-xl bg-slate-800 border border-white/10 p-2.5 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="font-bold text-white truncate">Kavling #${p.num} • ${p.status === 'built' ? KAVLING_UPGRADES[p.builtType].name : 'Fondasi'}</div>
+                        <div class="text-[9.5px] text-slate-400">${p.status === 'built' ? `+Rp ${fmtRp(KAVLING_UPGRADES[p.builtType].monthlyRev)}/bln` : p.status === 'building' ? `Konstruksi ${Math.ceil(p.buildLeft)} dtk` : 'Siap di-upgrade'}</div>
+                      </div>
+                      <button data-goto-plot="${p.id}" class="shrink-0 px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px]">Lihat</button>
+                    </div>`).join('')}
+              </div>` : `
+              <div class="space-y-1.5">
+                ${state.transactions.length === 0 ? `<div class="text-slate-400 text-center py-6">Belum ada transaksi.</div>` : state.transactions.map((t) => `
+                  <div class="rounded-xl bg-slate-800/80 border border-white/10 p-2 flex justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-[10px] font-semibold text-white truncate">${t.desc}</div>
+                      <div class="text-[9px] text-slate-400">${t.time}</div>
+                    </div>
+                    <div class="text-[10px] font-extrabold tabular-nums whitespace-nowrap ${t.currency === 'gold' ? 'text-amber-300' : t.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${t.currency === 'gold' ? `${t.amount >= 0 ? '+' : '-'}${Math.abs(t.amount).toLocaleString('id-ID')} Emas` : `${t.amount >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(t.amount))}`}</div>
+                  </div>`).join('')}
+              </div>`}
+          </div>`;
+        root.querySelectorAll('[data-btab]').forEach((b) => { b.onclick = () => { state.bankTab = b.dataset.btab; renderPhone(); }; });
+        root.querySelectorAll('[data-trash-center]').forEach((button) => {
+          button.onclick = () => buyBlockTrashCenter(button.dataset.trashCenter);
+        });
+        const goldTradeAmount = root.querySelector('#gold-trade-amount');
+        const goldTradePreview = root.querySelector('#gold-trade-preview');
+        const updateGoldTradePreview = () => {
+          if (!goldTradePreview) return;
+          const amount = Number(goldTradeAmount?.value);
+          const total = amount * state.goldMarket.price;
+          goldTradePreview.textContent = Number.isSafeInteger(amount) && amount > 0 && Number.isSafeInteger(total)
+            ? `${amount} Emas • Beli Rp ${fmtRp(total)} • Jual Rp ${fmtRp(total)}`
+            : 'Masukkan jumlah Emas yang valid.';
+        };
+        goldTradeAmount?.addEventListener('change', updateGoldTradePreview);
+        updateGoldTradePreview();
+        root.querySelectorAll('[data-gold-trade]').forEach((button) => {
+          button.onclick = () => tradeGold(button.dataset.goldTrade, goldTradeAmount?.value);
+        });
+        root.querySelectorAll('[data-build]').forEach((b) => {
+          b.onclick = () => startBuildBlock(b.dataset.build, Number(b.dataset.roomCount), getSelectedBuildSpeedBoost(root, b.dataset.build), state.paymentMethods.block);
+        });
+        bindPaymentMethodSelector(root, 'block', () => renderPhoneIfOpen(true));
+        root.querySelectorAll('[data-up]').forEach((b) => {
+          b.onclick = () => { const [rl, k] = b.dataset.up.split(':'); buyRoomUpgrade(rl, k); };
+        });
+        root.querySelectorAll('[data-goto-plot]').forEach((b) => {
+          b.onclick = () => focusPlot(b.dataset.gotoPlot, true);
+        });
+        document.getElementById('bank-collect-btn')?.addEventListener('click', () => openRentModal(false));
+        return;
+      }
+
+      if (state.phoneApp === 'promo') {
+        root.innerHTML = `
+          <div class="bg-fuchsia-700 px-4 py-3 shrink-0">
+            <div class="font-extrabold text-sm text-white">📣 Promosi Kos</div>
+            <div class="flex gap-1 mt-2">
+              <button data-ptab="digital" class="flex-1 py-1 rounded-lg text-[10px] font-bold ${state.promoTab === 'digital' ? 'bg-slate-950 text-fuchsia-300' : 'bg-white/20 text-white'}">Digital Ads</button>
+              <button data-ptab="kol" class="flex-1 py-1 rounded-lg text-[10px] font-bold ${state.promoTab === 'kol' ? 'bg-slate-950 text-fuchsia-300' : 'bg-white/20 text-white'}">KOL & Kampus</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2.5 text-xs">
+            ${(PROMO_DEFS[state.promoTab] || []).map((p) => `
+              <div class="rounded-2xl bg-slate-800 border border-white/10 p-3 space-y-1.5">
+                <div class="font-extrabold text-white">${p.icon} ${p.name}</div>
+                <p class="text-[10px] text-slate-300">${p.desc}</p>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[10px] font-bold text-amber-300">Rp ${fmtRp(p.cost)} • ${p.dur} dtk</span>
+                  <button data-promo="${state.promoTab}:${p.id}" class="px-3 py-1 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-extrabold text-[10px]">Aktifkan</button>
+                </div>
+              </div>`).join('')}
+          </div>`;
+        root.querySelectorAll('[data-ptab]').forEach((b) => { b.onclick = () => { state.promoTab = b.dataset.ptab; renderPhone(); }; });
+        root.querySelectorAll('[data-promo]').forEach((b) => {
+          b.onclick = () => { const [c, id] = b.dataset.promo.split(':'); activatePromo(c, id); };
+        });
+      }
+    }

@@ -9,7 +9,7 @@ import {
   getUnlockedBusinessSlots,
   sanitizeProgression,
   updateMissionProgress
-} from '../progression-system.mjs';
+} from '../src/features/progression/progression-system.mjs';
 
 test('XP advances levels and opens one future business slot every five levels', () => {
   assert.equal(XP_PER_LEVEL, 500);

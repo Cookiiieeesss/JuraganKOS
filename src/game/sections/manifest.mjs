@@ -1,0 +1,17 @@
+export const GAME_SECTION_FILES = [
+  'src/game/sections/core/00-module-imports.js',
+  'src/game/sections/core/01-errors-and-layout.js',
+  'src/game/sections/core/02-state-and-audio.js',
+  'src/game/sections/ui/notifications.js',
+  'src/game/sections/world/renderer-and-materials.js',
+  'src/game/sections/world/environment.js',
+  'src/game/sections/world/kos-blocks.js',
+  'src/game/sections/actors/people-and-traffic.js',
+  'src/game/sections/economy/monthly-reports.js',
+  'src/game/sections/ui/hud-and-phone.js',
+  'src/game/sections/minigames/work-and-trading.js',
+  'src/game/sections/input/controls.js',
+  'src/game/sections/runtime/animation-loop.js',
+  'src/game/sections/features/menu-and-save.js',
+  'src/game/sections/runtime/startup.js',
+];
