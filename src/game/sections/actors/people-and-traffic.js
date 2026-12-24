@@ -3211,7 +3211,10 @@
       tenant.currentActivityLabel = delivery.pickupMethod === 'meet-at-foundation'
         ? 'Berjalan menjemput Ojol di batas fondasi Pos Security'
         : 'Berjalan mengambil pesanan di batas Pos Security';
-      tenant.walkQueue = buildPathToSecurityPost(room, tenant.mesh.position);
+      const pickupRoute = buildPathToSecurityPost(room, tenant.mesh.position);
+      tenant.foodPickupReturnRoute = pickupRoute.slice(0, -1).reverse().map((point) => point.clone());
+      tenant.foodPickupReturnRoute.push(room.insidePos.clone());
+      tenant.walkQueue = pickupRoute;
       tenant.speed = 2.8;
       addPrivateMessage(tenant, delivery.pickupMethod === 'meet-at-foundation'
         ? 'Saya keluar sendiri untuk menjemput Ojol di batas fondasi Pos Security.'
@@ -3229,7 +3232,9 @@
           if (delivery) delivery.phase = 'returning';
           tenant.foodDeliveryState = 'returning';
           tenant.currentActivityLabel = 'Membawa pesanan ke kamar 🍜';
-          tenant.walkQueue = buildPathToRoom(tenant.mesh.position, room);
+          tenant.walkQueue = tenant.foodPickupReturnRoute?.length
+            ? tenant.foodPickupReturnRoute.map((point) => point.clone())
+            : buildPathToRoom(tenant.mesh.position, room);
         }
         return;
       }
@@ -3244,6 +3249,7 @@
           const foodName = tenant.foodOrderName || 'pesanan';
           tenant.foodDeliveryState = '';
           tenant.foodOrderName = '';
+          tenant.foodPickupReturnRoute = null;
           tenant.routineState = 'idle';
           tenant.routineTimer = 0;
           tenant.currentActivityLabel = 'Kembali ke kamar membawa pesanan 🍜';
@@ -3811,6 +3817,8 @@
             t.trashCarryPile = null;
             t.trashCarryRoomLabel = null;
             t.trashCarryRoute = null;
+            t.trashReturnRoute = buildTrashCenterPath(rm).slice(0, -1).reverse().map((point) => point.clone());
+            t.trashReturnRoute.push(rm.insidePos.clone());
             depositTrashAtBlockCenter(block);
             t.mesh.position.y = FLOOR_Y;
             t.activity = 'sweep';
@@ -3818,6 +3826,17 @@
           }
           animateHuman(t, dt);
           return;
+        }
+        if (t.trashReturnRoute) {
+          if (t.trashReturnRoute.length > 0) {
+            const returnWaypoint = t.trashReturnRoute[0];
+            if (moveNpcTowardPoint(t, returnWaypoint, dt, 2.3)) t.trashReturnRoute.shift();
+            t.activity = 'walk';
+            t.currentActivityLabel = `Kembali dari Trash Center Blok ${rm.blockId}`;
+            animateHuman(t, dt);
+            return;
+          }
+          t.trashReturnRoute = null;
         }
         if (rm.trashPiles.length === 0) {
           rm.cleaningActive = false;
