@@ -21,7 +21,10 @@ test('new game and continue enter through clouds after any daily check-in modal 
   assert.match(indexHtml, /function maybeStartCloudEntryTransition\(\)[\s\S]{0,360}daily-checkin-modal[\s\S]{0,180}classList\.contains\('hidden'\)/);
   assert.match(indexHtml, /function closeDailyCheckIn\(\)[\s\S]{0,220}maybeStartCloudEntryTransition\(\)/);
   assert.match(indexHtml, /state\.pendingCloudEntryTransition = true;[\s\S]{0,100}closeMainMenu\(\)/);
+  assert.match(indexHtml, /const descentHeight = 150;[\s\S]{0,220}startPosition = endPosition\.clone\(\)\.add\(descentOffset\);[\s\S]{0,120}startTarget = endTarget\.clone\(\)\.add\(descentOffset\)/);
   assert.match(indexHtml, /if \(state\.cameraEntryTransition\) \{[\s\S]{0,420}camera\.position\.lerpVectors\(transition\.startPosition, transition\.endPosition, eased\)/);
+  assert.match(indexHtml, /#cloud-entry-transition\.is-active::before[\s\S]{0,100}animation: cloudEntrySkyFade 3\.2s/);
+  assert.match(indexHtml, /@keyframes cloudEntrySweep[\s\S]{0,320}translate3d\(10vw, -145vh, 0\)/);
   assert.match(indexHtml, /transition\.overlay\.classList\.remove\('is-active'\);[\s\S]{0,100}showGameHUD\(true\)/);
   assert.match(startupSource, /if \(authenticated && !state\.menuOpen\) \{\s*if \(animationFrameId === null\)/);
 });

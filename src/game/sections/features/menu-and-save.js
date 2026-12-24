@@ -1312,8 +1312,10 @@
 
       const endTarget = DEFAULT_CAM_TGT.clone();
       const endPosition = endTarget.clone().add(getResponsiveCamOffset());
-      const startPosition = endPosition.clone().add(new THREE.Vector3(0, 110, 0));
-      const startTarget = endTarget.clone().add(new THREE.Vector3(0, 24, 0));
+      const descentHeight = 150;
+      const descentOffset = new THREE.Vector3(0, descentHeight, 0);
+      const startPosition = endPosition.clone().add(descentOffset);
+      const startTarget = endTarget.clone().add(descentOffset);
       const pinnedDistance = getPinnedCameraDistance();
 
       overlay.classList.remove('is-active');

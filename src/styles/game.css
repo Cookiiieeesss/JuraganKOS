@@ -17,16 +17,25 @@
     }
     #cloud-entry-transition {
       position: fixed; inset: 0; z-index: 48; overflow: hidden;
-      background: linear-gradient(180deg, #dbeafe 0%, #e2e8f0 54%, #bfdbfe 100%);
+      background: transparent;
       opacity: 0; visibility: hidden; pointer-events: none;
       transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+    }
+    #cloud-entry-transition::before {
+      content: '';
+      position: absolute; inset: 0; z-index: 0;
+      background: linear-gradient(180deg, #dbeafe 0%, #e2e8f0 54%, #bfdbfe 100%);
+      opacity: 0;
     }
     #cloud-entry-transition.is-active {
       opacity: 1; visibility: visible; pointer-events: auto;
       transition: opacity 0.18s ease, visibility 0s;
     }
+    #cloud-entry-transition.is-active::before {
+      animation: cloudEntrySkyFade 3.2s ease-out both;
+    }
     .cloud-entry-cloud {
-      position: absolute; width: 145vw; height: 78vh; border-radius: 50%;
+      position: absolute; z-index: 1; width: 145vw; height: 78vh; border-radius: 50%;
       filter: blur(34px); will-change: transform, opacity;
       background:
         radial-gradient(ellipse at 22% 52%, rgba(255,255,255,0.98) 0 15%, transparent 38%),
@@ -36,14 +45,19 @@
     #cloud-entry-transition.is-active .cloud-entry-cloud {
       animation: cloudEntrySweep 3.2s cubic-bezier(0.35, 0, 0.65, 1) both;
     }
-    .cloud-entry-cloud--one { top: -72vh; left: -28vw; }
-    .cloud-entry-cloud--two { top: -80vh; left: -36vw; animation-delay: 0.12s; opacity: 0.8; }
-    .cloud-entry-cloud--three { top: -66vh; left: -18vw; animation-delay: 0.24s; opacity: 0.72; }
+    .cloud-entry-cloud--one { top: 8vh; left: -28vw; }
+    .cloud-entry-cloud--two { top: -18vh; left: -36vw; animation-delay: 0.12s; opacity: 0.8; }
+    .cloud-entry-cloud--three { top: 24vh; left: -18vw; animation-delay: 0.24s; opacity: 0.72; }
+    @keyframes cloudEntrySkyFade {
+      0% { opacity: 1; }
+      28% { opacity: 0.86; }
+      72%, 100% { opacity: 0; }
+    }
     @keyframes cloudEntrySweep {
-      0% { transform: translate3d(-4vw, -20vh, 0) scale(1.08); opacity: 0; }
+      0% { transform: translate3d(-4vw, 28vh, 0) scale(1.08); opacity: 0.25; }
       14% { opacity: 1; }
       76% { opacity: 0.94; }
-      100% { transform: translate3d(10vw, 125vh, 0) scale(0.84); opacity: 0; }
+      100% { transform: translate3d(10vw, -145vh, 0) scale(0.84); opacity: 0; }
     }
     .hud-pill {
       background: rgba(15, 23, 42, 0.78);
