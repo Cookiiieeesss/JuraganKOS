@@ -1308,7 +1308,7 @@
       state.dailyCheckInDismissed = true;
       state.dailyCheckInResult = null;
       document.getElementById('daily-checkin-modal')?.classList.add('hidden');
-      maybeStartCloudEntryTransition();
+      maybeApplyInitialGameView();
     }
 
     function claimDailyCheckIn() {
@@ -1360,54 +1360,30 @@
       }
     }
 
-    function maybeStartCloudEntryTransition() {
-      if (!state.pendingCloudEntryTransition || state.cameraEntryTransition) return;
+    function maybeApplyInitialGameView() {
+      if (!state.pendingInitialGameView) return;
       const dailyCheckInModal = document.getElementById('daily-checkin-modal');
       if (dailyCheckInModal && !dailyCheckInModal.classList.contains('hidden')) return;
 
-      const overlay = document.getElementById('cloud-entry-transition');
-      if (!overlay) {
-        state.pendingCloudEntryTransition = false;
-        return;
-      }
-
-      state.pendingCloudEntryTransition = false;
+      state.pendingInitialGameView = false;
       state.followNpc = null;
       state.mode = 'build';
       state.camGoalPos = null;
       state.camGoalTarget = null;
 
-      // Use the same focus routine as the Blok A HUD button so the landing
-      // view and camera distance match the player's normal block view exactly.
+      // Apply the same initial view as the Blok A HUD button without an animation.
       focusBlock('A', false);
-      const endTarget = state.camGoalTarget?.clone() || DEFAULT_CAM_TGT.clone();
-      const endPosition = state.camGoalPos?.clone() || endTarget.clone().add(getResponsiveCamOffset());
+      const target = state.camGoalTarget?.clone() || DEFAULT_CAM_TGT.clone();
+      const position = state.camGoalPos?.clone() || target.clone().add(getResponsiveCamOffset());
       state.camGoalPos = null;
       state.camGoalTarget = null;
-      const descentHeight = 150;
-      const descentOffset = new THREE.Vector3(0, descentHeight, 0);
-      const startPosition = endPosition.clone().add(descentOffset);
-      const startTarget = endTarget.clone().add(descentOffset);
       const pinnedDistance = getPinnedCameraDistance();
-
-      overlay.classList.remove('is-active');
-      void overlay.offsetWidth;
-      overlay.classList.add('is-active');
-      showGameHUD(false);
       controls.minDistance = pinnedDistance;
-      controls.maxDistance = startPosition.distanceTo(startTarget);
-      camera.position.copy(startPosition);
-      controls.target.copy(startTarget);
+      controls.maxDistance = pinnedDistance;
+      camera.position.copy(position);
+      controls.target.copy(target);
       controls.update();
-      state.cameraEntryTransition = {
-        elapsed: 0,
-        duration: 3.2,
-        startPosition,
-        endPosition,
-        startTarget,
-        endTarget,
-        overlay
-      };
+      showGameHUD(true);
     }
 
     function openMainMenu() {
@@ -1431,7 +1407,7 @@
       updateHUD();
       updateBadge();
       maybeShowDailyCheckIn();
-      maybeStartCloudEntryTransition();
+      maybeApplyInitialGameView();
     }
 
     function openNewGameNameModal() {
@@ -1479,7 +1455,7 @@
       setSpeed(10);
       if (state.applicants.length === 0) generateApplicant(1.0);
       closeNewGameNameModal();
-      state.pendingCloudEntryTransition = true;
+      state.pendingInitialGameView = true;
       closeMainMenu();
       saveGameNow(false);
       showToast(`✨ Permainan baru dimulai: ${name}!`, 'success');
@@ -1497,7 +1473,7 @@
 
     function continueSavedGame() {
       if (state.hasSessionStarted) {
-        state.pendingCloudEntryTransition = true;
+        state.pendingInitialGameView = true;
         closeMainMenu();
         return;
       }
@@ -1508,7 +1484,7 @@
       const ok = applySaveData(state.cachedSaveData);
       if (ok) {
         state.hasSessionStarted = true;
-        state.pendingCloudEntryTransition = true;
+        state.pendingInitialGameView = true;
         closeMainMenu();
         showToast(`✅ Progres ${state.account?.name || 'akun'} berhasil dilanjutkan!`, 'success');
         if (state.cachedSaveNeedsSync || state.account?.provider === 'google') saveGameNow(false);

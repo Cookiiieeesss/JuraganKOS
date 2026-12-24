@@ -52,7 +52,7 @@
             state.cachedSaveData = null;
             grantWelcomeGoldBonus();
             setSpeed(10);
-            state.pendingCloudEntryTransition = true;
+            state.pendingInitialGameView = true;
             closeMainMenu();
             saveGameNow(false);
             showToast(`✨ Permainan baru dimulai: ${pendingKosName}!`, 'success');
