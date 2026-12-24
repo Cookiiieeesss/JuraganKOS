@@ -401,6 +401,12 @@
     }
 
     async function loadPlayerRankings() {
+      if (state.account?.provider !== 'google') {
+        state.rankingPlayers = [];
+        state.rankingError = '';
+        state.rankingLoading = false;
+        return;
+      }
       if (state.rankingLoading) return;
       state.rankingLoading = true;
       state.rankingError = '';
@@ -557,6 +563,15 @@
       const root = document.getElementById('phone-content');
       if (!root) return;
 
+      // Ranking belongs to a persistent Google account. Keep Guest sessions
+      // away from cached leaderboard data and direct navigation to the screen.
+      if (state.phoneApp === 'ranking' && state.account?.provider !== 'google') {
+        state.phoneApp = 'home';
+        state.rankingPlayers = [];
+        state.rankingError = '';
+        state.rankingLoading = false;
+      }
+
       if (state.phoneApp === 'loan-bank' || state.phoneApp === 'loan-pinjol') {
         renderLoanApp(state.phoneApp === 'loan-bank' ? 'bank' : 'pinjol');
         return;
@@ -598,10 +613,10 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-fuchsia-400 to-pink-600 flex items-center justify-center text-2xl shadow-lg">📣</div>
                 <span class="text-xs font-bold text-white">Promosi</span>
               </button>
-              <button data-app="ranking" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+              ${state.account?.provider === 'google' ? `<button data-app="ranking" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
                 <span class="text-xs font-bold text-white">Ranking</span>
-              </button>
+              </button>` : ''}
               <button data-app="missions" class="ph-app relative rounded-3xl bg-cyan-950/35 hover:bg-cyan-900/55 border border-cyan-300/30 p-4 flex flex-col items-center gap-2 transition">
                 <img src="./assets/mission-level-logo.svg" alt="" class="h-12 w-12 rounded-2xl border border-cyan-200/30 shadow-lg" />
                 <span class="text-xs font-bold text-white">Misi &amp; Level</span>

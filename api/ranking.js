@@ -19,6 +19,9 @@ module.exports = async function handler(req, res) {
 
     const session = await getRequestSession(req);
     if (!session) return sendJson(res, 401, { error: 'Sesi akun tidak ditemukan. Masuk kembali.' });
+    if (session.provider !== 'google') {
+      return sendJson(res, 403, { error: 'Ranking hanya tersedia untuk akun Google.' });
+    }
 
     const result = await getPool().query(
       `WITH player_assets AS (

@@ -1377,8 +1377,13 @@
       state.camGoalPos = null;
       state.camGoalTarget = null;
 
-      const endTarget = DEFAULT_CAM_TGT.clone();
-      const endPosition = endTarget.clone().add(getResponsiveCamOffset());
+      // Use the same focus routine as the Blok A HUD button so the landing
+      // view and camera distance match the player's normal block view exactly.
+      focusBlock('A', false);
+      const endTarget = state.camGoalTarget?.clone() || DEFAULT_CAM_TGT.clone();
+      const endPosition = state.camGoalPos?.clone() || endTarget.clone().add(getResponsiveCamOffset());
+      state.camGoalPos = null;
+      state.camGoalTarget = null;
       const descentHeight = 150;
       const descentOffset = new THREE.Vector3(0, descentHeight, 0);
       const startPosition = endPosition.clone().add(descentOffset);
