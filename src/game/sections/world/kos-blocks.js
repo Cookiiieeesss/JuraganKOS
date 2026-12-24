@@ -434,7 +434,9 @@
     }
 
     function installBlockTrashCenter(block, { silent = false } = {}) {
-      if (!block || block.trashCenterPurchased || getBlockRoomCount(block) <= 0) return false;
+      if (!block || getBlockRoomCount(block) <= 0) return false;
+      if (block.trashCenter && block.trashCenterPoint) return false;
+      if (block.trashCenter) scene.remove(block.trashCenter);
       block.trashCenterPurchased = true;
       const center = buildBlockTrashCenterMesh(block.id);
       center.userData.npcCollisionIgnore = true;
