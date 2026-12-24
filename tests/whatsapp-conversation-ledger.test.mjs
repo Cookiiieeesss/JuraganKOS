@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  appendConversationMessage,
+  getConversationCategory,
+  markConversationRead,
+  normalizeConversationHistory,
+  sortConversationsByLatest
+} from '../src/features/chat/conversation-ledger.mjs';
+
+const makeChat = (id, category = 'tenants') => ({
+  id,
+  contactId: id,
+  category,
+  name: id,
+  isGroup: false,
+  unread: 0,
+  messages: []
+});
+const send = (chat, eventId, content, gameMinutes = 60, fields = {}) => appendConversationMessage(chat, {
+  id: `message:${eventId}`,
+  conversationId: chat.id,
+  senderId: fields.senderId || chat.contactId,
+  recipientId: fields.recipientId || 'player',
+  eventId,
+  sourceEventId: eventId,
+  messageType: fields.messageType || 'conversation',
+  gameMinutes,
+  timestamp: gameMinutes,
+  from: fields.from || 'them',
+  sender: fields.sender || chat.name,
+  text: content,
+  status: 'delivered'
+});
+
+test('tanpa pesanan Ojol tidak membuat percakapan kurir', () => {
+  assert.deepEqual(normalizeConversationHistory([makeChat('group', 'operations')]).filter((chat) => chat.id.startsWith('ojol-')), []);
+});
+
+test('pesanan baru tersimpan pada percakapan penyewa yang benar', () => {
+  const tenant = makeChat('tenant-01');
+  assert.equal(send(tenant, 'order-1:created', 'Saya pesan nasi goreng.'), true);
+  assert.equal(tenant.messages[0].conversationId, 'tenant-01');
+  assert.equal(tenant.messages[0].sourceEventId, 'order-1:created');
+});
+
+test('penugasan driver masuk ke kontak driver yang konsisten', () => {
+  const courier = makeChat('ojol-order-1', 'services');
+  send(courier, 'order-1:assigned', 'Dani ditugaskan mengantar pesanan.', 61, { sender: 'Dani', senderId: 'driver-dani' });
+  assert.equal(courier.contactId, 'ojol-order-1');
+  assert.equal(courier.messages[0].senderId, 'driver-dani');
+  assert.equal(getConversationCategory(courier), 'services');
+});
+
+test('kedatangan di gate dapat dicatat satu kali dengan source event', () => {
+  const courier = makeChat('ojol-order-2', 'services');
+  assert.equal(send(courier, 'order-2:at-gate', 'Saya sampai di depan gerbang.'), true);
+  assert.equal(send(courier, 'order-2:at-gate', 'Saya sampai di depan gerbang.'), false);
+  assert.equal(courier.messages.length, 1);
+});
+
+test('sebelum event tiba, pesan kedatangan tidak tersimpan', () => {
+  const courier = makeChat('ojol-order-3', 'services');
+  send(courier, 'order-3:assigned', 'Saya berangkat ke Pos Security.');
+  assert.equal(courier.messages.some((message) => message.eventId === 'order-3:at-gate'), false);
+});
+
+test('pengantaran selesai disimpan sebagai satu event', () => {
+  const tenant = makeChat('tenant-02');
+  assert.equal(send(tenant, 'order-4:completed', 'Pesanan sudah saya ambil.'), true);
+  assert.equal(send(tenant, 'order-4:completed', 'Pesanan sudah saya ambil.'), false);
+});
+
+test('pembatalan tercatat tanpa menyamar sebagai pesanan selesai', () => {
+  const courier = makeChat('ojol-order-5', 'services');
+  send(courier, 'order-5:cancelled', 'Pengantaran dibatalkan.');
+  assert.equal(courier.messages[0].eventId, 'order-5:cancelled');
+  assert.notEqual(courier.messages[0].eventId, 'order-5:completed');
+});
+
+test('dua pesanan terpisah tidak bercampur kontak atau riwayatnya', () => {
+  const first = makeChat('ojol-order-a', 'services');
+  const second = makeChat('ojol-order-b', 'services');
+  send(first, 'order-a:assigned', 'Dani mengantar nasi goreng.');
+  send(second, 'order-b:assigned', 'Fajar mengantar bakso.');
+  const history = normalizeConversationHistory([first, second]);
+  assert.equal(history.length, 2);
+  assert.deepEqual(history.map((chat) => chat.messages[0].text), ['Dani mengantar nasi goreng.', 'Fajar mengantar bakso.']);
+});
+
+test('daftar chat mengurutkan pesan terbaru dan memakai urutan event pada menit yang sama', () => {
+  const first = makeChat('tenant-order-first');
+  const second = makeChat('tenant-order-second');
+  send(first, 'first:message', 'Pesan pertama.', 100);
+  send(second, 'second:message', 'Pesan terbaru.', 100);
+  second.messages[0].sequence = 2;
+  first.messages[0].sequence = 1;
+  assert.equal(sortConversationsByLatest([first, second])[0].id, 'tenant-order-second');
+});
+
+test('event sama tidak menggandakan pesan atau unread', () => {
+  const chat = makeChat('tenant-03');
+  if (send(chat, 'rent:day-10:reminder', 'Tagihan jatuh tempo.')) chat.unread += 1;
+  if (send(chat, 'rent:day-10:reminder', 'Tagihan jatuh tempo.')) chat.unread += 1;
+  assert.equal(chat.messages.length, 1);
+  assert.equal(chat.unread, 1);
+});
+
+test('normalisasi setelah reload menjaga idempotency dan riwayat', () => {
+  const before = makeChat('tenant-04');
+  send(before, 'event:rent-paid-1', 'Pembayaran diterima.', 111);
+  const reloaded = normalizeConversationHistory([structuredClone(before)])[0];
+  assert.equal(send(reloaded, 'event:rent-paid-1', 'Pembayaran diterima.', 111), false);
+  assert.equal(reloaded.messages.length, 1);
+});
+
+test('pesan keluhan penyewa tetap berada pada id kontak penyewa', () => {
+  const tenant = makeChat('tenant-a02');
+  send(tenant, 'tenant-a02:trash-reminder', 'Maaf, belum ada trash center.', 120, { sender: 'Rina' });
+  assert.equal(tenant.messages[0].conversationId, 'tenant-a02');
+  assert.equal(tenant.messages[0].sender, 'Rina');
+});
+
+test('membuka kontak menandai pesan masuk sudah dibaca tanpa mengubah timestamp game', () => {
+  const tenant = makeChat('tenant-06');
+  send(tenant, 'tenant-06:reply', 'Baik, saya mengerti.', 198, { from: 'them' });
+  assert.equal(markConversationRead(tenant, 199), true);
+  assert.equal(markConversationRead(tenant, 199), false);
+  assert.equal(tenant.unread, 0);
+  assert.equal(tenant.messages[0].status, 'read');
+  assert.equal(tenant.messages[0].readAtGameMinutes, 199);
+  assert.equal(tenant.messages[0].gameMinutes, 198);
+});
+
+test('chat pinjaman selalu berada dalam kategori layanan dan timestamp game', () => {
+  const bank = makeChat('loan-bank-chat');
+  bank.category = undefined;
+  send(bank, 'loan-1:payment:30', 'Angsuran diterima.', 43, { messageType: 'service' });
+  assert.equal(getConversationCategory(bank), 'services');
+  assert.equal(bank.messages[0].gameMinutes, 43);
+  assert.equal(bank.messages[0].timestamp, 43);
+});
+
+test('tanpa event baru, sistem ledger tidak membuat pesan acak', () => {
+  const chats = [makeChat('group', 'operations')];
+  assert.deepEqual(normalizeConversationHistory(chats)[0].messages, []);
+});
+
+test('riwayat lama tidak dipotong saat normalisasi atau penyusunan urutan', () => {
+  const chat = makeChat('tenant-05');
+  for (let i = 0; i < 75; i += 1) send(chat, `event-${i}`, `Pesan ${i}`, i + 1);
+  assert.equal(normalizeConversationHistory([chat])[0].messages.length, 75);
+  assert.equal(sortConversationsByLatest([chat])[0].messages.length, 75);
+});
+
+test('pesan sistem dari save lama dipindahkan ke kontak sistem dan dipertahankan', () => {
+  const oldGroup = {
+    ...makeChat('group', 'operations'),
+    isGroup: true,
+    messages: [{ from: 'system', sender: 'Sistem', text: 'Blok selesai dibangun.', time: 'H2 09:15' }]
+  };
+  const normalized = normalizeConversationHistory([oldGroup]);
+  assert.equal(normalized.find((chat) => chat.id === 'group').messages.length, 0);
+  const system = normalized.find((chat) => chat.id === 'system-notifications');
+  assert.equal(system.messages[0].text, 'Blok selesai dibangun.');
+  assert.equal(system.messages[0].gameMinutes, 1995);
+});
+
+test('timer update suasana acak sudah tidak ada di runtime', async () => {
+  const [actors, runtime] = await Promise.all([
+    readFile(new URL('../src/game/sections/actors/people-and-traffic.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/game/sections/runtime/animation-loop.js', import.meta.url), 'utf8')
+  ]);
+  assert.equal(actors.includes('function createDailyGroupUpdate'), false);
+  assert.equal(runtime.includes('createDailyGroupUpdate'), false);
+});

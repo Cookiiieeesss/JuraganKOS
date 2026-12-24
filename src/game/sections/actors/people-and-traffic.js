@@ -1108,16 +1108,16 @@
       return Math.max(0, assetValue - pledged);
     }
 
-    function addLoanChatMessage(provider, text) {
+    function addLoanChatMessage(provider, text, sourceEventId = null) {
       const isBank = provider === 'bank';
       const id = isBank ? 'loan-bank-chat' : 'loan-pinjol-chat';
       const name = isBank ? 'KosBank • Kredit' : 'Dana Kilat • Pinjol';
       let chat = state.chats.find((item) => item.id === id);
       if (!chat) {
-        chat = { id, name, isGroup: false, unread: 0, avatar: '', messages: [] };
+        chat = { id, contactId: id, category: 'services', name, isGroup: false, unread: 0, avatar: '', messages: [] };
         state.chats.push(chat);
       }
-      addChatMessage(chat, isBank ? 'Petugas KosBank' : 'Dana Kilat', text, 'them');
+      addChatMessage(chat, isBank ? 'Petugas KosBank' : 'Dana Kilat', text, 'them', sourceEventId);
     }
 
     function markRoomAsBankSeized(room) {
@@ -1153,7 +1153,8 @@
       if (loan.provider === 'pinjol') spawnDebtCollector(loan);
       addLoanChatMessage(loan.provider, loan.provider === 'bank'
         ? `Tiga angsuran ${loan.id} belum dibayar. Bank menyita aset kamar senilai Rp ${fmtRp(loan.foreclosedValue)}. Sisa tagihan Rp ${fmtRp(loan.balance)}.`
-        : `Tiga angsuran ${loan.id} terlewat. Petugas penagihan datang ke gerbang kos. Sisa tagihan Rp ${fmtRp(loan.balance)}.`);
+        : `Tiga angsuran ${loan.id} terlewat. Petugas penagihan datang ke gerbang kos. Sisa tagihan Rp ${fmtRp(loan.balance)}.`,
+      `loan:${loan.id}:default`);
       showToast(loan.provider === 'bank'
         ? `Bank menyita aset kos senilai Rp ${fmtRp(loan.foreclosedValue)}; rating aset turun.`
         : 'Penagih pinjol datang ke gerbang kos; rating aset turun.', 'danger');
@@ -1211,7 +1212,7 @@
       collector.speed = 2.0;
       scene.add(collector.mesh);
       state.npcs.push(collector);
-      addLoanChatMessage('pinjol', 'Petugas penagihan datang ke gerbang kos karena tiga angsuran belum dibayar. Rating aset dan reputasi menurun.');
+      addLoanChatMessage('pinjol', 'Petugas penagihan datang ke gerbang kos karena tiga angsuran belum dibayar. Rating aset dan reputasi menurun.', `loan:${loan.id}:collector-arrived`);
     }
 
     function processLoanDay(day) {
@@ -1229,7 +1230,8 @@
             loan.remindersSent.push(key);
             addLoanChatMessage(loan.provider, daysUntilDue > 0
               ? `Pengingat ${daysUntilDue} hari: angsuran Rp ${fmtRp(loan.installmentAmount)} jatuh tempo pada Hari ${dueDay}.`
-              : `Hari ini jatuh tempo angsuran Rp ${fmtRp(loan.installmentAmount)}. Saldo KosBank Anda Rp ${fmtRp(state.money)}.`);
+              : `Hari ini jatuh tempo angsuran Rp ${fmtRp(loan.installmentAmount)}. Saldo KosBank Anda Rp ${fmtRp(state.money)}.`,
+            `loan:${loan.id}:reminder:${key}`);
           }
         }
         if (day < dueDay) continue;
@@ -1251,15 +1253,15 @@
           if (loan.balance <= 0 || loan.installmentsRemaining === 0) {
             loan.balance = 0;
             loan.closed = true;
-            addLoanChatMessage(loan.provider, `Pinjaman ${loan.id} lunas. Terima kasih telah membayar tepat waktu.`);
+            addLoanChatMessage(loan.provider, `Pinjaman ${loan.id} lunas. Terima kasih telah membayar tepat waktu.`, `loan:${loan.id}:closed:${dueDay}`);
           } else {
             loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
-            addLoanChatMessage(loan.provider, `Angsuran Rp ${fmtRp(installment)} diterima. Sisa pokok Rp ${fmtRp(loan.balance)}.`);
+            addLoanChatMessage(loan.provider, `Angsuran Rp ${fmtRp(installment)} diterima. Sisa pokok Rp ${fmtRp(loan.balance)}.`, `loan:${loan.id}:payment:${dueDay}`);
           }
         } else {
           loan.missedInstallments = (Number(loan.missedInstallments) || 0) + 1;
           loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
-          addLoanChatMessage(loan.provider, `Angsuran gagal: saldo Rp ${fmtRp(state.money)} belum cukup. Tunggakan ${loan.missedInstallments}/3.`);
+          addLoanChatMessage(loan.provider, `Angsuran gagal: saldo Rp ${fmtRp(state.money)} belum cukup. Tunggakan ${loan.missedInstallments}/3.`, `loan:${loan.id}:missed:${dueDay}`);
           if (loan.missedInstallments >= 3) seizeKosAssetsForLoan(loan);
         }
       }
@@ -1292,7 +1294,7 @@
       };
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjaman KosBank ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Jatuh tempo pertama Hari ${loan.nextDueDay}.`);
+      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Jatuh tempo pertama Hari ${loan.nextDueDay}.`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
       showToast(`Pinjaman bank cair Rp ${fmtRp(amount)}. Angsuran pertama Hari ${loan.nextDueDay}.`, 'success');
@@ -1321,7 +1323,7 @@
       };
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjol Dana Kilat ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}.`);
+      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}.`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
       showToast(`Pinjol cair Rp ${fmtRp(amount)}. Total biaya Rp ${fmtRp(terms.totalInterest)}.`, 'success');
@@ -2027,18 +2029,76 @@
       scheduleAutoSave();
     }
 
-    function addChatMessage(chat, sender, text, from = 'them') {
+    function createChatMessageId() {
+      return globalThis.crypto?.randomUUID?.()
+        || `${state.gameRunId || 'run'}:${Number(state.gameMinutes) || 0}:${uid('chat-message')}`;
+    }
+
+    function ensureSystemChat() {
+      let chat = state.chats.find((item) => item.id === 'system-notifications');
+      if (!chat) {
+        chat = {
+          id: 'system-notifications', contactId: 'system-notifications', name: 'Notifikasi Game',
+          category: 'system', isGroup: false, unread: 0, avatar: '', messages: []
+        };
+        state.chats.push(chat);
+      }
+      return chat;
+    }
+
+    function resolveChatSenderId(chat, sender, from) {
+      if (from === 'system') return 'system';
+      if (from === 'me') return 'player';
+      if (!chat.isGroup) return String(chat.contactId || chat.id);
+      const senderName = String(sender || '').replace(/\s+\([A-E]\d{2}\)$/, '');
+      const senderRoom = state.rooms.find((room) => room.tenant?.name === senderName || room.coTenant?.name === senderName);
+      if (senderRoom?.tenant?.name === senderName) return senderRoom.tenant.id;
+      if (senderRoom?.coTenant?.name === senderName) return senderRoom.coTenant.id;
+      if (senderName === state.securityNpc?.name) return String(state.securityNpc.id || 'security');
+      return `staff:${senderName || 'group'}`;
+    }
+
+    function addChatMessage(chat, sender, text, from = 'them', sourceEventId = null) {
+      if (from === 'system' && chat?.id !== 'system-notifications') chat = ensureSystemChat();
+      if (!chat) return false;
+      chat.category = getConversationCategory(chat);
+      chat.contactId = String(chat.contactId || chat.id);
       const displayText = from === 'them' ? naturalizeNpcWhatsAppText(chat, sender, text) : text;
-      chat.messages.push({ from, sender, text: displayText, naturalized: from === 'them', time: fmtStamp() });
-      if (chat.messages.length > 60) chat.messages.shift();
+      const messageId = createChatMessageId();
+      const isVisible = state.phoneOpen && state.phoneApp === 'wassap' && state.whatsappView === 'chat' && state.activeChatId === chat.id;
+      const gameMinutes = Number(state.gameMinutes) || 0;
+      const messageSequence = (Number(state.chatMessageSequence) || 0) + 1;
+      const appended = appendConversationMessage(chat, {
+        id: messageId,
+        conversationId: chat.id,
+        senderId: resolveChatSenderId(chat, sender, from),
+        recipientId: from === 'me' ? (chat.isGroup ? 'group' : String(chat.contactId || chat.id)) : 'player',
+        eventId: String(sourceEventId || messageId),
+        sourceEventId: String(sourceEventId || messageId),
+        messageType: from === 'system' ? 'system' : from === 'me' ? 'outgoing' : chat.category === 'services' ? 'service' : chat.isGroup ? 'group' : 'conversation',
+        timestamp: gameMinutes,
+        gameMinutes,
+        sequence: messageSequence,
+        day: state.day,
+        from,
+        sender,
+        text: displayText,
+        naturalized: from === 'them',
+        time: fmtStamp(),
+        status: from === 'me' ? 'sent' : isVisible ? 'read' : 'delivered',
+        ...(isVisible && from === 'them' ? { readAtGameMinutes: gameMinutes } : {})
+      });
+      if (!appended) return false;
+      state.chatMessageSequence = messageSequence;
       if (chat.id === 'group') state.lastGroupMessageDay = state.day;
-      if (!(state.phoneOpen && state.phoneApp === 'wassap' && state.whatsappView === 'chat' && state.activeChatId === chat.id)) {
+      if (!isVisible) {
         chat.unread = (chat.unread || 0) + 1;
         audio.wa();
       }
       updateBadge();
       renderPhoneIfOpen();
       scheduleAutoSave();
+      return true;
     }
 
     function naturalizeSavedChatHistory(chat) {
@@ -2050,36 +2110,38 @@
       });
     }
 
-    function addGroupMessage(sender, text, from = 'them') {
+    function addGroupMessage(sender, text, from = 'them', sourceEventId = null) {
       const grp = state.chats.find((c) => c.id === 'group');
-      if (grp) addChatMessage(grp, sender, text, from);
+      if (grp) addChatMessage(grp, sender, text, from, sourceEventId);
     }
 
     function ensurePrivateChat(npc) {
       let ch = state.chats.find((c) => c.id === npc.id);
       if (!ch) {
         ch = {
-          id: npc.id, name: `${npc.name} (${npc.roomLabel || '-'})`, isGroup: false, unread: 0,
+          id: npc.id, contactId: npc.id, category: 'tenants', name: `${npc.name} (${npc.roomLabel || '-'})`, isGroup: false, unread: 0,
           avatar: generateAvatarDataURL({ gender: npc.gender, shirt: npc.shirt, skin: npc.skin, hijab: npc.hijab }),
-          messages: [{ from: 'system', sender: 'Sistem', text: `Obrolan pribadi dengan ${npc.name}.`, time: fmtStamp() }]
+          messages: []
         };
         state.chats.push(ch);
       }
       return ch;
     }
 
-    function addPrivateMessage(npc, text, from = 'them') {
+    function addPrivateMessage(npc, text, from = 'them', sourceEventId = null) {
       const ch = ensurePrivateChat(npc);
-      addChatMessage(ch, from === 'me' ? 'Juragan' : npc.name, text, from);
+      addChatMessage(ch, from === 'me' ? 'Juragan' : npc.name, text, from, sourceEventId);
     }
 
-    function ensureRandomEventChat(id, name) {
+    function ensureRandomEventChat(id, name, category = 'tenants') {
       let chat = state.chats.find((item) => item.id === id);
       if (!chat) {
-        chat = { id, name, isGroup: false, unread: 0, avatar: '', messages: [] };
+        chat = { id, contactId: id, category, name, isGroup: false, unread: 0, avatar: '', messages: [] };
         state.chats.push(chat);
       } else {
         chat.name = name;
+        chat.category = category;
+        chat.contactId = String(chat.contactId || id);
       }
       return chat;
     }
@@ -2577,50 +2639,6 @@
       if (changed) scheduleAutoSave();
     }
 
-    function createDailyGroupUpdate() {
-      const occupiedRooms = state.rooms.filter((room) => room.tenant);
-      if (occupiedRooms.length === 0) return null;
-
-      const dayName = WEEKDAY_NAMES[(state.day - 1) % WEEKDAY_NAMES.length];
-      const hour = Math.floor(getDayMinutes() / 60);
-      const timeOfDay = hour < 12 ? 'pagi' : hour < 15 ? 'siang' : hour < 18 ? 'sore' : 'malam';
-      const vacancies = state.rooms.length - occupiedRooms.length;
-      const dirtyRoom = occupiedRooms.find((room) => room.trashPiles.length > 0);
-      const guestRoom = occupiedRooms.find((room) => room.guestViolation);
-      const pendingBill = state.pendingRentBills.find((bill) => occupiedRooms.some((room) => room.label === bill.roomLabel));
-      const room = pick(occupiedRooms);
-      let detail;
-
-      if (dirtyRoom) {
-        detail = `di ${dirtyRoom.label} masih ada ${dirtyRoom.trashPiles.length} tumpukan sampah, jadi perlu dibersihkan`;
-      } else if (guestRoom) {
-        detail = `ada tamu di teras ${guestRoom.label}; mohon tetap menjaga ketertiban bersama`;
-      } else if (pendingBill) {
-        detail = `tagihan kamar ${pendingBill.roomLabel} sebesar Rp ${fmtRp(pendingBill.amount)} masih tercatat belum dikumpulkan`;
-      } else if (state.securityHired) {
-        detail = `satpam ${state.securityNpc?.name || 'kos'} masih berjaga dan parkiran terpantau`;
-      } else {
-        detail = `okupansi kos sekarang ${occupiedRooms.length}/${state.rooms.length}, dengan ${vacancies} kamar masih kosong`;
-      }
-
-      const openers = [
-        `Catatan ${dayName} ${timeOfDay}, hari ke-${state.day}:`,
-        `Menjelang malam ${dayName} ini,`,
-        `Update suasana kos hari ke-${state.day} (${dayName}):`,
-        `Obrolan ${timeOfDay} dari penghuni ${room.label}:`
-      ];
-      const closers = [
-        'Semoga urusannya lancar dan suasana kos tetap nyaman 🙂',
-        'Kalau ada perubahan, kabari saja di grup ini ya.',
-        'Terima kasih sudah saling menjaga lingkungan kos 🙏',
-        `Salam dari kamar ${room.label} 👋`
-      ];
-      return {
-        sender: `${room.tenant.name} (${room.label})`,
-        text: `${pick(openers)} ${detail}. ${pick(closers)}`
-      };
-    }
-
     function pickFreshTenantReply(chat, tenant, replies) {
       const recentReplies = new Set(
         chat.messages.slice(-8)
@@ -3064,6 +3082,10 @@
     function cancelActiveFoodDelivery() {
       const delivery = state.activeFoodDelivery;
       if (!delivery) return;
+      const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
+      if (courierChat) {
+        addChatMessage(courierChat, delivery.courierName || courierChat.name, 'Pengantaran dibatalkan karena penerima tidak lagi berada di kos.', 'them', `${delivery.orderId}:cancelled`);
+      }
       removeFoodParcel(delivery);
       if (delivery.courierNpc) removeNpcCleanly(delivery.courierNpc);
       state.activeFoodDelivery = null;
@@ -3079,12 +3101,14 @@
       const room = pick(candidates);
       const tenant = room.tenant;
       const foodName = pick(['nasi goreng', 'ayam geprek', 'bakso', 'soto ayam', 'seblak', 'kopi dan roti']);
+      const orderId = `food-order:${createChatMessageId()}`;
       const courier = createRealisticHuman({
         name: pick(['Dani', 'Fajar', 'Rizky', 'Aldi', 'Rian']),
         role: 'Kurir Ojek Online', room: 'Pos Security', job: 'Kurir makanan online',
         gender: 'M', shirt: '#16a34a', skin: pick(SKIN_TONES),
         helmet: true, activity: 'ride', isTenant: false
       });
+      courier.id = `${state.gameRunId || 'run'}:${orderId}:courier`;
       const motorcycle = buildMotorcycleMesh(0x16a34a);
       const motoGroup = new THREE.Group();
       motoGroup.position.set(SPAWN_ROAD_WEST_X, 0.05, 18.25);
@@ -3104,9 +3128,12 @@
       state.npcs.push(courier);
 
       state.activeFoodDelivery = {
+        orderId,
         roomLabel: room.label,
         tenantId: tenant.id,
         tenantName: tenant.name,
+        courierName: courier.name,
+        courierChatId: `ojol-${orderId}`,
         foodName,
         pickupMethod: state.securityLevel === 0 ? 'meet-at-foundation' : 'meet-at-post',
         phase: 'courier',
@@ -3115,7 +3142,11 @@
         packageMesh: null
       };
       ensurePrivateChat(tenant);
-      addPrivateMessage(tenant, `Pak/Bu, saya pesan ${foodName} lewat ojek online. Kurirnya nanti menitipkan pesanan di Pos Security ya 🙏`);
+      const courierChat = ensureRandomEventChat(`ojol-${orderId}`, `${courier.name} · Kurir Ojol`, 'services');
+      courierChat.contactId = courier.id;
+      addChatMessage(courierChat, courier.name, `Saya ditugaskan mengantar ${foodName} untuk ${tenant.name} (${room.label}). Saya berangkat ke Pos Security.`, 'them', `${orderId}:driver-assigned`);
+      addPrivateMessage(tenant, `Kurir ${courier.name} sudah ditugaskan untuk pesanan ${foodName}.`, 'them', `${orderId}:driver-assigned`);
+      addPrivateMessage(tenant, `Pak/Bu, saya pesan ${foodName} lewat ojek online. Kurirnya nanti menitipkan pesanan di Pos Security ya 🙏`, 'them', `${orderId}:order-created`);
       showToast(`🍜 ${tenant.name} (${room.label}) memesan ${foodName} lewat ojek online.`, 'info');
     }
 
@@ -3158,8 +3189,10 @@
           courier.currentActivityLabel = 'Menitipkan pesanan di Pos Security 📦';
           addGroupMessage('Pak Slamet (Penjaga)', `📦 Kurir ojek online menitipkan ${delivery.foodName} di Pos Security atas nama ${delivery.tenantName} (${delivery.roomLabel}).`);
           const room = state.rooms.find((candidate) => candidate.label === delivery.roomLabel);
+          const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
+          if (courierChat) addChatMessage(courierChat, delivery.courierName, `Saya sudah sampai di Pos Security dan menitipkan ${delivery.foodName} untuk ${delivery.tenantName}.`, 'them', `${delivery.orderId}:dropped-at-security`);
           if (room?.tenant?.id === delivery.tenantId) {
-            addPrivateMessage(room.tenant, `Pesanan ${delivery.foodName} sudah dititipkan di Pos Security. Saya ambil sebentar ya.`);
+            addPrivateMessage(room.tenant, `Pesanan ${delivery.foodName} sudah dititipkan di Pos Security. Saya ambil sebentar ya.`, 'them', `${delivery.orderId}:dropped-at-security`);
           }
           showToast(`📦 Pesanan ${delivery.tenantName} sudah dititipkan di Pos Security.`, 'success');
           return;
@@ -3218,7 +3251,7 @@
       tenant.speed = 2.8;
       addPrivateMessage(tenant, delivery.pickupMethod === 'meet-at-foundation'
         ? 'Saya keluar sendiri untuk menjemput Ojol di batas fondasi Pos Security.'
-        : 'Saya keluar sendiri untuk mengambil pesanan di batas Pos Security.');
+        : 'Saya keluar sendiri untuk mengambil pesanan di batas Pos Security.', 'them', `${delivery.orderId}:pickup-started`);
     }
 
     function updateTenantFoodDelivery(tenant, room, dt) {
@@ -3253,8 +3286,12 @@
           tenant.routineState = 'idle';
           tenant.routineTimer = 0;
           tenant.currentActivityLabel = 'Kembali ke kamar membawa pesanan 🍜';
-          if (delivery?.tenantId === tenant.id) state.activeFoodDelivery = null;
-          addPrivateMessage(tenant, `Makasih Pak/Bu, ${foodName} sudah saya ambil dari Pos Security 🍜`);
+          if (delivery?.tenantId === tenant.id) {
+            const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
+            if (courierChat) addChatMessage(courierChat, delivery.courierName, `Penerima sudah mengambil ${foodName} dari Pos Security. Pengantaran selesai.`, 'them', `${delivery.orderId}:completed`);
+            state.activeFoodDelivery = null;
+          }
+          addPrivateMessage(tenant, `Makasih Pak/Bu, ${foodName} sudah saya ambil dari Pos Security 🍜`, 'them', `${delivery.orderId}:completed`);
         }
         return;
       }

@@ -28,3 +28,10 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       updateMissionProgress
     } from '/src/features/progression/progression-system.mjs';
     import { getRoadTrafficSafeGap, isRoadTrafficEntryClear } from '/src/features/traffic/vehicle-spacing.mjs';
+    import {
+      appendConversationMessage,
+      getConversationCategory,
+      markConversationRead,
+      normalizeConversationHistory,
+      sortConversationsByLatest
+    } from '/src/features/chat/conversation-ledger.mjs';

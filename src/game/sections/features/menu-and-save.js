@@ -518,7 +518,6 @@
           lightingMode: state.lightingMode,
           lightingTime: state.lightingTime,
           nextApplicantSec: state.nextApplicantSec,
-          nextChatterSec: state.nextChatterSec,
           lastGroupMessageDay: state.lastGroupMessageDay,
           nextGuestSec: state.nextGuestSec,
           nextTrashSec: state.nextTrashSec,
@@ -560,21 +559,15 @@
           job: a.job, bio: a.bio, habitId: a.habit?.id || 'tenang', budget: a.budget,
           motoColor: a.motoColor, time: a.time
         })),
-        chats: state.chats.slice().sort((a, b) => {
-          const chatPriority = (chat) => chat.id === 'developer-support' ? 6
-            : chat.id === 'wedding-rental' ? 5
-              : chat.id === state.randomEvents.romance.chatId ? 4
-                : chat.id === 'group' ? 3
-                  : chat.id === 'loan-bank-chat' || chat.id === 'loan-pinjol-chat' ? 2 : 0;
-          return chatPriority(b) - chatPriority(a);
-        }).slice(0, 20).map((c) => ({
-          id: c.id, name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0,
+        chats: sortConversationsByLatest(normalizeConversationHistory(state.chats)).map((c) => ({
+          id: c.id, contactId: c.contactId || c.id, category: getConversationCategory(c),
+          name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0, avatar: c.avatar || '',
           supportLaterSent: Boolean(c.supportLaterSent),
           developerMessageRead: Boolean(c.developerMessageRead),
           supportReplyPending: Boolean(c.supportReplyPending),
           supportReplySent: Boolean(c.supportReplySent),
           supportReplyDueAt: Number(c.supportReplyDueAt) || 0,
-          messages: (c.messages || []).slice(-30)
+          messages: c.messages || []
         }))
       };
     }
@@ -779,7 +772,6 @@
           state.lightingMode = t.lightingMode || state.settings.lightingMode || 'auto';
           state.lightingTime = Number(t.lightingTime ?? (getDayMinutes(state.gameMinutes) / 60));
           state.nextApplicantSec = Number(t.nextApplicantSec ?? (state.simSeconds + 6));
-          state.nextChatterSec = Number(t.nextChatterSec ?? (state.simSeconds + 20));
           state.lastGroupMessageDay = Number(t.lastGroupMessageDay ?? (state.day - 1));
           state.nextGuestSec = Number(t.nextGuestSec ?? (state.simSeconds + 1440));
           state.nextTrashSec = Number(t.nextTrashSec ?? (state.simSeconds + 1440));
@@ -1122,12 +1114,20 @@
           save.chats.forEach((sc) => {
             if (sc.isGroup) {
               const grp = state.chats.find((c) => c.id === 'group');
-              if (grp) { grp.messages = sc.messages || grp.messages; grp.unread = sc.unread || 0; }
+              if (grp) {
+                grp.messages = sc.messages || grp.messages;
+                grp.unread = sc.unread || 0;
+                grp.category = 'operations';
+                grp.contactId = 'group';
+              }
             } else if (typeof sc.id === 'string' && Array.isArray(sc.messages)) {
               const existing = state.chats.find((c) => c.id === sc.id);
               if (existing) {
                 existing.messages = sc.messages;
                 existing.unread = Number(sc.unread) || 0;
+                existing.contactId = String(sc.contactId || sc.id);
+                existing.category = getConversationCategory({ ...sc, id: sc.id });
+                existing.avatar = String(sc.avatar || existing.avatar || '');
                 naturalizeSavedChatHistory(existing);
                 if (sc.id === 'developer-support') {
                   existing.supportLaterSent = Boolean(sc.supportLaterSent);
@@ -1138,7 +1138,8 @@
                 }
               } else {
                 state.chats.push({
-                  id: sc.id, name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: '', messages: sc.messages,
+                  id: sc.id, contactId: String(sc.contactId || sc.id), category: getConversationCategory(sc),
+                  name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: String(sc.avatar || ''), messages: sc.messages,
                   supportLaterSent: Boolean(sc.supportLaterSent), supportReplyPending: Boolean(sc.supportReplyPending),
                   developerMessageRead: Boolean(sc.developerMessageRead),
                   supportReplySent: Boolean(sc.supportReplySent), supportReplyDueAt: Number(sc.supportReplyDueAt) || 0
@@ -1147,6 +1148,10 @@
               }
             }
           });
+          state.chats = normalizeConversationHistory(state.chats);
+          state.chatMessageSequence = state.chats.reduce((max, chat) => chat.messages.reduce(
+            (messageMax, message) => Math.max(messageMax, Number(message.sequence) || 0), max
+          ), 0);
         }
 
         syncWeddingTent();

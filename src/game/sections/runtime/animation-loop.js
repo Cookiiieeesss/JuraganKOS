@@ -271,13 +271,6 @@
             state.nextApplicantSec = state.simSeconds + rand(12, 20) / boost;
             generateApplicant(boost);
           }
-          if (state.simSeconds >= state.nextChatterSec) {
-            state.nextChatterSec = state.simSeconds + rand(30, 90);
-            if (getDayMinutes() >= 20 * 60 && state.lastGroupMessageDay !== state.day) {
-              const dailyUpdate = createDailyGroupUpdate();
-              if (dailyUpdate) addGroupMessage(dailyUpdate.sender, dailyUpdate.text);
-            }
-          }
           if (state.simSeconds >= state.nextGuestSec) {
             state.nextGuestSec = state.simSeconds + rand(1440 * 1.5, 1440 * 3.5);
             triggerGuestHabit();

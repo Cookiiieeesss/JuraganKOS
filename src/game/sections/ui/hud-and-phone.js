@@ -810,11 +810,11 @@
 
         if (state.whatsappView !== 'chat') {
           const filter = state.whatsappFilter || 'all';
-          const chats = state.chats.filter((chat) => {
+          const chats = sortConversationsByLatest(state.chats.filter((chat) => {
             if (filter === 'unread') return (chat.unread || 0) > 0;
             if (filter === 'groups') return chat.isGroup;
-            return true;
-          }).sort((a, b) => Number(b.id === 'developer-support') - Number(a.id === 'developer-support'));
+            return filter === 'all' || getConversationCategory(chat) === filter;
+          }));
           root.innerHTML = `
             <div class="flex-1 min-h-0 flex flex-col bg-white text-[#111b21]">
               <header class="shrink-0 bg-[#075e54] text-white shadow-sm">
@@ -829,9 +829,9 @@
                   <div class="px-3 pb-2">
                     <input id="wa-search-input" type="search" placeholder="Cari chat" class="w-full rounded-lg bg-white px-3 py-2 text-sm text-[#111b21] outline-none" />
                   </div>` : ''}
-                <div class="flex h-11 items-stretch px-2 text-[11px] font-bold uppercase tracking-wide">
-                  ${[['all', 'Semua'], ['unread', 'Belum dibaca'], ['groups', 'Grup']].map(([key, label]) => `
-                    <button data-wa-filter="${key}" class="flex-1 border-b-[3px] ${filter === key ? 'border-white text-white' : 'border-transparent text-white/70'}">${label}</button>`).join('')}
+                <div class="flex h-11 items-stretch gap-1 overflow-x-auto px-2 text-[10px] font-bold uppercase tracking-wide">
+                  ${[['all', 'Semua'], ['unread', 'Belum dibaca'], ['operations', 'Operasional'], ['tenants', 'Penghuni'], ['services', 'Layanan'], ['system', 'Sistem']].map(([key, label]) => `
+                    <button data-wa-filter="${key}" class="shrink-0 border-b-[3px] px-2 ${filter === key ? 'border-white text-white' : 'border-transparent text-white/70'}">${label}</button>`).join('')}
                 </div>
               </header>
               <div id="wa-chat-list" class="flex-1 overflow-y-auto phone-scroll bg-white">
@@ -876,7 +876,7 @@
               state.activeChatId = button.dataset.waChat;
               state.whatsappView = 'chat';
               const selected = state.chats.find((chat) => chat.id === state.activeChatId);
-              if (selected) selected.unread = 0;
+              if (selected && markConversationRead(selected, state.gameMinutes)) scheduleAutoSave();
               updateBadge();
               renderPhone();
             };
@@ -895,6 +895,10 @@
 
         const ch = state.chats.find((chat) => chat.id === state.activeChatId) || state.chats[0];
         if (!ch) return;
+        const previousChatScroll = document.getElementById('wa-scroll');
+        const shouldAutoScroll = !previousChatScroll
+          || previousChatScroll.scrollHeight - previousChatScroll.scrollTop - previousChatScroll.clientHeight < 80;
+        const previousScrollTop = previousChatScroll?.scrollTop || 0;
         const motorTheftRoom = !ch.isGroup
           ? state.rooms.find((room) => room.motorTheftPending && room.tenant?.id === ch.id)
           : null;
@@ -928,7 +932,7 @@
                 <button data-romance-choice="ignore" class="game-btn rounded-lg bg-slate-700 px-2 py-2 text-[10px] font-extrabold text-white">Abaikan</button>
               </div>
             </div>`) : '';
-        ch.unread = 0;
+        if (markConversationRead(ch, state.gameMinutes)) scheduleAutoSave();
         if (ch.id === 'developer-support' && !ch.developerMessageRead) {
           ch.developerMessageRead = true;
           scheduleAutoSave();
@@ -941,7 +945,7 @@
               ${chatAvatar(ch, 'w-9 h-9')}
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[13px] font-semibold">${escapeHtml(ch.name)}</div>
-                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : 'Penghuni kos'}</div>
+                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : ({ operations: 'Pengelola dan operasional', tenants: 'Penghuni kos', services: 'Layanan dan mitra', system: 'Notifikasi game' }[getConversationCategory(ch)] || 'Percakapan')}</div>
               </div>
               <div class="flex items-center gap-3 pr-1 text-lg text-white/95" aria-hidden="true"><span>⌕</span><span>⋮</span></div>
             </header>
@@ -957,7 +961,7 @@
                         <a href="https://saweria.co/Cookiiieeesss" target="_blank" rel="noopener noreferrer" class="game-btn flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300">☕ Support Dev</a>
                         <button data-dev-support-later="${escapeHtml(ch.id)}" ${ch.supportLaterSent ? 'disabled' : ''} class="game-btn rounded-lg border border-emerald-300/50 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-default disabled:opacity-60">${ch.supportLaterSent ? 'Aku Supportnya nanti ya ✓' : 'Aku Supportnya nanti ya'}</button>
                       </div>` : ''}
-                    <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? '<span class="text-[#53bdeb]">✓✓</span>' : ''}</div>
+                    <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? `<span class="${message.status === 'read' ? 'text-[#53bdeb]' : 'text-[#667781]'}">${message.status === 'read' || message.status === 'delivered' ? '✓✓' : '✓'}</span>` : ''}</div>
                   </div>`).join('')}
             </div>
             ${motorTheftRoom ? `<div class="shrink-0 border-t border-amber-200 bg-amber-50 px-2 py-2">
@@ -997,7 +1001,7 @@
           renderPhone();
         };
         const sc = document.getElementById('wa-scroll');
-        if (sc) sc.scrollTop = sc.scrollHeight;
+        if (sc) sc.scrollTop = shouldAutoScroll ? sc.scrollHeight : previousScrollTop;
         const send = () => {
           const inp = document.getElementById('wa-input');
           const txt = inp?.value.trim();

@@ -126,20 +126,22 @@
       applicants: [],
       chats: [
         {
-          id: 'group', name: 'Kos Sejahtera 🏠', isGroup: true, unread: 1, avatar: '',
-          messages: [
-            { from: 'system', sender: 'Sistem', text: 'Grup resmi penghuni Kos Sejahtera. Semua kamar dilengkapi WC & kamar mandi dalam!', time: 'H1 07:00' },
-            { from: 'them', sender: 'Pak Slamet (Penjaga)', text: 'Pagi, Pak/Bu! Saya tadi sudah muter sebentar, jalan kampung kelihatan bersih. Semua kamar masih kosong, 4 dari 4.', time: 'H1 07:00', naturalized: true }
-          ]
+          id: 'group', contactId: 'group', category: 'operations', name: 'Kos Sejahtera 🏠', isGroup: true, unread: 0, avatar: '',
+          messages: []
         },
         {
           id: 'developer-support', name: 'Developer Juragan Kos', isGroup: false, unread: 1, avatar: '', priority: true,
           developerMessageRead: false,
           supportLaterSent: false,
           messages: [{
-            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 12:00',
+            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 07:00',
             text: 'Halo kak 👋!\n\nMakasih ya sudah bermain Juragan Kos. Semoga game ini bisa menemani kakak saat sedang bosan dan membuat waktu luang kakak terasa lebih seru.\n\nKalau kakak berkenan, bantu support aku lewat Saweria ya. Dukungan kakak bikin aku makin semangat mengembangkan game ini supaya makin seru dan lebih bagus lagi. Makasih banyak! 💛'
           }]
+        },
+        {
+          id: 'system-notifications', contactId: 'system-notifications', category: 'system',
+          name: 'Notifikasi Game', isGroup: false, unread: 0, avatar: '',
+          messages: [{ from: 'system', sender: 'Sistem', text: 'Selamat datang di Juragan Kos. Notifikasi gameplay akan muncul di percakapan ini.', time: 'H1 07:00' }]
         }
       ],
       lastGroupMessageDay: 0,
@@ -157,7 +159,6 @@
       birds: [],
       constructionDust: [],
       nextApplicantSec: 4,
-      nextChatterSec: 90 + Math.random() * 90,
       nextGuestSec: 360 + Math.random() * 360,
       nextTrashSec: 300 + Math.random() * 320,
       nextFoodDeliverySec: 600 + Math.random() * 600,
@@ -165,6 +166,10 @@
       nextTheftSec: 1440 * (5 + Math.random() * 5),
       clockPulseDay: 1
     };
+    state.chats = normalizeConversationHistory(state.chats);
+    state.chatMessageSequence = state.chats.reduce((max, chat) => chat.messages.reduce(
+      (messageMax, message) => Math.max(messageMax, Number(message.sequence) || 0), max
+    ), 0);
 
     /* =====================================================================
      * 4. SINTESIS AUDIO WEB API (TANPA URL EKSTERNAL)
