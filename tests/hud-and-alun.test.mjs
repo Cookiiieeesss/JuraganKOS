@@ -42,6 +42,8 @@ test('top HUD groups finances, metrics, and controls into a responsive dashboard
   assert.match(indexHtml, /id="hud-metrics"[^>]*hud-metrics/);
   assert.match(indexHtml, /id="hud-top-controls"[^>]*hud-top-controls/);
   assert.match(indexHtml, /#hud-top\s*\{[\s\S]{0,240}display: grid/);
+  assert.match(gameStyles, /@media \(min-width: 641px\)[\s\S]{0,900}#hud-metrics \{[\s\S]{0,200}overflow-x: auto;[\s\S]{0,120}overflow-y: hidden;/);
+  assert.match(gameStyles, /@media \(min-width: 641px\)[\s\S]{0,2600}#hud-top \.hud-clock-card \{[\s\S]{0,220}flex-shrink: 0;[\s\S]{0,120}white-space: nowrap;/);
   assert.match(gameStyles, /@media \(max-width: 640px\)[\s\S]{0,1600}#hud-metrics \{[\s\S]{0,280}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)[\s\S]{0,120}overflow: visible/);
   assert.match(indexHtml, /#hud-top #hud-day \{ font-size: 9px; \}/);
   assert.match(indexHtml, /#hud-top #hud-speed-lbl \{ padding: 1px 4px; font-size: 9px; \}/);
@@ -301,4 +303,14 @@ test('level and daily mission progress are visible and saved with the game', () 
   assert.match(missionLevelLogo, /<circle[^>]+r="184"/);
   assert.match(missionLevelLogo, /id="dart"/);
   assert.match(staticCopyScript, /copyFile\('assets\/mission-level-logo\.svg', 'www\/assets\/mission-level-logo\.svg'\)/);
+});
+
+test('bank-seized room markers show DISITA BANK text, clean up on rebuild/load, and can be redeemed', () => {
+  assert.match(indexHtml, /function buildBankSeizureMarker\(room\)/);
+  assert.match(indexHtml, /ctx\.fillText\('DISITA BANK'/);
+  assert.match(indexHtml, /function clearRoomBankSeizure\(room\)/);
+  assert.match(indexHtml, /function redeemBankSeizedRoom\(roomLabel\)/);
+  assert.match(indexHtml, /data-npc-redeem=/);
+  assert.match(indexHtml, /data-redeem-room=/);
+  assert.match(indexHtml, /Disita Bank/);
 });

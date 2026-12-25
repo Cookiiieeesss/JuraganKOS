@@ -288,6 +288,113 @@
       #hud-metrics { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.4) transparent; }
       #hud-top-controls { grid-column: 2; grid-row: 1; }
     }
+    @media (min-width: 641px) {
+      #hud-top {
+        grid-template-columns: max-content minmax(0, 1fr) max-content;
+        gap: 8px 10px;
+      }
+      #hud-top.metrics-hidden {
+        grid-template-columns: minmax(0, 1fr) max-content;
+      }
+      #hud-top .hud-wallet-main {
+        height: 46px;
+        min-height: 46px;
+      }
+      #hud-metrics {
+        min-width: 0;
+        max-width: 100%;
+        gap: 6px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+      }
+      #hud-metrics::-webkit-scrollbar { height: 3px; }
+      #hud-metrics::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+      #hud-metrics > button:not(#hud-promo-pill),
+      #hud-metrics > div.hud-stat:not(#hud-promo-pill) {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 86px;
+        max-width: var(--hud-stat-card-width);
+        height: 46px;
+        min-height: 46px;
+      }
+      #hud-metrics > .hud-stat-gold,
+      #hud-metrics > .hud-stat-occupancy,
+      #hud-metrics > .hud-stat-rating {
+        flex: 0.88 1 0;
+        min-width: 86px;
+        max-width: 124px;
+      }
+      #hud-metrics > .hud-stat-pnl {
+        flex: 0.94 1 0;
+        min-width: 96px;
+        max-width: 130px;
+      }
+      #hud-metrics > .hud-stat-level {
+        flex: 1.32 1 0;
+        min-width: 132px;
+        max-width: 160px;
+      }
+      #hud-metrics > .hud-stat-map {
+        flex: 1.16 1 0;
+        min-width: 118px;
+        max-width: 148px;
+      }
+      #hud-metrics > #hud-promo-pill {
+        flex: 0 0 auto;
+        height: 46px;
+        min-height: 46px;
+      }
+      #hud-top .hud-stat .leading-tight {
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+      }
+      #hud-top #hud-xp-label,
+      #hud-top #hud-map-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #hud-top #btn-open-missions-hud .bg-slate-700 {
+        width: 100%;
+        max-width: 68px;
+      }
+      #hud-top-controls {
+        position: relative;
+        z-index: 2;
+        flex-shrink: 0;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      #hud-top .hud-clock-card {
+        width: max-content;
+        min-width: 196px;
+        height: 46px;
+        min-height: 46px;
+        justify-content: center;
+        gap: 5px;
+        padding: 6px 10px;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      #hud-top .hud-metrics-toggle,
+      #hud-top .hud-menu-button {
+        height: 46px;
+        min-height: 46px;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+    }
+    @media (min-width: 641px) and (max-width: 1350px) {
+      #hud-top { grid-template-columns: max-content minmax(0, 1fr); }
+      #hud-top.metrics-hidden { grid-template-columns: minmax(0, 1fr) max-content; }
+      #hud-metrics { grid-column: 1 / -1; grid-row: 2; padding-bottom: 2px; }
+      #hud-top-controls { grid-column: 2; grid-row: 1; }
+    }
 
     select.game-select {
       --select-accent: #67e8f9;

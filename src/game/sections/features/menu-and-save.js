@@ -1010,6 +1010,7 @@
             if (roomCount !== currentRoomCount) {
               b.roomCount = roomCount;
               b.built = roomCount === MAX_ROOMS_PER_BLOCK;
+              state.rooms.filter((room) => room.blockId === b.id).forEach((room) => clearRoomBankSeizure(room));
               state.rooms = state.rooms.filter((room) => room.blockId !== b.id);
               if (b.mesh) {
                 if (b.mesh.userData?.hitMesh) {
@@ -1171,7 +1172,7 @@
             rm.motorTheftCompensation = rm.motorTheftPending
               ? Math.max(0, Number(sr.motorTheftCompensation) || MOTOR_THEFT_COMPENSATION)
               : 0;
-            rm.bankSeized = false;
+            clearRoomBankSeizure(rm);
             rm.seizedValue = Math.max(0, Number(sr.seizedValue) || 0);
             if (sr.upgrades) {
               Object.keys(UPGRADE_DEFS).forEach((k) => {

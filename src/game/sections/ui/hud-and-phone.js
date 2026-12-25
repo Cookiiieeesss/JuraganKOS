@@ -362,25 +362,29 @@
         const sat = rm.tenant ? getTenantSatisfaction(rm) : 0;
         const isCoupleRoom = Boolean(rm.tenant && rm.coTenant);
         const coupleBadge = isCoupleRoom ? ' 💑' : '';
-        const sig = `${rm.label}|${isCoupleRoom ? 1 : 0}|${hasPendingRent ? pendingRent.amount : 0}|${hasPendingRent ? pendingRent.count : 0}|${hasWarn ? 1 : 0}|${rm.tenant ? rm.tenant.name : ''}|${rm.coTenant ? rm.coTenant.name : ''}|${sat}`;
+        const sig = `${rm.label}|${rm.bankSeized ? 1 : 0}|${isCoupleRoom ? 1 : 0}|${hasPendingRent ? pendingRent.amount : 0}|${hasPendingRent ? pendingRent.count : 0}|${hasWarn ? 1 : 0}|${rm.tenant ? rm.tenant.name : ''}|${rm.coTenant ? rm.coTenant.name : ''}|${sat}`;
         if (el.dataset.sig !== sig) {
           el.dataset.sig = sig;
           const roomName = el.children[0];
           const rentAmount = el.children[1];
-          el.className = hasPendingRent ? 'room-tag rent-due' : hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+          el.className = hasPendingRent ? 'room-tag rent-due' : (rm.bankSeized || hasWarn) ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
           roomName.textContent = hasPendingRent
             ? `${rm.label}${coupleBadge} • COLLECT`
             : rm.tenant
               ? `${rm.label}${coupleBadge} • ${sat}%${hasWarn ? ' ⚠️' : ''}`
               : `${rm.label} • Kosong`;
+          if (rm.bankSeized) roomName.textContent = `${rm.label} • Disita Bank`;
           rentAmount.textContent = hasPendingRent ? `Rp ${fmtRp(pendingRent.amount)}` : '';
-          rentAmount.classList.toggle('hidden', !hasPendingRent);
+          rentAmount.classList.toggle('hidden', rm.bankSeized || !hasPendingRent);
+          if (rm.bankSeized) rentAmount.textContent = '';
           const coupleNote = isCoupleRoom ? ` · Menikah & tinggal bersama (${rm.tenant.name} & ${rm.coTenant.name})` : '';
-          el.title = hasPendingRent
-            ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap untuk collect Rp ${fmtRp(pendingRent.amount)} & lihat detail${coupleNote}`
-            : rm.tenant
-              ? `${rm.label} · ${rm.tenant.name}${coupleNote} · Kepuasan ${sat}% · tap untuk lihat penghuni & aset`
-              : `${rm.label} · Kosong · tap untuk lihat aset kamar`;
+          el.title = rm.bankSeized
+            ? `${rm.label} · Disita Bank (Rp ${fmtRp(rm.seizedValue || RAB_PER_ROOM)}) · tap untuk lihat & tebus`
+            : hasPendingRent
+              ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap untuk collect Rp ${fmtRp(pendingRent.amount)} & lihat detail${coupleNote}`
+              : rm.tenant
+                ? `${rm.label} · ${rm.tenant.name}${coupleNote} · Kepuasan ${sat}% · tap untuk lihat penghuni & aset`
+                : `${rm.label} · Kosong · tap untuk lihat aset kamar`;
           el.setAttribute('aria-label', el.title);
         }
         items.push({ el, sx, sy });
@@ -417,7 +421,7 @@
         : (activeNpc?.roomLabel ? `Kamar ${activeNpc.roomLabel}` : (activeNpc?.room || '-'));
       document.getElementById('npc-card-job').textContent = activeNpc
         ? (activeNpc.habit ? `${activeNpc.job} • ${activeNpc.habit.label}` : activeNpc.job)
-        : (rm.hasWC ? 'WC Dalam • Siap Huni' : 'Kamar Kosong');
+        : (rm.bankSeized ? 'Terkunci • Tebus untuk sewa ulang' : (rm.hasWC ? 'WC Dalam • Siap Huni' : 'Kamar Kosong'));
 
       const marriageBox = document.getElementById('npc-marriage-box');
       const marriageInfo = getTenantMarriageInfo(rm, activeNpc);
@@ -439,24 +443,31 @@
             .reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
           const arrears = activeNpc ? Math.max(0, Number(activeNpc.rentArrears) || 0) : 0;
           const motorText = rm.motorTheftPending ? 'Hilang ⚠️' : rm.parkedMoto ? 'Terparkir ✓' : 'Tidak ada';
-          const statusText = rm.tenant
-            ? (rm.coTenant ? 'Menikah (2 orang)' : '1 Penghuni')
-            : 'Kosong';
+          const statusText = rm.bankSeized
+            ? 'Disita Bank 🔒'
+            : rm.tenant
+              ? (rm.coTenant ? 'Menikah (2 orang)' : '1 Penghuni')
+              : 'Kosong';
           const block = state.blocks.find((b) => b.id === rm.blockId);
           const trashText = block?.trashCenterFull
             ? 'TC PENUH! ⚠️'
             : rm.trashPiles?.length
               ? `${rm.trashPiles.length} titik ⚠️`
               : 'Bersih ✓';
+          const redeemCost = Math.max(1, Number(rm.seizedValue) || RAB_PER_ROOM);
           roomInfoBox.classList.remove('hidden');
           roomInfoBox.innerHTML = `
             <div class="text-slate-300">Tarif: <b class="text-amber-300">Rp ${fmtRp(rm.rentPrice)}/bln</b></div>
-            <div class="text-slate-300 text-right">Status: <b class="${rm.tenant ? 'text-emerald-300' : 'text-slate-200'}">${statusText}</b></div>
+            <div class="text-slate-300 text-right">Status: <b class="${rm.bankSeized ? 'text-rose-300' : rm.tenant ? 'text-emerald-300' : 'text-slate-200'}">${statusText}</b></div>
             <div class="text-slate-300">Sewa harian: <b class="${pendingSum > 0 ? 'text-emerald-300' : 'text-slate-200'}">${pendingSum > 0 ? `Rp ${fmtRp(pendingSum)} siap` : 'Lunas'}</b></div>
             <div class="text-slate-300 text-right">Kebersihan: <b class="${(rm.trashPiles?.length || block?.trashCenterFull) ? 'text-rose-300' : 'text-emerald-300'}">${trashText}</b></div>
             <div class="text-slate-300">Motor: <b class="${rm.motorTheftPending ? 'text-rose-300' : 'text-sky-200'}">${motorText}</b></div>
             <div class="text-slate-300 text-right">Tunggakan: <b class="${arrears > 0 ? 'text-rose-300' : 'text-emerald-300'}">${arrears > 0 ? `Rp ${fmtRp(arrears)}` : 'Rp 0'}</b></div>
+            ${rm.bankSeized ? `<button type="button" data-npc-redeem="${escapeHtml(rm.label)}" class="game-btn col-span-2 mt-1 w-full rounded-lg bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-[10px] font-extrabold text-white">🔓 Tebus Sitaan • Rp ${fmtRp(redeemCost)}</button>` : ''}
           `;
+          roomInfoBox.querySelectorAll('[data-npc-redeem]').forEach((btn) => {
+            btn.onclick = () => redeemBankSeizedRoom(btn.dataset.npcRedeem);
+          });
         } else {
           roomInfoBox.classList.add('hidden');
           roomInfoBox.innerHTML = '';
@@ -1397,12 +1408,15 @@
                     }).join('')}
                   </div>
                 </section>
-                ${state.rooms.map((rm) => `
-                  <div class="rounded-2xl bg-slate-800 border border-white/10 p-2.5 space-y-2">
+                ${state.rooms.map((rm) => {
+                  const redeemCost = Math.max(1, Number(rm.seizedValue) || RAB_PER_ROOM);
+                  return `
+                  <div class="rounded-2xl bg-slate-800 border ${rm.bankSeized ? 'border-rose-400/45' : 'border-white/10'} p-2.5 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-extrabold text-white">Kamar ${rm.label} <span class="text-[9px] text-sky-300">WC Dalam</span></span>
-                      <span class="text-[10px] font-bold ${rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.tenant ? (rm.coTenant ? `💑 ${rm.tenant.name.split(' ')[0]} &amp; ${rm.coTenant.name.split(' ')[0]}` : rm.tenant.name.split(' ')[0]) : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
+                      <span class="text-[10px] font-bold ${rm.bankSeized ? 'text-rose-300' : rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.bankSeized ? 'Disita Bank 🔒' : rm.tenant ? (rm.coTenant ? `💑 ${rm.tenant.name.split(' ')[0]} &amp; ${rm.coTenant.name.split(' ')[0]}` : rm.tenant.name.split(' ')[0]) : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
                     </div>
+                    ${rm.bankSeized ? `<button data-redeem-room="${rm.label}" class="game-btn w-full rounded-xl bg-rose-600 hover:bg-rose-500 px-2.5 py-2 text-[10px] font-extrabold text-white">🔓 Tebus Sitaan Bank • Rp ${fmtRp(redeemCost)}</button>` : ''}
                     ${rm.tenant && rm.coTenant ? `<div class="rounded-lg border border-rose-400/35 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100">💍 Menikah • Tinggal Bersama: ${escapeHtml(rm.tenant.name)} &amp; ${escapeHtml(rm.coTenant.name)}</div>` : ''}
                     ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div></div>` : ''}
                     <div class="grid grid-cols-2 gap-1.5">
@@ -1427,7 +1441,8 @@
                         </button>`;
                       }).join('')}
                     </div>
-                  </div>`).join('')}
+                  </div>`;
+                }).join('')}
               </div>` : state.bankTab === 'kavling' ? `
               <div class="rounded-2xl bg-slate-800/80 border border-sky-400/30 p-2.5 space-y-1.5">
                 <div class="font-extrabold text-white flex justify-between"><span>Rumah Kampung Dibeli</span><span class="text-sky-300">${boughtCount} Unit</span></div>
@@ -1464,6 +1479,9 @@
         root.querySelectorAll('[data-btab]').forEach((b) => { b.onclick = () => { state.bankTab = b.dataset.btab; renderPhone(); }; });
         root.querySelectorAll('[data-trash-center]').forEach((button) => {
           button.onclick = () => buyBlockTrashCenter(button.dataset.trashCenter);
+        });
+        root.querySelectorAll('[data-redeem-room]').forEach((button) => {
+          button.onclick = () => redeemBankSeizedRoom(button.dataset.redeemRoom);
         });
         const goldTradeAmount = root.querySelector('#gold-trade-amount');
         const goldTradePreview = root.querySelector('#gold-trade-preview');

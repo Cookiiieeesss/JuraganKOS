@@ -1588,17 +1588,90 @@
       addChatMessage(chat, isBank ? 'Petugas KosBank' : 'Dana Kilat', text, 'them', sourceEventId);
     }
 
+    function buildBankSeizureMarker(room) {
+      const marker = new THREE.Group();
+      const cv = document.createElement('canvas');
+      cv.width = 512;
+      cv.height = 160;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#fef2f2';
+      ctx.font = 'bold 62px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('DISITA BANK', 256, 78);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 30px Inter, sans-serif';
+      ctx.fillText('Tebus di KosBank', 256, 126);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = MAX_TEX_ANISO;
+      const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.78 });
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(1.16, 0.36, 0.05),
+        [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]
+      );
+      board.position.y = 1.24;
+      marker.add(board);
+      marker.position.set(room.cx, FLOOR_Y, room.doorZ + 0.14);
+      return marker;
+    }
+
+    function disposeBankSeizureMarker(marker) {
+      if (!marker) return;
+      scene.remove(marker);
+      marker.traverse?.((obj) => {
+        obj.geometry?.dispose?.();
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        mats.forEach((mat) => {
+          mat?.map?.dispose?.();
+          mat?.dispose?.();
+        });
+      });
+    }
+
+    function clearRoomBankSeizure(room) {
+      if (!room) return;
+      if (room.bankSeizureMarker) {
+        disposeBankSeizureMarker(room.bankSeizureMarker);
+        room.bankSeizureMarker = null;
+      }
+      room.bankSeized = false;
+      room.seizedValue = 0;
+    }
+
     function markRoomAsBankSeized(room) {
       if (!room || room.bankSeized) return;
       if (room.tenant) evictTenant(room, 'karena aset kamar disita bank setelah angsuran pinjaman gagal dibayar tiga kali');
+      if (room.bankSeizureMarker) disposeBankSeizureMarker(room.bankSeizureMarker);
       room.bankSeized = true;
-      const marker = new THREE.Group();
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.48, 0.08), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x7f1d1d, emissiveIntensity: 0.25, roughness: 0.75 }));
-      board.position.y = 1.12;
-      marker.add(board);
-      marker.position.set(room.cx, 0.1, room.doorZ + 0.48);
+      const marker = buildBankSeizureMarker(room);
       scene.add(marker);
       room.bankSeizureMarker = marker;
+    }
+
+    function redeemBankSeizedRoom(roomLabel) {
+      const rm = state.rooms.find((room) => room.label === roomLabel);
+      if (!rm || !rm.bankSeized) return false;
+      const cost = Math.max(1, Number(rm.seizedValue) || RAB_PER_ROOM);
+      if (state.money < cost) {
+        showToast(`Saldo Kas tidak cukup untuk menebus Kamar ${rm.label}! Butuh Rp ${fmtRp(cost)}.`, 'danger');
+        return false;
+      }
+      recordTransaction(-cost, `Tebus sitaan bank Kamar ${rm.label}`, 'expense', 'capex');
+      clearRoomBankSeizure(rm);
+      audio.cash();
+      showToast(`🔓 Kamar ${rm.label} berhasil ditebus (-Rp ${fmtRp(cost)}). Papan segel dilepas & kamar siap disewakan lagi!`, 'success');
+      updateHUD();
+      const card = document.getElementById('npc-card');
+      if (card && !card.classList.contains('hidden')) showNpcCard(null, rm);
+      renderPhoneIfOpen(true);
+      scheduleAutoSave();
+      return true;
     }
 
     function seizeKosAssetsForLoan(loan) {

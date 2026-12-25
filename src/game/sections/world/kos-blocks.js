@@ -1100,6 +1100,13 @@
         room.guestViolation = previous.guestViolation;
         room.tenant = previous.tenant;
         room.coTenant = previous.coTenant;
+        if (previous.bankSeized) {
+          room.bankSeized = true;
+          room.seizedValue = Math.max(0, Number(previous.seizedValue) || 0);
+          room.bankSeizureMarker = previous.bankSeizureMarker || null;
+        } else if (previous.bankSeizureMarker) {
+          clearRoomBankSeizure(previous);
+        }
         room.upgrades = previous.upgrades;
         if (room.upgradeMeshes?.applyLevels) {
           room.upgradeMeshes.applyLevels(room.upgrades);
