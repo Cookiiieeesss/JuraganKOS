@@ -310,10 +310,23 @@
       return npc;
     }
 
+    const NPC_SHARED_MATERIALS = new Set(Object.values(MAT).filter((value) => value?.isMaterial));
+
     function removeNpcCleanly(npc) {
       if (!npc) return;
+      if (!npc.resourcesDisposed) {
+        disposeOwnedSceneResources([npc.motoGroup, npc.mesh], NPC_SHARED_MATERIALS);
+        npc.resourcesDisposed = true;
+      }
       if (npc.motoGroup && npc.motoGroup.parent) npc.motoGroup.parent.remove(npc.motoGroup);
       if (npc.mesh && npc.mesh.parent) npc.mesh.parent.remove(npc.mesh);
+      if (npc.flashlightSpot) {
+        if (npc.flashlightSpot.parent) npc.flashlightSpot.parent.remove(npc.flashlightSpot);
+        if (npc.flashlightSpot.target?.parent) npc.flashlightSpot.target.parent.remove(npc.flashlightSpot.target);
+        npc.flashlightSpot.shadow?.map?.dispose?.();
+        npc.flashlightSpot.shadow?.mapPass?.dispose?.();
+        npc.flashlightSpot = null;
+      }
       if (npc.hitMesh) {
         const idx = clickables.indexOf(npc.hitMesh);
         if (idx !== -1) clickables.splice(idx, 1);
@@ -2058,7 +2071,7 @@
       return `staff:${senderName || 'group'}`;
     }
 
-    function addChatMessage(chat, sender, text, from = 'them', sourceEventId = null) {
+    function addChatMessage(chat, sender, text, from = 'them', sourceEventId = null, { priority = false } = {}) {
       if (from === 'system' && chat?.id !== 'system-notifications') chat = ensureSystemChat();
       if (!chat) return false;
       chat.category = getConversationCategory(chat);
@@ -2083,6 +2096,7 @@
         from,
         sender,
         text: displayText,
+        priority: Boolean(priority),
         naturalized: from === 'them',
         time: fmtStamp(),
         status: from === 'me' ? 'sent' : isVisible ? 'read' : 'delivered',
@@ -2110,9 +2124,9 @@
       });
     }
 
-    function addGroupMessage(sender, text, from = 'them', sourceEventId = null) {
+    function addGroupMessage(sender, text, from = 'them', sourceEventId = null, options = {}) {
       const grp = state.chats.find((c) => c.id === 'group');
-      if (grp) addChatMessage(grp, sender, text, from, sourceEventId);
+      if (grp) addChatMessage(grp, sender, text, from, sourceEventId, options);
     }
 
     function ensurePrivateChat(npc) {
@@ -2415,7 +2429,15 @@
         endDay: 0
       });
       const chat = ensureRandomEventChat('wedding-rental', `${renterName} · Sewa Hajatan`);
-      addChatMessage(chat, renterName, `Assalamu'alaikum, Pak/Bu Juragan. Keluarga kami sedang menyiapkan hajatan pernikahan dan ingin menyewa halaman parkir kos selama dua hari. Kami menawarkan Rp 20.000.000 untuk sewanya. Apakah halaman bisa kami gunakan?`);
+      chat.priority = true;
+      addChatMessage(
+        chat,
+        renterName,
+        `Assalamu'alaikum, Pak/Bu Juragan. Keluarga kami sedang menyiapkan hajatan pernikahan dan ingin menyewa halaman parkir kos selama dua hari. Kami menawarkan Rp 20.000.000 untuk sewanya. Apakah halaman bisa kami gunakan?`,
+        'them',
+        `${eventId}:offer`,
+        { priority: true }
+      );
     }
 
     function resolveWeddingRental(choice) {
@@ -2423,6 +2445,7 @@
       if (wedding?.status !== 'offered') return;
       const chat = state.chats.find((item) => item.id === 'wedding-rental');
       if (!chat) return;
+      chat.priority = false;
       if (choice === 'accept') {
         wedding.status = 'active';
         wedding.startDay = state.day;
@@ -2573,6 +2596,7 @@
         wedding.status = 'expired';
         wedding.nextCheckDay = day + Math.floor(rand(8, 15));
         const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
+        chat.priority = false;
         addChatMessage(chat, wedding.renterName || 'Penyewa Hajatan', 'Karena belum ada kabar, kami sudah mendapat tempat lain untuk acara. Terima kasih, Pak/Bu.');
         changed = true;
       } else if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status) && day >= wedding.nextCheckDay) {
@@ -2818,6 +2842,7 @@
       };
       state.applicants.unshift(app);
       if (!silent) {
+        if (!(state.phoneOpen && state.phoneApp === 'pencari')) state.applicantsUnread = (Number(state.applicantsUnread) || 0) + 1;
         showToast(`📩 Calon penghuni baru: ${app.name} (${app.job})`, 'info');
         audio.wa();
       }
@@ -2840,6 +2865,7 @@
         generateApplicant(1.0, { silent: true, deferRender: true });
         if (state.applicants.length === previousCount) break;
       }
+      state.applicantsUnread = state.phoneOpen && state.phoneApp === 'pencari' ? 0 : state.applicants.length;
       updateBadge();
       renderPhoneIfOpen();
       scheduleAutoSave();
@@ -3057,7 +3083,7 @@
     }
 
     function getFoodDeliveryBoundaryPoint(y = 0.05) {
-      return new THREE.Vector3(POS_SECURITY_FRONT_X, y, PORTAL_EXIT_STOP_Z + 0.45);
+      return new THREE.Vector3(POS_SECURITY_DELIVERY_X, y, POS_SECURITY_DELIVERY_Z);
     }
 
     function createFoodParcelMesh(boundary = getFoodDeliveryBoundaryPoint(0.25)) {
@@ -3122,8 +3148,16 @@
       courier.deliveryPhase = 'arriving';
       const securityBoundary = getFoodDeliveryBoundaryPoint();
       courier.speed = 6.2;
-      // Ojol mengikuti jalur masuk motor penyewa sampai area pos, lalu berhenti di depan pos.
-      courier.walkQueue = [...buildPathFromWestRoadToGate(true).slice(0, 5), securityBoundary];
+      // Ojol mendekati gerbang dari jalur jalan, melintas di tengah bukaan, lalu membelok ke depan Pos Security.
+      courier.deliveryRoute = buildOjolSecurityRoute({
+        gateCenterX: GATE_CENTER_X,
+        portalZ: PORTAL_Z,
+        roadZ: 18.25,
+        deliveryX: securityBoundary.x,
+        deliveryZ: securityBoundary.z,
+        approachOffset: PORTAL_ENTRY_STOP_Z - PORTAL_Z
+      });
+      courier.walkQueue = courier.deliveryRoute.map((point) => new THREE.Vector3(point.x, 0.05, point.z));
       scene.add(motoGroup);
       state.npcs.push(courier);
 
@@ -3145,8 +3179,6 @@
       const courierChat = ensureRandomEventChat(`ojol-${orderId}`, `${courier.name} · Kurir Ojol`, 'services');
       courierChat.contactId = courier.id;
       addChatMessage(courierChat, courier.name, `Saya ditugaskan mengantar ${foodName} untuk ${tenant.name} (${room.label}). Saya berangkat ke Pos Security.`, 'them', `${orderId}:driver-assigned`);
-      addPrivateMessage(tenant, `Kurir ${courier.name} sudah ditugaskan untuk pesanan ${foodName}.`, 'them', `${orderId}:driver-assigned`);
-      addPrivateMessage(tenant, `Pak/Bu, saya pesan ${foodName} lewat ojek online. Kurirnya nanti menitipkan pesanan di Pos Security ya 🙏`, 'them', `${orderId}:order-created`);
       showToast(`🍜 ${tenant.name} (${room.label}) memesan ${foodName} lewat ojek online.`, 'info');
     }
 
@@ -3161,14 +3193,8 @@
         if (courier.routineTimer <= 0) {
           courier.deliveryPhase = 'leaving';
           courier.currentActivityLabel = 'Pulang setelah menitipkan pesanan 🛵';
-          courier.walkQueue = [
-            new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_EXIT_STOP_Z + 0.45),
-            new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_ENTRY_STOP_Z),
-            new THREE.Vector3(GATE_CENTER_X, 0.05, 12.60),
-            new THREE.Vector3(GATE_CENTER_X, 0.05, 18.25),
-            new THREE.Vector3(POS_SECURITY_FRONT_X, 0.05, 18.25),
-            new THREE.Vector3(SPAWN_ROAD_WEST_X, 0.05, 18.25)
-          ];
+          const returnRoute = buildOjolReturnRoute(courier.deliveryRoute, SPAWN_ROAD_WEST_X, 18.25);
+          courier.walkQueue = returnRoute.map((point) => new THREE.Vector3(point.x, 0.05, point.z));
         }
         return;
       }
@@ -3187,12 +3213,18 @@
           courier.deliveryPhase = 'dropping';
           courier.routineTimer = 0.8;
           courier.currentActivityLabel = 'Menitipkan pesanan di Pos Security 📦';
-          addGroupMessage('Pak Slamet (Penjaga)', `📦 Kurir ojek online menitipkan ${delivery.foodName} di Pos Security atas nama ${delivery.tenantName} (${delivery.roomLabel}).`);
+          const securityName = state.securityNpc?.name || 'Pak Slamet';
+          addGroupMessage(
+            `${securityName} (Security)`,
+            `📦 Kurir menitipkan ${delivery.foodName} di Pos Security untuk ${delivery.tenantName} (${delivery.roomLabel}). Silakan diambil ya.`,
+            'them',
+            `${delivery.orderId}:security-announced`
+          );
           const room = state.rooms.find((candidate) => candidate.label === delivery.roomLabel);
           const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
           if (courierChat) addChatMessage(courierChat, delivery.courierName, `Saya sudah sampai di Pos Security dan menitipkan ${delivery.foodName} untuk ${delivery.tenantName}.`, 'them', `${delivery.orderId}:dropped-at-security`);
           if (room?.tenant?.id === delivery.tenantId) {
-            addPrivateMessage(room.tenant, `Pesanan ${delivery.foodName} sudah dititipkan di Pos Security. Saya ambil sebentar ya.`, 'them', `${delivery.orderId}:dropped-at-security`);
+            addGroupMessage(room.tenant.name, `Makasih infonya, Pak. Saya segera turun mengambil ${delivery.foodName} di Pos Security.`, 'them', `${delivery.orderId}:tenant-acknowledged`);
           }
           showToast(`📦 Pesanan ${delivery.tenantName} sudah dititipkan di Pos Security.`, 'success');
           return;
@@ -3249,9 +3281,14 @@
       tenant.foodPickupReturnRoute.push(room.insidePos.clone());
       tenant.walkQueue = pickupRoute;
       tenant.speed = 2.8;
-      addPrivateMessage(tenant, delivery.pickupMethod === 'meet-at-foundation'
-        ? 'Saya keluar sendiri untuk menjemput Ojol di batas fondasi Pos Security.'
-        : 'Saya keluar sendiri untuk mengambil pesanan di batas Pos Security.', 'them', `${delivery.orderId}:pickup-started`);
+      addGroupMessage(
+        tenant.name,
+        delivery.pickupMethod === 'meet-at-foundation'
+          ? 'Saya keluar sendiri untuk menjemput kurir di batas fondasi Pos Security.'
+          : 'Saya keluar sendiri untuk mengambil pesanan di batas Pos Security.',
+        'them',
+        `${delivery.orderId}:pickup-started`
+      );
     }
 
     function updateTenantFoodDelivery(tenant, room, dt) {
@@ -3291,7 +3328,7 @@
             if (courierChat) addChatMessage(courierChat, delivery.courierName, `Penerima sudah mengambil ${foodName} dari Pos Security. Pengantaran selesai.`, 'them', `${delivery.orderId}:completed`);
             state.activeFoodDelivery = null;
           }
-          addPrivateMessage(tenant, `Makasih Pak/Bu, ${foodName} sudah saya ambil dari Pos Security 🍜`, 'them', `${delivery.orderId}:completed`);
+          addGroupMessage(tenant.name, `Sudah saya ambil dari Pos Security, Pak. Makasih ya 🍜`, 'them', `${delivery.orderId}:tenant-collected`);
         }
         return;
       }

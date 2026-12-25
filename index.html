@@ -488,11 +488,19 @@
       <div class="p-4 bg-gradient-to-r from-sky-900 via-slate-900 to-indigo-950 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
         <div>
           <div class="text-base font-black text-white">📖 Panduan Juragan Kos</div>
-          <div class="text-[11px] text-sky-200 mt-0.5">Ringkasan kontrol, bisnis kos, keamanan &amp; sistem save</div>
+          <div class="text-[11px] text-sky-200 mt-0.5">Panduan HUD, kontrol, aktivitas kos, dan penyimpanan</div>
         </div>
         <button id="guide-close-btn" class="game-btn w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center">✕</button>
       </div>
       <div class="p-4 space-y-2.5 overflow-y-auto phone-scroll text-xs text-slate-200 leading-relaxed">
+        <div class="rounded-2xl bg-sky-950/65 border border-sky-300/25 p-3">
+          <div class="font-extrabold text-sky-200 mb-1">🧭 Membaca HUD</div>
+          <p class="text-[11px]">Bar atas menampilkan saldo Kas KosBank, Emas, kamar terisi, rating, Level, laporan PnL, kota, serta bulan, hari, dan jam game. Label kamar di atas bangunan menunjukkan status kamar dan tombol <b>COLLECT</b> saat tagihan harian siap diambil.</p>
+        </div>
+        <div class="rounded-2xl bg-cyan-950/55 border border-cyan-300/20 p-3">
+          <div class="font-extrabold text-cyan-200 mb-1">🎮 Tombol utama</div>
+          <p class="text-[11px]">Gunakan <b>Lihat Kos</b> dan pilihan blok A–E untuk berpindah kamera. <b>Kerja</b> membuka aktivitas sampingan, <b>Pos Security</b> untuk keamanan dan portal, sedangkan <b>HP Juragan</b> berisi Pencari Kos, WhatsApp, KosBank, pinjaman, promosi, Ranking, serta Misi &amp; Level.</p>
+        </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-sky-300 mb-1">🎥 Kontrol &amp; Kamera</div>
           <p class="text-[11px]">Geser layar untuk memindahkan kamera (mode <b>Paten</b>) atau aktifkan <b>Putar</b> untuk orbit bebas. Gunakan <b>Jalan (WASD)</b> untuk berkeliling langsung. Atur atap dengan tombol <b>Atap: Auto/Tembus/Tutup</b> dan lompat cepat antar blok <b>A–E</b>. Cuaca hujan berubah acak antara gerimis, hujan, dan badai; durasinya beberapa jam game dengan jeda beberapa hari.</p>
@@ -514,8 +522,8 @@
           <p class="text-[11px]">Mainkan 3 mini-game 30 detik: <b>Bangun Rumah</b> &amp; <b>Mancing</b> (150rb–500rb) serta <b>Trading Candlestick</b> (★1 500rb • ★2 750rb • ★3 1jt). Penyewa punya jadwal <b>libur kerja</b> (jemur pakaian / nyapu halaman) serta rutinitas makan, mandi, tidur, &amp; main game.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-sky-400/25 p-3">
-          <div class="font-extrabold text-sky-300 mb-1">💾 Penyimpanan Otomatis per IP Address</div>
-          <p class="text-[11px]">Saat dibuka melalui server game, progres tersimpan otomatis ke slot unik sesuai <b>IP Address handphone/perangkat</b> Anda (plus cadangan lokal di browser), sehingga setiap HP memiliki progres kos masing-masing.</p>
+          <div class="font-extrabold text-sky-300 mb-1">💾 Penyimpanan Progres</div>
+          <p class="text-[11px]">Progres disimpan otomatis pada akun yang sedang digunakan dan memiliki cadangan lokal di browser. Buka <b>Setting</b> untuk melihat status data tersimpan dan akun Anda.</p>
         </div>
       </div>
       <div class="p-3 bg-slate-950/85 border-t border-white/10 flex justify-end">
@@ -595,7 +603,7 @@
 
         <div class="rounded-2xl bg-slate-800/75 border border-sky-400/25 p-3 space-y-2">
           <div class="flex items-center justify-between"><span class="text-slate-400">Akun Player</span><b id="set-account-lbl" class="text-sky-300">-</b></div>
-          <div class="flex items-center justify-between"><span class="text-slate-400">Database</span><b id="set-source-lbl" class="text-emerald-300">Supabase</b></div>
+          <div class="flex items-center justify-between"><span class="text-slate-400">Status Data</span><b id="set-source-lbl" class="text-emerald-300">Belum tersimpan</b></div>
           <div class="flex items-center justify-between"><span class="text-slate-400">Terakhir Disimpan</span><b id="set-saved-lbl" class="text-amber-200">Belum ada</b></div>
           <div id="set-google-link-area" class="hidden rounded-xl border border-sky-400/25 bg-sky-950/45 p-2.5 text-center">
             <div class="mb-2 text-[10px] font-bold text-sky-100">Tautkan Guest ke Google agar save tetap terbawa lintas perangkat.</div>

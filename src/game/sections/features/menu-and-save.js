@@ -376,6 +376,8 @@
     }
 
     function buildSaveData() {
+      const offlineAnchor = hiddenClockStartedAt || menuPauseStartedAt;
+      const offlineSpeed = hiddenClockStartedAt ? hiddenClockSpeed : menuPauseSpeed;
       const saveRooms = state.rooms.map((rm) => ({
         label: rm.label,
         upgrades: { ...rm.upgrades },
@@ -473,7 +475,7 @@
           preman: { ...state.randomEvents.preman },
           usedRomanceTenantIds: [...state.randomEvents.usedRomanceTenantIds]
         },
-        savedAt: new Date().toISOString(),
+        savedAt: new Date(offlineAnchor || Date.now()).toISOString(),
         settings: { ...state.settings },
         accountHistory: Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory.slice(-10) : [],
         economy: {
@@ -506,7 +508,7 @@
           simSeconds: state.simSeconds,
           gameRunId: state.gameRunId,
           pendingMonthlyAdKey: state.pendingMonthlyAdKey,
-          timeSpeed: state.timeSpeed || state.settings.defaultSpeed || 10,
+          timeSpeed: offlineAnchor ? offlineSpeed : (state.timeSpeed || state.settings.defaultSpeed || 10),
           weather: {
             raining: state.weather.raining,
             intensity: state.weather.intensity,
@@ -559,9 +561,11 @@
           job: a.job, bio: a.bio, habitId: a.habit?.id || 'tenang', budget: a.budget,
           motoColor: a.motoColor, time: a.time
         })),
+        applicantsUnread: Math.max(0, Math.floor(Number(state.applicantsUnread) || 0)),
         chats: sortConversationsByLatest(normalizeConversationHistory(state.chats)).map((c) => ({
           id: c.id, contactId: c.contactId || c.id, category: getConversationCategory(c),
           name: c.name, isGroup: Boolean(c.isGroup), unread: c.unread || 0, avatar: c.avatar || '',
+          priority: Boolean(c.priority),
           supportLaterSent: Boolean(c.supportLaterSent),
           developerMessageRead: Boolean(c.developerMessageRead),
           supportReplyPending: Boolean(c.supportReplyPending),
@@ -581,77 +585,189 @@
       }, 1200);
     }
 
-    async function saveGameNow(showFeedback = true) {
+    const enqueueSaveOperation = createSerialOperationQueue();
+    let saveRequestVersion = 0;
+
+    function saveGameNow(showFeedback = true) {
       if (!state.account) {
         if (showFeedback) showToast('Masuk ke akun untuk menyimpan progres ke database.', 'warn');
-        return false;
+        return Promise.resolve(false);
       }
-      const payload = buildSaveData();
-      state.cachedSaveData = payload;
+      const accountId = state.account.id;
+      const requestVersion = ++saveRequestVersion;
       state.cachedSaveNeedsSync = true;
-      state.lastSavedAt = payload.savedAt;
-      try {
-        localStorage.setItem(localSaveStorageKey(), JSON.stringify(payload));
-      } catch (err) {
-        console.warn('Cadangan save lokal tidak dapat ditulis.', err);
-      }
-      try {
-        const response = await fetchWithTimeout(apiEndpoint('/api/save'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        }, 8000);
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || `Save gagal (HTTP ${response.status}).`);
-        state.cachedSaveData = result.save || payload;
-        state.cachedSaveNeedsSync = false;
-        state.lastSavedAt = result.savedAt || state.cachedSaveData.savedAt || payload.savedAt;
-        state.cachedSaveData.savedAt = state.lastSavedAt;
+      return enqueueSaveOperation(async () => {
+        if (state.account?.id !== accountId) return false;
+        const payload = buildSaveData();
+        const storageKey = localSaveStorageKey();
+        if (requestVersion === saveRequestVersion) {
+          state.cachedSaveData = payload;
+          state.lastSavedAt = payload.savedAt;
+        }
         try {
-          localStorage.setItem(localSaveStorageKey(), JSON.stringify(state.cachedSaveData));
+          localStorage.setItem(storageKey, JSON.stringify(payload));
         } catch (err) {
           console.warn('Cadangan save lokal tidak dapat ditulis.', err);
         }
-        state.saveFailureNotified = false;
-        if (result.googleBonusGranted) {
-          state.gold = Number(state.cachedSaveData.economy?.gold) || state.gold + 5;
-          updateHUD();
-          showToast('🎁 Bonus akun Google: 5 Emas sudah masuk ke KosBank.', 'success');
-        }
-      } catch (err) {
-        console.error('Gagal menyimpan progres ke database.', err);
-        if (showFeedback || !state.saveFailureNotified) {
-          showToast(`Gagal menyimpan ke database: ${err?.message || 'periksa koneksi dan konfigurasi server.'}`, 'error');
-          state.saveFailureNotified = true;
+
+        try {
+          const response = await fetchWithTimeout(apiEndpoint('/api/save'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }, 8000);
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || ('Save gagal (HTTP ' + response.status + ').'));
+          if (state.account?.id !== accountId) return false;
+
+          if (result.googleBonusGranted) {
+            const savedGold = Number(result.save?.economy?.gold);
+            state.gold = Number.isFinite(savedGold) ? Math.max(state.gold, savedGold) : state.gold + 5;
+            updateHUD();
+            showToast('Bonus akun Google: 5 Emas sudah masuk ke KosBank.', 'success');
+          }
+          if (requestVersion === saveRequestVersion) {
+            state.cachedSaveData = result.save || payload;
+            state.cachedSaveNeedsSync = false;
+            state.lastSavedAt = result.savedAt || state.cachedSaveData.savedAt || payload.savedAt;
+            state.cachedSaveData.savedAt = state.lastSavedAt;
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(state.cachedSaveData));
+            } catch (err) {
+              console.warn('Cadangan save lokal tidak dapat ditulis.', err);
+            }
+            state.saveFailureNotified = false;
+          }
+        } catch (err) {
+          console.error('Gagal menyimpan progres ke database.', err);
+          if (state.account?.id === accountId && requestVersion === saveRequestVersion) {
+            state.cachedSaveNeedsSync = true;
+            if (showFeedback || !state.saveFailureNotified) {
+              showToast('Gagal menyimpan ke database: ' + (err?.message || 'periksa koneksi dan konfigurasi server.'), 'error');
+              state.saveFailureNotified = true;
+            }
+            refreshMenuSaveUI();
+          }
+          return false;
         }
         refreshMenuSaveUI();
-        return false;
-      }
-      refreshMenuSaveUI();
-      if (showFeedback) {
-        audio.cash();
-        showToast('💾 Progres berhasil disimpan ke database akun.', 'success');
-      }
-      return true;
+        if (showFeedback && requestVersion === saveRequestVersion) {
+          audio.cash();
+          showToast('Progres berhasil disimpan ke database akun.', 'success');
+        }
+        return true;
+      });
     }
 
     async function deleteSaveNow() {
       if (!confirm('Hapus data save akun ini dari database? Progres tersimpan tidak bisa dikembalikan.')) return;
-      try {
-        const response = await fetchWithTimeout(apiEndpoint('/api/save'), { method: 'DELETE' }, 8000);
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-        try { localStorage.removeItem(localSaveStorageKey()); }
-        catch (err) { console.warn('Cadangan save lokal tidak dapat dihapus.', err); }
-        state.cachedSaveData = null;
-        state.lastSavedAt = null;
-        state.cachedSaveNeedsSync = false;
-        refreshMenuSaveUI();
-        showToast('🗑️ Save akun berhasil dihapus.', 'info');
-      } catch (err) {
-        showToast(`Gagal menghapus save: ${err?.message || 'periksa koneksi.'}`, 'error');
-      }
+      const accountId = state.account?.id;
+      const storageKey = localSaveStorageKey();
+      const requestVersion = ++saveRequestVersion;
+      return enqueueSaveOperation(async () => {
+        if (!accountId || state.account?.id !== accountId) return false;
+        try {
+          const response = await fetchWithTimeout(apiEndpoint('/api/save'), { method: 'DELETE' }, 8000);
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+          if (state.account?.id !== accountId) return false;
+          try { localStorage.removeItem(storageKey); }
+          catch (err) { console.warn('Cadangan save lokal tidak dapat dihapus.', err); }
+          if (requestVersion === saveRequestVersion) {
+            state.cachedSaveData = null;
+            state.lastSavedAt = null;
+            state.cachedSaveNeedsSync = false;
+          }
+          refreshMenuSaveUI();
+          showToast('🗑️ Save akun berhasil dihapus.', 'info');
+          return true;
+        } catch (err) {
+          showToast(`Gagal menghapus save: ${err?.message || 'periksa koneksi.'}`, 'error');
+          return false;
+        }
+      });
     }
+
+    function advanceOfflineGameClock(savedAt, speed = 10) {
+      const offlineMinutes = getOfflineGameMinuteAdvance(savedAt, Date.now(), speed);
+      if (offlineMinutes <= 0) return 0;
+
+      const targetGameMinutes = (Number(state.gameMinutes) || START_MINUTES) + offlineMinutes;
+      const offlineRealSeconds = offlineMinutes / Math.max(1, Number(speed) || 10);
+      const elapsedDays = getElapsedGameDays(state.day, targetGameMinutes);
+      state.simSeconds += offlineMinutes;
+      for (const block of state.blocks) {
+        if (!block.building) continue;
+        block.buildLeft -= offlineRealSeconds;
+        if (block.buildLeft <= 0) finishBuildBlock(block);
+      }
+      for (const plot of state.kavlingPlots) {
+        if (plot.status !== 'building') continue;
+        plot.buildLeft -= offlineRealSeconds;
+        if (plot.buildLeft <= 0) finishUpgradeKavling(plot);
+      }
+      for (let index = state.activePromos.length - 1; index >= 0; index -= 1) {
+        state.activePromos[index].left -= offlineRealSeconds;
+        if (state.activePromos[index].left <= 0) state.activePromos.splice(index, 1);
+      }
+      for (const elapsedDay of elapsedDays) {
+        state.gameMinutes = (elapsedDay - 1) * 1440;
+        state.day = elapsedDay;
+        resetDailyKavlingMood();
+        updateGoldMarket(elapsedDay);
+        generateDailyRentBills(elapsedDay);
+        ensureDailyMissionBoard();
+        updateDailyMissionProgress({ notify: false, persist: false, render: false });
+        checkMonthRollover(elapsedDay, { showReport: false, silent: true });
+        processLoanDay(elapsedDay);
+        updateRandomKosEvents();
+      }
+      state.gameMinutes = targetGameMinutes;
+      state.day = getGameDay(targetGameMinutes);
+      state.dayOfMonth = ((state.day - 1) % DAYS_PER_MONTH) + 1;
+      state.lightingTime = getDayMinutes(targetGameMinutes) / 60;
+      updateWeather(0);
+      updateLighting(state.lightingTime, 0);
+      updateHUD();
+      updateRoomLabels();
+      updateBadge();
+      renderPhoneIfOpen();
+      return offlineMinutes;
+    }
+
+    let hiddenClockStartedAt = 0;
+    let hiddenClockSpeed = 10;
+    let menuPauseStartedAt = 0;
+    let menuPauseSpeed = 10;
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (state.hasSessionStarted && !state.menuOpen && state.timeSpeed > 0 && !hiddenClockStartedAt) {
+          hiddenClockStartedAt = Date.now();
+          hiddenClockSpeed = state.timeSpeed;
+          state.timeSpeed = 0;
+          const offlineSnapshot = buildSaveData();
+          state.cachedSaveData = offlineSnapshot;
+          state.lastSavedAt = offlineSnapshot.savedAt;
+          state.cachedSaveNeedsSync = true;
+          try { localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot)); }
+          catch (err) { console.warn('Cadangan save lokal tidak dapat ditulis saat game ditinggalkan.', err); }
+          saveGameNow(false);
+        }
+        return;
+      }
+      if (!hiddenClockStartedAt) return;
+      const startedAt = hiddenClockStartedAt;
+      const resumeSpeed = hiddenClockSpeed;
+      hiddenClockStartedAt = 0;
+      hiddenClockSpeed = 10;
+      advanceOfflineGameClock(startedAt, resumeSpeed);
+      if (state.hasSessionStarted && !state.menuOpen) {
+        setSpeed(resumeSpeed);
+        if (state.pendingMonthlyAdKey) openPnlModal(true);
+        saveGameNow(false);
+      }
+    });
 
     function applySaveData(save) {
       if (!save || typeof save !== 'object') return false;
@@ -1108,6 +1224,10 @@
             avatar: generateAvatarDataURL({ gender: a.gender, shirt: a.shirt, skin: a.skin, hijab: a.hijab }),
             time: a.time || fmtStamp()
           }));
+          state.applicantsUnread = Math.min(
+            state.applicants.length,
+            Math.max(0, Math.floor(Number(save.applicantsUnread ?? state.applicants.length) || 0))
+          );
         }
         if (Array.isArray(save.activePromos)) state.activePromos = save.activePromos;
         if (Array.isArray(save.chats) && save.chats.length > 0) {
@@ -1119,6 +1239,7 @@
                 grp.unread = sc.unread || 0;
                 grp.category = 'operations';
                 grp.contactId = 'group';
+                grp.priority = Boolean(sc.priority);
               }
             } else if (typeof sc.id === 'string' && Array.isArray(sc.messages)) {
               const existing = state.chats.find((c) => c.id === sc.id);
@@ -1128,6 +1249,7 @@
                 existing.contactId = String(sc.contactId || sc.id);
                 existing.category = getConversationCategory({ ...sc, id: sc.id });
                 existing.avatar = String(sc.avatar || existing.avatar || '');
+                existing.priority = Boolean(sc.priority);
                 naturalizeSavedChatHistory(existing);
                 if (sc.id === 'developer-support') {
                   existing.supportLaterSent = Boolean(sc.supportLaterSent);
@@ -1140,6 +1262,7 @@
                 state.chats.push({
                   id: sc.id, contactId: String(sc.contactId || sc.id), category: getConversationCategory(sc),
                   name: String(sc.name || 'Kontak'), isGroup: false, unread: Number(sc.unread) || 0, avatar: String(sc.avatar || ''), messages: sc.messages,
+                  priority: Boolean(sc.priority),
                   supportLaterSent: Boolean(sc.supportLaterSent), supportReplyPending: Boolean(sc.supportReplyPending),
                   developerMessageRead: Boolean(sc.developerMessageRead),
                   supportReplySent: Boolean(sc.supportReplySent), supportReplyDueAt: Number(sc.supportReplyDueAt) || 0
@@ -1154,7 +1277,13 @@
           ), 0);
         }
 
+        advanceOfflineGameClock(save.savedAt || state.lastSavedAt, Number(save.time?.timeSpeed) || 10);
+
         syncWeddingTent();
+        if (state.randomEvents.wedding.status === 'offered') {
+          const weddingChat = state.chats.find((chat) => chat.id === 'wedding-rental');
+          if (weddingChat) weddingChat.priority = true;
+        }
         cacheNpcEnvironmentCollisionBoxes();
         resumeDeveloperSupportReply();
         applySettings(false);
@@ -1181,7 +1310,9 @@
       const setAccount = document.getElementById('set-account-lbl');
       if (setAccount) setAccount.textContent = accountLabel;
       const setSrc = document.getElementById('set-source-lbl');
-      if (setSrc) setSrc.textContent = state.cachedSaveNeedsSync ? 'Cadangan lokal belum tersinkron' : state.account ? 'Supabase' : 'Belum tersambung';
+      if (setSrc) setSrc.textContent = state.cachedSaveNeedsSync
+        ? 'Tersimpan lokal, menunggu sinkronisasi'
+        : state.cachedSaveData ? 'Tersimpan' : state.account ? 'Siap disimpan' : 'Belum tersimpan';
       const setSaved = document.getElementById('set-saved-lbl');
       if (setSaved) setSaved.textContent = fmtSavedTime(state.lastSavedAt);
       document.getElementById('set-google-link-area')?.classList.toggle('hidden', state.account?.provider !== 'guest');
@@ -1414,6 +1545,10 @@
     }
 
     function openMainMenu() {
+      if (state.hasSessionStarted && !menuPauseStartedAt) {
+        menuPauseStartedAt = Date.now();
+        menuPauseSpeed = state.timeSpeed || state.settings.defaultSpeed || 10;
+      }
       closeAllSideCards();
       if (state.phoneOpen) togglePhone(false);
       state.menuOpen = true;
@@ -1423,6 +1558,14 @@
     }
 
     function closeMainMenu() {
+      const pausedAt = menuPauseStartedAt;
+      const resumeSpeed = menuPauseSpeed;
+      menuPauseStartedAt = 0;
+      menuPauseSpeed = 10;
+      if (pausedAt) {
+        advanceOfflineGameClock(pausedAt, resumeSpeed);
+        state.timeSpeed = resumeSpeed;
+      }
       state.menuOpen = false;
       if (animationFrameId === null) {
         lastTime = performance.now();
@@ -1436,6 +1579,7 @@
       maybeShowDailyCheckIn();
       maybeApplyInitialGameView();
       if (state.randomEvents?.preman?.status === 'offered') showPremanDemandModal();
+      if (pausedAt && state.pendingMonthlyAdKey) openPnlModal(true);
     }
 
     function openNewGameNameModal() {
@@ -1488,6 +1632,7 @@
       saveGameNow(false);
       showToast(`✨ Permainan baru dimulai: ${name}!`, 'success');
       showToast('🎁 Bonus pemain baru: 10 Emas sudah masuk ke KosBank.', 'success');
+      openGuideModal();
     }
 
     function startNewGame() {
@@ -1509,14 +1654,16 @@
         showToast('Belum ada data tersimpan pada akun ini.', 'warn');
         return;
       }
+      const savedGameMinutes = Number(state.cachedSaveData.time?.gameMinutes);
       const ok = applySaveData(state.cachedSaveData);
       if (ok) {
         state.hasSessionStarted = true;
         state.pendingInitialGameView = true;
         closeMainMenu();
         showToast(`✅ Progres ${state.account?.name || 'akun'} berhasil dilanjutkan!`, 'success');
-        if (state.cachedSaveNeedsSync || state.account?.provider === 'google') saveGameNow(false);
-        showNextLateRentDecision(true);
+        if (state.cachedSaveNeedsSync || state.account?.provider === 'google' || state.gameMinutes !== savedGameMinutes) saveGameNow(false);
+        if (state.pendingMonthlyAdKey) openPnlModal(true);
+        else showNextLateRentDecision(true);
       }
     }
 

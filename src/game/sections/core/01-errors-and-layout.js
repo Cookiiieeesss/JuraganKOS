@@ -184,6 +184,8 @@
     const GATE_CENTER_X = 15.0;
     const GANG_CENTER_X = 1.0;
     const POS_SECURITY_FRONT_X = 7.6;
+    const POS_SECURITY_DELIVERY_X = 9.8;
+    const POS_SECURITY_DELIVERY_Z = 8.72;
     const PORTAL_Z = 9.70;
     const PORTAL_ENTRY_STOP_Z = 11.40;
     const PORTAL_EXIT_STOP_Z = 8.40;
@@ -371,21 +373,16 @@
       if (!npc || npc.isThief || state.portalLevel <= 0) return false;
       // Tunggu sampai palang portal terbuka cukup tinggi (>= 0.96 rad) sebelum melintasi Z = PORTAL_Z
       if (state.portalCurrentAngle >= 0.96) return false;
-      if (Math.abs(pos.x - GATE_CENTER_X) > 3.8) return false;
-      const crossingIn = pos.z > PORTAL_Z && target.z < PORTAL_Z && pos.z <= 12.15;
-      const crossingOut = pos.z < PORTAL_Z && target.z > PORTAL_Z && pos.z >= 7.55;
-      return crossingIn || crossingOut;
+      if (pos.z > 12.15 || pos.z < 7.55) return false;
+      return segmentCrossesGatePortal(pos, target, PORTAL_Z, GATE_CENTER_X, 3.5);
     }
 
     function pathWillCrossPortal(npc, pos) {
       if (!npc || !npc.walkQueue || npc.walkQueue.length === 0) return false;
-      let prevZ = pos.z;
-      for (let i = 0; i < npc.walkQueue.length; i++) {
-        const wp = npc.walkQueue[i];
-        const crossIn = prevZ > PORTAL_Z && wp.z < PORTAL_Z;
-        const crossOut = prevZ < PORTAL_Z && wp.z > PORTAL_Z;
-        if ((crossIn || crossOut) && Math.abs(wp.x - GATE_CENTER_X) < 3.5) return true;
-        prevZ = wp.z;
+      let previous = pos;
+      for (const waypoint of npc.walkQueue) {
+        if (segmentCrossesGatePortal(previous, waypoint, PORTAL_Z, GATE_CENTER_X, 3.5)) return true;
+        previous = waypoint;
       }
       return false;
     }

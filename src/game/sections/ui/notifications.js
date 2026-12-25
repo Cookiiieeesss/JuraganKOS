@@ -1,7 +1,7 @@
     /* =====================================================================
      * 5. TOAST NOTIFICATION & AVATAR KANVAS
      * ===================================================================== */
-    function showToast(text, kind = 'info') {
+    function showToast(text, kind = 'info', durationMs = 3400) {
       const box = document.getElementById('toast-container');
       if (!box) return;
       const styles = {
@@ -19,7 +19,7 @@
         el.style.transition = 'opacity 0.25s ease';
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 260);
-      }, 3400);
+      }, Math.max(0, (Number(durationMs) || 0) - 260));
     }
 
     function generateAvatarDataURL({ gender = 'M', shirt = '#0284c7', skin = '#e7b892', hijab = false }) {

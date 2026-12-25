@@ -172,7 +172,7 @@
       recordTransaction(total, `Collect Tagihan Sewa Harian ${scopeLabel} (${count} tagihan, sewa bulanan/30)`, 'income', 'rev');
       recordDailyMissionEvent('collect-rent');
       audio.cash();
-      showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari ${scopeLabel}!`, 'success');
+      showToast(`✅ Berhasil collect Rp ${fmtRp(total)} dari ${scopeLabel}!`, 'success', 2000);
       addGroupMessage('Sistem', `Tagihan sewa harian ${scopeLabel} (${count} tagihan, Rp ${fmtRp(total)}) telah masuk ke KosBank.`, 'system');
       if (state.rentModalOpen) closeRentModal();
       updateHUD();
@@ -180,7 +180,7 @@
       renderPhoneIfOpen();
     }
 
-    function checkMonthRollover(newDay) {
+    function checkMonthRollover(newDay, { showReport = true, silent = false } = {}) {
         const newMonth = Math.floor((newDay - 1) / DAYS_PER_MONTH) + 1;
       const newDayOfMonth = ((newDay - 1) % DAYS_PER_MONTH) + 1;
       if (newMonth > state.month) {
@@ -208,7 +208,7 @@
           );
           state.taxDue = Math.max(0, state.taxDue - taxPayment);
         }
-        if (state.taxDue > 0) {
+        if (state.taxDue > 0 && !silent) {
           showToast(`Pajak belum terbayar Rp ${fmtRp(state.taxDue)}. Sisa akan dibawa ke bulan berikutnya.`, 'warn');
         }
         const net = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
@@ -226,7 +226,7 @@
         state.month = newMonth;
         state.dayOfMonth = newDayOfMonth;
         state.monthlyRev = 0; state.monthlyTaxableRevenue = 0; state.monthlyWorkRev = 0; state.monthlyOpex = 0; state.monthlyCapex = 0;
-        if (!state.workModalOpen) openPnlModal(true);
+        if (showReport && !state.workModalOpen) openPnlModal(true);
       } else {
         state.dayOfMonth = newDayOfMonth;
       }
@@ -270,6 +270,7 @@
           state.pendingMonthlyAdKey = null;
           finishPnlModal();
           saveGameNow(false);
+          showNextLateRentDecision(true);
         }
       }).finally(() => { monthlyTransitionPromise = null; });
       return monthlyTransitionPromise;

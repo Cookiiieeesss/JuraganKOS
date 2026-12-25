@@ -5,6 +5,7 @@ import { loadGameSource } from './load-game-source.mjs';
 
 const { combined: indexHtml } = await loadGameSource();
 const startupSource = await readFile(new URL('../src/game/sections/runtime/startup.js', import.meta.url), 'utf8');
+const gameStyles = await readFile(new URL('../src/styles/game.css', import.meta.url), 'utf8');
 const missionLevelLogo = await readFile(new URL('../assets/mission-level-logo.svg', import.meta.url), 'utf8');
 const staticCopyScript = await readFile(new URL('../scripts/copy-static.mjs', import.meta.url), 'utf8');
 
@@ -16,16 +17,12 @@ test('startup waits for Google readiness before showing sign-in, while restored 
   assert.doesNotMatch(startupSource, /Menunggu pendaftaran akun/);
 });
 
-test('new game and continue enter through clouds after any daily check-in modal closes', () => {
-  assert.match(indexHtml, /id="cloud-entry-transition"[^>]*aria-hidden="true"/);
-  assert.match(indexHtml, /function maybeStartCloudEntryTransition\(\)[\s\S]{0,360}daily-checkin-modal[\s\S]{0,180}classList\.contains\('hidden'\)/);
-  assert.match(indexHtml, /function closeDailyCheckIn\(\)[\s\S]{0,220}maybeStartCloudEntryTransition\(\)/);
-  assert.match(indexHtml, /state\.pendingCloudEntryTransition = true;[\s\S]{0,100}closeMainMenu\(\)/);
-  assert.match(indexHtml, /const descentHeight = 150;[\s\S]{0,220}startPosition = endPosition\.clone\(\)\.add\(descentOffset\);[\s\S]{0,120}startTarget = endTarget\.clone\(\)\.add\(descentOffset\)/);
-  assert.match(indexHtml, /if \(state\.cameraEntryTransition\) \{[\s\S]{0,420}camera\.position\.lerpVectors\(transition\.startPosition, transition\.endPosition, eased\)/);
-  assert.match(indexHtml, /#cloud-entry-transition\.is-active::before[\s\S]{0,100}animation: cloudEntrySkyFade 3\.2s/);
-  assert.match(indexHtml, /@keyframes cloudEntrySweep[\s\S]{0,320}translate3d\(10vw, -145vh, 0\)/);
-  assert.match(indexHtml, /transition\.overlay\.classList\.remove\('is-active'\);[\s\S]{0,100}showGameHUD\(true\)/);
+test('new game and continue enter directly at the saved initial gameplay view', () => {
+  const closeMenuBody = indexHtml.match(/function closeMainMenu\(\)\s*\{([\s\S]*?)\n    \}/)?.[1] || '';
+  assert.doesNotMatch(indexHtml, /id="cloud-entry-transition"/);
+  assert.match(indexHtml, /function maybeApplyInitialGameView\(\)[\s\S]{0,700}focusBlock\('A', false\)/);
+  assert.match(closeMenuBody, /maybeApplyInitialGameView\(\)/);
+  assert.doesNotMatch(indexHtml, /cameraEntryTransition|pendingCloudEntryTransition/);
   assert.match(startupSource, /if \(authenticated && !state\.menuOpen\) \{\s*if \(animationFrameId === null\)/);
 });
 
@@ -83,8 +80,9 @@ test('monthly tax is simulated from business turnover, charged at rollover, and 
 });
 
 test('KosBank cash uses one compact card instead of nested HUD boxes', () => {
-  assert.match(indexHtml, /\.hud-wallet-debt\s*\{[\s\S]{0,180}padding:\s*0;[\s\S]{0,90}border:\s*0;[\s\S]{0,90}background:\s*transparent/);
-  assert.match(indexHtml, /#hud-top \.hud-wallet-main\s*\{[\s\S]{0,120}width:\s*max-content/);
+  assert.match(gameStyles, /\.hud-wallet-debt\s*\{[\s\S]{0,180}padding:\s*0;[\s\S]{0,90}border:\s*0;[\s\S]{0,90}background:\s*transparent/);
+  assert.match(gameStyles, /#hud-top \.hud-wallet-main\s*\{[\s\S]{0,180}width:\s*var\(--hud-wallet-card-width\)[\s\S]{0,180}min-height:\s*44px/);
+  assert.match(gameStyles, /--hud-wallet-card-width:\s*176px/);
 });
 
 test('tenants can always be warned and motor theft opens compensation or move-out choices', () => {
@@ -184,12 +182,17 @@ test('every built business stays closed until hiring and preserves its worker st
   assert.match(indexHtml, /Usaha masih tutup\. Rekrut satu pekerja/);
 });
 
-test('tenants pay weekly rent seven days after their own move-in day', () => {
-  assert.match(indexHtml, /npc\.nextRentBillDay = state\.day \+ RENT_BILL_INTERVAL_DAYS/);
-  assert.match(indexHtml, /newDay >= \(Number\(r\.tenant\.nextRentBillDay\) \|\| Infinity\)/);
+test('daily rent HUD bills start on move-in day and continue once per game day', () => {
+  assert.match(indexHtml, /const RENT_BILL_INTERVAL_DAYS = 1/);
+  assert.match(indexHtml, /const getDailyRentAmount = \(monthlyRent\) => Math\.round\(Math\.max\(0, Number\(monthlyRent\) \|\| 0\) \/ DAYS_PER_MONTH\)/);
+  assert.match(indexHtml, /const firstDayRent = getRentInstallmentAmount\(rm\.rentPrice, 0\)/);
+  assert.match(indexHtml, /npc\.rentDayIndex = 1/);
+  assert.match(indexHtml, /function generateDailyRentBills\(newDay\)/);
+  assert.match(indexHtml, /npc\.nextRentBillDay = state\.day \+ 1/);
+  assert.match(indexHtml, /newDay >= \(Number\(room\.tenant\.nextRentBillDay\) \|\| Infinity\)/);
   assert.match(indexHtml, /nextRentBillDay: Number\.isFinite\(Number\(rm\.tenant\.nextRentBillDay\)\)/);
   assert.match(indexHtml, /npc\.nextRentBillDay = Number\.isFinite\(Number\(st\.nextRentBillDay\)\)/);
-  assert.doesNotMatch(indexHtml, /newDay % RENT_BILL_INTERVAL_DAYS/);
+  assert.match(indexHtml, /tenant\.rentDayIndex = \(rentDayIndex \+ 1\) % DAYS_PER_MONTH/);
 });
 
 test('Trash Center is an additional paid block upgrade and tenants carry collected trash there', () => {
@@ -197,12 +200,12 @@ test('Trash Center is an additional paid block upgrade and tenants carry collect
   assert.match(indexHtml, /function installBlockTrashCenter\(block, \{ silent = false \} = \{\}\)/);
   assert.match(indexHtml, /data-trash-center="\$\{block\.id\}"/);
   assert.match(indexHtml, /const TRASH_CENTER_INSTALL_COST = 3_600_000/);
-  assert.match(indexHtml, /b\.trashCenterPurchased = typeof sb\.trashCenterPurchased === 'boolean'/);
+  assert.match(indexHtml, /b\.trashCenterPurchased = Boolean\([\s\S]{0,300}sb\.trashCenterPurchased === true[\s\S]{0,220}b\.trashCenterCount > 0/);
   assert.match(indexHtml, /rm\.cleaningActive = true/);
   assert.match(indexHtml, /t\.mesh\.add\(pile\)/);
   assert.match(indexHtml, /depositTrashAtBlockCenter\(block\)/);
   assert.match(indexHtml, /trashCenterCount: Math\.max\(0, Math\.floor\(Number\(b\.trashCenterCount\)/);
-  assert.match(indexHtml, /Maaf Pak, saya rapikan ya\. Kalau boleh usul, bisa disediakan Trash Center/);
+  assert.match(indexHtml, /Maaf pak, saya belum bisa buang sampah karena gak ada trash center/);
 });
 
 test('kampung motorcycles use continuous road loops with a highway connection', () => {
@@ -235,7 +238,7 @@ test('built business customer activity records KosBank revenue and fades a float
 test('tenant room labels and detail card show a saved satisfaction indicator', () => {
   assert.match(indexHtml, /id="npc-satisfaction-box"/);
   assert.match(indexHtml, /id="npc-card-satisfaction-value"/);
-  assert.match(indexHtml, /function getTenantSatisfaction\(room\)/);
+  assert.match(indexHtml, /function getTenantSatisfaction\(room, tenant = room\?\.tenant\)/);
   assert.match(indexHtml, /\$\{getTenantSatisfaction\(rm\)\}%/);
   assert.match(indexHtml, /satisfaction: Number\.isFinite\(Number\(rm\.tenant\.satisfaction\)\)/);
   assert.match(indexHtml, /npc\.satisfaction = Number\.isFinite\(Number\(st\.satisfaction\)\)/);

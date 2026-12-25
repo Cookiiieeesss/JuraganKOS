@@ -27,18 +27,19 @@ test('daily missions rotate while keeping the requested regular goals and reward
   const cash1 = day1.find((item) => item.kind === 'cash');
   const cash2 = day2.find((item) => item.kind === 'cash');
   assert.equal(cash1.target, 30_000_000);
-  assert.equal(cash1.reward, 1_500_000);
+  assert.equal(cash1.reward, 1_000_000);
   assert.equal(cash2.target, 35_000_000);
   assert.notEqual(day1.find((item) => item.kind === 'rooms').title, day2.find((item) => item.kind === 'rooms').title);
-  assert.equal(day1.find((item) => item.kind === 'rent').reward, 1_000_000);
-  assert.equal(day1.find((item) => item.kind === 'rent').title, 'Collect rutin 7 hari');
+  assert.equal(day1.find((item) => item.kind === 'rent').reward, 250_000);
+  assert.equal(day1.find((item) => item.kind === 'rent').title, 'Collect sewa hari ini');
   assert.equal(day1.find((item) => item.kind === 'rooms').target, 4);
   assert.equal(day1.find((item) => item.kind === 'rooms').reward, 2_000_000);
   assert.equal(day1.find((item) => item.kind === 'upgrade').reward, 500_000);
+  assert.equal(Math.max(...day1.map((item) => item.reward)), 2_000_000);
   assert.notEqual(day1.find((item) => item.kind === 'upgrade').upgradeKey, day2.find((item) => item.kind === 'upgrade').upgradeKey);
 });
 
-test('rent missions survive a pending weekly bill and completed rewards survive daily rotation', () => {
+test('rent missions preserve an unpaid daily bill and completed rewards survive daily rotation', () => {
   const day7 = createDailyMissionBoard({ day: 7, rentableRooms: 4, availableUpgradeKeys: ['kasur'] });
   const pending = createDailyMissionBoard({ day: 8, rentableRooms: 4, availableUpgradeKeys: ['kasur'], previousMissions: day7, hasPendingRent: true });
   assert.equal(pending.find((item) => item.kind === 'rent').id, 'rent-7');
@@ -48,7 +49,7 @@ test('rent missions survive a pending weekly bill and completed rewards survive 
   );
   const nextDay = createDailyMissionBoard({ day: 8, rentableRooms: 4, previousMissions: completed });
   assert.ok(nextDay.some((item) => item.id === 'rent-7' && item.completed));
-  assert.ok(nextDay.some((item) => item.id === 'rent-14'));
+  assert.ok(nextDay.some((item) => item.id === 'rent-8'));
 });
 
 test('cash, occupancy, rent, and furniture events update only matching missions', () => {
@@ -79,5 +80,6 @@ test('saved progression is bounded and invalid missions are ignored', () => {
   assert.equal(save.missionDay, 3);
   assert.equal(save.missions.length, 1);
   assert.equal(save.missions[0].completed, true);
+  assert.equal(save.missions[0].reward, 1_000_000);
   assert.equal(save.missions[0].claimed, false);
 });

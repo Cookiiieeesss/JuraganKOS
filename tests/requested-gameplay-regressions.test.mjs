@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { buildOjolReturnRoute, buildOjolSecurityRoute } from '../src/features/traffic/delivery-route.mjs';
+import { pathCrossesGatePortal } from '../src/features/traffic/gate-navigation.mjs';
+import { createVehicleFootprint, vehicleFootprintIntersectsAabb } from '../src/features/traffic/vehicle-collision.mjs';
+import { getElapsedGameDays, getOfflineGameMinuteAdvance } from '../src/features/simulation/offline-clock.mjs';
+import { loadGameSource } from './load-game-source.mjs';
+
+test('Ojol route follows the road to the gate opening, turns to Pos Security, and exits by reversing it', () => {
+  const route = buildOjolSecurityRoute({
+    gateCenterX: 15,
+    portalZ: 9.7,
+    roadZ: 18.25,
+    deliveryX: 9.8,
+    deliveryZ: 8.72,
+    approachOffset: 1.7
+  });
+  assert.equal(route.length, 4);
+  assert.deepEqual(route[0], { x: 15, z: 18.25 });
+  assert.equal(Math.abs(route[1].z - 11.4) < 1e-9, true);
+  assert.deepEqual(route.slice(2), [
+    { x: 15, z: 8.72 },
+    { x: 9.8, z: 8.72 }
+  ]);
+  assert.equal(pathCrossesGatePortal({ x: -48, z: 18.25 }, route, 9.7, 15, 3.0), true);
+  const returnRoute = buildOjolReturnRoute(route, -48, 18.25);
+  assert.equal(returnRoute.length, 4);
+  assert.deepEqual(returnRoute[0], { x: 15, z: 8.72 });
+  assert.equal(Math.abs(returnRoute[1].z - 11.4) < 1e-9, true);
+  assert.deepEqual(returnRoute.slice(2), [{ x: 15, z: 18.25 }, { x: -48, z: 18.25 }]);
+});
+
+test('Ojol clearance path keeps vehicle footprint inside the gate opening and clear of posts and security booth', () => {
+  const route = buildOjolSecurityRoute({
+    gateCenterX: 15,
+    portalZ: 9.7,
+    roadZ: 18.25,
+    deliveryX: 9.8,
+    deliveryZ: 8.72,
+    approachOffset: 1.7
+  });
+  const obstacles = [
+    { minX: 10.86, maxX: 11.54, minZ: 9.36, maxZ: 10.04 },
+    { minX: 18.46, maxX: 19.14, minZ: 9.36, maxZ: 10.04 },
+    { minX: -21.2, maxX: 7.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: 18.8, maxX: 23.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: 6.3, maxX: 8.9, minZ: 5.6, maxZ: 8.0 }
+  ];
+  const points = [{ x: -48, z: 18.25 }, ...route];
+  for (let segment = 1; segment < points.length; segment += 1) {
+    const from = points[segment - 1];
+    const to = points[segment];
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const yaw = Math.atan2(dx, dz);
+    const distance = Math.hypot(dx, dz);
+    for (let step = 0; step <= Math.ceil(distance / 0.12); step += 1) {
+      const t = distance ? Math.min(1, step * 0.12 / distance) : 1;
+      const footprint = createVehicleFootprint(from.x + dx * t, from.z + dz * t, yaw);
+      for (const obstacle of obstacles) {
+        assert.equal(vehicleFootprintIntersectsAabb(footprint, obstacle, 0.04), false);
+      }
+    }
+  }
+});
+
+test('offline time uses the game speed and resolves every crossed calendar day', () => {
+  const savedAt = Date.parse('2026-01-01T00:00:00.000Z');
+  assert.equal(getOfflineGameMinuteAdvance(savedAt, savedAt + 10_000, 10), 100);
+  assert.deepEqual(getElapsedGameDays(2, 3 * 1440 + 30), [3, 4]);
+  assert.equal(getOfflineGameMinuteAdvance(savedAt, savedAt - 1000, 10), 0);
+});
+
+test('offline save anchors preserve the hidden start time and selected game speed', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('const offlineAnchor = hiddenClockStartedAt || menuPauseStartedAt;'));
+  assert.ok(source.includes('timeSpeed: offlineAnchor ? offlineSpeed'));
+  assert.ok(source.includes('savedAt: new Date(offlineAnchor || Date.now()).toISOString()'));
+  assert.ok(source.includes('localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot))'));
+});
+
+test('game routes Ojol group updates through Security and keeps tenant replies in the group', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('courier.deliveryRoute = buildOjolSecurityRoute({'));
+  assert.ok(source.includes('`${securityName} (Security)`'));
+  assert.ok(source.includes('addGroupMessage(room.tenant.name, `Makasih infonya'));
+  assert.ok(source.includes("`${delivery.orderId}:pickup-started`"));
+  assert.ok(!source.includes('addPrivateMessage(tenant, `Pesanan ${delivery.foodName} sudah dititipkan'));
+});
+
+test('cash collect toast is two seconds and new games open the HUD guide', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.ok(source.includes("'success', 2000"));
+  assert.ok(source.includes("function showToast(text, kind = 'info', durationMs = 3400)"));
+  assert.ok(source.includes('openGuideModal();'));
+  assert.match(html, /Membaca HUD/);
+  assert.match(html, /Tombol utama/);
+});
+
+test('ranking score excludes the original 25 million cash and uses the persisted current balance', async () => {
+  const { combined: source } = await loadGameSource();
+  const rankingApi = await readFile(new URL('../api/ranking.js', import.meta.url), 'utf8');
+  assert.ok(rankingApi.includes('const STARTING_CASH = 25000000'));
+  assert.ok(rankingApi.includes('money::numeric + gold::numeric * gold_price::numeric - ${STARTING_CASH}::numeric'));
+  assert.ok(source.includes('Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt'));
+});
+
+test('saved UI uses a plain saved status, and new applicants unread count clears when opened', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.match(source, /Tersimpan lokal, menunggu sinkronisasi/);
+  assert.doesNotMatch(source, /setSrc\.textContent[^\n]*'Supabase'/);
+  assert.match(source, /state\.phoneApp === 'pencari' && state\.applicantsUnread > 0/);
+  assert.match(source, /state\.applicantsUnread = 0/);
+  assert.match(source, /state\.applicantsUnread = state\.phoneOpen && state\.phoneApp === 'pencari' \? 0 : state\.applicants\.length/);
+});
+
+test('wedding land offer is a persisted priority chat and front gate wall has an open security access', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('chat.priority = true;'));
+  assert.ok(source.includes('{ priority: true }'));
+  assert.ok(source.includes('priority: Boolean(c.priority)'));
+  assert.ok(source.includes('new THREE.BoxGeometry(28.4, wallBaseH, 0.32)'));
+  assert.ok(source.includes('for (let px = -20.5; px <= 6.5; px += 4.5)'));
+});

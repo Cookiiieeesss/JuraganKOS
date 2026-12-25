@@ -1,6 +1,7 @@
 const { applyAppCors, getPool, getRequestSession, sendJson } = require('./_lib');
 
 const MAX_SAFE_SCORE = 9007199254740991;
+const STARTING_CASH = 25000000;
 
 function readSafeInteger(value, field) {
   const number = Number(value);
@@ -58,22 +59,28 @@ module.exports = async function handler(req, res) {
            AND jsonb_typeof(save) = 'object'
            AND jsonb_typeof(save->'economy') = 'object'
        ),
-       ranked_players AS (
+       scored_players AS (
          SELECT
            player_id,
            kos_name,
            money,
            gold,
            gold_price,
+           LEAST(
+             GREATEST(money::numeric + gold::numeric * gold_price::numeric - ${STARTING_CASH}::numeric, 0),
+             ${MAX_SAFE_SCORE}::numeric
+           ) AS total_wealth
+         FROM player_assets
+       ),
+       ranked_players AS (
+         SELECT
+           scored_players.*,
            ROW_NUMBER() OVER (
-             ORDER BY (money::numeric + gold::numeric * gold_price::numeric) DESC,
-               money DESC,
-               gold DESC,
+             ORDER BY total_wealth DESC,
                LOWER(kos_name) ASC,
                player_id ASC
-           ) AS player_rank,
-           LEAST(money::numeric + gold::numeric * gold_price::numeric, ${MAX_SAFE_SCORE}::numeric) AS total_wealth
-         FROM player_assets
+           ) AS player_rank
+         FROM scored_players
        )
        SELECT player_id, kos_name, money, gold, gold_price, player_rank, total_wealth
        FROM ranked_players

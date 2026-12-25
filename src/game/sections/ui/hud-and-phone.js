@@ -162,7 +162,7 @@
 
     function updateBadge() {
       const unreadChats = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
-      const total = unreadChats + state.applicants.length;
+      const total = unreadChats + Math.max(0, Number(state.applicantsUnread) || 0);
       const b = document.getElementById('hp-badge');
       if (!b) return;
       if (total > 0) { b.textContent = total > 99 ? '99+' : String(total); b.classList.remove('hidden'); }
@@ -434,6 +434,9 @@
       state.rankingError = '';
       renderPhoneIfOpen(true);
       try {
+        if (state.hasSessionStarted && !(await saveGameNow(false))) {
+          throw new Error('Progres belum tersimpan. Periksa koneksi lalu segarkan ranking.');
+        }
         const response = await fetchWithTimeout(apiEndpoint('/api/ranking'), { cache: 'no-store' }, 15000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Ranking gagal dimuat (HTTP ${response.status}).`);
@@ -601,7 +604,7 @@
 
       if (state.phoneApp === 'home') {
         const unreadWA = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
-        const appN = state.applicants.length;
+        const appN = Math.max(0, Number(state.applicantsUnread) || 0);
         root.innerHTML = `
           <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 flex flex-col justify-start gap-6">
             <div class="text-center pt-3 shrink-0">
@@ -653,6 +656,11 @@
         root.querySelectorAll('.ph-app').forEach((btn) => {
           btn.onclick = () => {
             state.phoneApp = btn.dataset.app;
+            if (state.phoneApp === 'pencari' && state.applicantsUnread > 0) {
+              state.applicantsUnread = 0;
+              updateBadge();
+              scheduleAutoSave();
+            }
             if (state.phoneApp === 'wassap') state.whatsappView = 'list';
             renderPhone();
             if (state.phoneApp === 'ranking') loadPlayerRankings();
@@ -725,7 +733,7 @@
               </div>
               <div class="mt-1 flex items-center justify-between gap-2 border-t border-white/10 pt-1 text-[8px]">
                 <span class="text-slate-400">Emas @ Rp ${fmtRp(goldPrice)}/gr</span>
-                <span class="text-right font-bold text-sky-200">Total kekayaan • Rp ${fmtRp(totalWealth)}</span>
+                <span class="text-right font-bold text-sky-200">Progres ranking • Rp ${fmtRp(totalWealth)}</span>
               </div>
             </div>`;
         }).join('');
@@ -735,7 +743,7 @@
               <div class="font-extrabold text-sm text-white">🏆 Ranking Juragan Kos</div>
               <button id="ranking-refresh-btn" type="button" ${state.rankingLoading ? 'disabled' : ''} class="game-btn rounded-lg bg-violet-950/55 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-violet-950 disabled:opacity-50">↻ Segarkan</button>
             </div>
-            <div class="mt-1 text-[9px] text-violet-100">Urutan: kas + emas × harga game • dari progres tersimpan</div>
+            <div class="mt-1 text-[9px] text-violet-100">Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt</div>
           </div>
           <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2 text-xs">
             ${state.rankingLoading ? '<div class="py-8 text-center text-slate-300">Mengambil data ranking...</div>' : ''}
@@ -842,12 +850,15 @@
                   const preview = last ? `${previewPrefix}${last.text}` : 'Belum ada pesan';
                   const stamp = last?.time?.split(' ').pop() || '';
                   const searchText = `${chat.name} ${preview}`.toLocaleLowerCase();
+                  const priorityLabel = chat.priority || (chat.id === 'developer-support' && !chat.developerMessageRead)
+                    ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Prioritas</span>'
+                    : '';
                   return `
                     <button data-wa-chat="${escapeHtml(chat.id)}" data-search="${escapeHtml(searchText)}" class="w-full min-h-[72px] px-3 flex items-center gap-3 text-left hover:bg-[#f5f6f6] border-b border-[#e9edef]">
                       ${chatAvatar(chat)}
                       <span class="min-w-0 flex-1 py-3">
                         <span class="flex items-center justify-between gap-2">
-                          <span class="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}${chat.id === 'developer-support' && !chat.developerMessageRead ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Prioritas</span>' : ''}</span>
+                          <span class="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}${priorityLabel}</span>
                           <span class="shrink-0 text-[10px] ${(chat.unread || 0) ? 'text-[#00a884]' : 'text-[#667781]'}">${escapeHtml(stamp)}</span>
                         </span>
                         <span class="mt-1 flex items-center justify-between gap-2">

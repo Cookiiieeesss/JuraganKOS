@@ -196,7 +196,7 @@
                 for (let otherIndex = 0; otherIndex < state.kampungRiders.length; otherIndex++) {
                   if (otherIndex === i) continue;
                   const other = state.kampungRiders[otherIndex];
-                  if (wouldOverlap(other.mesh.position, 1.3)) { blocked = true; break; }
+                  if (wouldOverlap(other.mesh.position, 1.8)) { blocked = true; break; }
                 }
               }
               if (blocked) break;

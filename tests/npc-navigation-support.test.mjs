@@ -49,8 +49,12 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.match(source, /function cacheNpcEnvironmentCollisionBoxes\(\)/);
   assert.match(source, /function isNpcGroundStepBlocked\(actor, from, to, allowedPlotId = null, mover = actor\?\.mesh\)/);
   assert.match(source, /const hit = new THREE\.Mesh\(new THREE\.BoxGeometry\(0\.68, 1\.85, 0\.68/);
-  assert.match(source, /const bodyRadius = mover !== actor\?\.mesh \? 0\.62 : 0\.34/);
-  assert.match(source, /plot\.id === allowedPlotId \|\| plot\.mergedInto/);
+  assert.match(source, /const isVehicleMover = mover !== actor\?\.mesh/);
+  assert.match(source, /const bodyRadius = isVehicleMover \? 0\.62 : isRoomDoorwayTransit\(from, to, state\.rooms\) \? 0\.30 : 0\.34/);
+  assert.match(source, /if \(plot\.mergedInto\) continue/);
+  assert.match(source, /if \(plot\.id === allowedPlotId\) continue/);
+  assert.match(source, /vehicleFootprintIntersectsAabb\(vehicleFootprint, box, 0\.08\)/);
+  assert.match(source, /vehicleFootprintsOverlap\(vehicleFootprint, plotFootprint, 0\.08\)/);
   assert.match(source, /function moveNpcTowardPoint\(actor, target, dt, speed = actor\.speed, allowedPlotId = null, mover = actor\.mesh\)/);
   assert.match(source, /cacheNpcEnvironmentCollisionBoxes\(\);\s*initNPCsAndTraffic\(\)/);
   assert.match(source, /function moveFacilityVisitor[\s\S]{0,220}actor\.businessEmployee \|\| actor\.facilityOpenAccess/);
@@ -58,7 +62,10 @@ test('NPC ground movement checks static geometry and rotated plot footprints', (
   assert.match(source, /const side = 1;\s*const detourStep = step \* 0\.72/);
   assert.ok(source.includes('const candidates = mover !== actor?.mesh ? [direct] : ['));
   assert.match(source, /sideX \* detourStep/);
-  assert.match(source, /if \(mover !== actor\?\.mesh\) \{\s*const vehicles = \[/);
+  assert.match(source, /const overlapsOtherVehicle = \(position, yaw, halfLength, halfWidth\) =>/);
+  assert.match(source, /vehicleFootprintsOverlap\(movingEndFootprint, otherFootprint, 0\.08\)/);
+  assert.match(source, /for \(const vehicle of state\.vehicles \|\| \[\]\)/);
+  assert.match(source, /for \(const npc of state\.npcs \|\| \[\]\)/);
   assert.match(source, /if \(isNonTenantNpc\(actor\)\) \{[\s\S]{0,450}KOS_EXCLUSION_BOXES/);
   assert.doesNotMatch(source, /if \(pos\.z > 12\.15 && pos\.z < 24\.5\)/);
 });
@@ -109,8 +116,9 @@ test('exterior pedestrian targets follow the marked sidewalk lanes, not road cen
   assert.match(source, /const PERIM_E = 27\.8/);
   assert.match(source, /const PERIM_N = -38\.0/);
   assert.match(source, /function buildExteriorWaypoints\(from, to, actor = null\)\s*\{\s*return getKampungBusinessWalkway\(from, to, actor\)/);
-  assert.match(source, /getKampungBusinessWalkway\(npc\.mesh\.position, goingHome \? home : post, npc\)/);
-  assert.match(source, /function createKampungBusinessWalkway[\s\S]{0,420}const sidewalkOffset = KAMPUNG_ROAD_W \/ 2 \+ 0\.6/);
+  assert.match(source, /const target = goingHome \? getPakSlametHomePosition\(\) : PAK_SLAMET_POST_POSITION/);
+  assert.match(source, /getKampungBusinessWalkway\(npc\.mesh\.position, target, npc\)/);
+  assert.match(walkwaySource, /const sidewalkOffset = KAMPUNG_ROAD_W \/ 2 \+ 0\.6/);
 });
 
 test('the west-to-east frontage route stays on the marked sidewalks', () => {
@@ -238,14 +246,17 @@ test('NPC traffic avoids the highway lanes and keeps opposite kampung directions
   assert.doesNotMatch(source, /const laneZ = dir === 1 \? 20\.0 : 13\.30/);
   assert.match(source, /new THREE\.Vector3\(westX - 0\.78, 0\.08, 18\.15\)/);
   assert.match(source, /new THREE\.Vector3\(eastX - 0\.78, 0\.08, 14\.95\)/);
-  assert.match(source, /wouldOverlap\(other\.mesh\.position, 1\.3\)/);
+  assert.match(source, /wouldOverlap\(other\.mesh\.position, 1\.8\)/);
   assert.match(walkwaySource, /horizontalLanes\.push\(KOS_FRONTAGE_WALKWAY_Z\)/);
 });
 
-test('tenant motorcycles and food couriers follow separate marked entrance paths', () => {
+test('tenant motorcycles and food couriers use their own marked paths through the gate', () => {
   assert.match(source, /function buildPathFromWestRoadToGate\(isMoto = false\)[\s\S]{0,500}new THREE\.Vector3\(GATE_CENTER_X, 0\.05, 18\.25\)[\s\S]{0,400}BLUE_PATH_PARKING_Z/);
-  assert.match(source, /courier\.walkQueue = \[[\s\S]{0,400}new THREE\.Vector3\(GATE_CENTER_X, 0\.05, 18\.25\)[\s\S]{0,500}securityBoundary/);
+  assert.match(source, /courier\.deliveryRoute = buildOjolSecurityRoute\(\{/);
+  assert.match(source, /courier\.walkQueue = courier\.deliveryRoute\.map/);
   assert.match(source, /pickupMethod: state\.securityLevel === 0 \? 'meet-at-foundation' : 'meet-at-post'/);
+  assert.match(source, /buildOjolReturnRoute\(courier\.deliveryRoute, SPAWN_ROAD_WEST_X, 18\.25\)/);
+  assert.match(source, /segmentCrossesGatePortal\(pos, target, PORTAL_Z, GATE_CENTER_X, 3\.5\)/);
 });
 
 test('each Trash Center sits to the right of its block and tenants follow the front walkway', () => {
@@ -258,9 +269,11 @@ test('each Trash Center sits to the right of its block and tenants follow the fr
   assert.match(source, /const TRASH_CENTER_INSTALL_COST = 3_600_000/);
   assert.match(source, /Upgrade Tambahan: Trash Center Blok/);
   assert.match(source, /data-trash-center="\$\{block\.id\}"/);
-  assert.match(source, /trashCenterPurchased: Boolean\(b\.trashCenterPurchased\)/);
-  assert.match(source, /if \(block\?\.trashCenterPurchased\)[\s\S]{0,350}Maaf Pak, saya rapikan sekarang ya/);
-  assert.match(source, /Maaf Pak, saya rapikan ya\. Kalau boleh usul, bisa disediakan Trash Center/);
+  assert.match(source, /trashCenterPurchased: Boolean\(b\.trashCenterPurchased \|\| b\.trashCenter\)/);
+  assert.match(source, /if \(b\.trashCenterPurchased\) installBlockTrashCenter\(b, \{ silent: true \}\)/);
+  assert.match(source, /trashCenterPurchaseRecorded/);
+  assert.match(source, /if \(block\?\.trashCenterPurchased && block\.trashCenter && block\.trashCenterPoint\)[\s\S]{0,350}Sampahnya nanti saya buang ke Trash Center Blok/);
+  assert.match(source, /Maaf pak, saya belum bisa buang sampah karena gak ada trash center/);
 });
 
 test('developer support links are present in Settings and the in-game WhatsApp message', () => {

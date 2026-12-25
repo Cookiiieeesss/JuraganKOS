@@ -9,6 +9,11 @@ const moduleFiles = [
   'src/features/finance/loan-system.mjs',
   'src/features/progression/progression-system.mjs',
   'src/features/monthly/monthly-transition.mjs',
+  'src/features/save/save-support.mjs',
+  'src/features/navigation/doorway-clearance.mjs',
+  'src/features/traffic/gate-navigation.mjs',
+  'src/features/traffic/vehicle-collision.mjs',
+  'src/features/rendering/dispose-owned-resources.mjs',
   'src/features/ads/admob-bridge.js',
   'src/features/ads/admob-native.js',
   'src/game/sections/manifest.mjs'

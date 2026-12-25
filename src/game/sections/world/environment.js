@@ -49,7 +49,7 @@
     function rebuildNpcCollisionSpatialIndex() {
       npcEnvironmentCollisionGrid.clear();
       for (const box of npcEnvironmentCollisionBoxes) {
-        addNpcCollisionGridEntry(npcEnvironmentCollisionGrid, box, box.minX, box.maxX, box.minZ, box.maxZ, 0.62);
+        addNpcCollisionGridEntry(npcEnvironmentCollisionGrid, box, box.minX, box.maxX, box.minZ, box.maxZ, 1.35);
       }
 
       npcPlotCollisionGrid.clear();
@@ -69,7 +69,7 @@
           plot.x + extentX,
           plot.z - extentZ,
           plot.z + extentZ,
-          0.62
+          1.35
         );
       }
     }
@@ -105,20 +105,44 @@
     }
 
     function isNpcGroundStepBlocked(actor, from, to, allowedPlotId = null, mover = actor?.mesh) {
-      const bodyRadius = mover !== actor?.mesh ? 0.62 : 0.34;
+      const isVehicleMover = mover !== actor?.mesh;
+      const bodyRadius = isVehicleMover ? 0.62 : isRoomDoorwayTransit(from, to, state.rooms) ? 0.30 : 0.34;
       const bodyBottom = Math.min(from.y || 0, to.y || 0) + 0.08;
       const bodyTop = bodyBottom + 1.62;
       const distance = Math.hypot(to.x - from.x, to.z - from.z);
-      const steps = Math.max(1, Math.ceil(distance / 0.22));
+      const startYaw = isVehicleMover ? mover.rotation?.y || 0 : 0;
+      const targetYaw = isVehicleMover && distance > 0.001
+        ? Math.atan2(to.x - from.x, to.z - from.z)
+        : startYaw;
+      const yawDelta = Math.atan2(Math.sin(targetYaw - startYaw), Math.cos(targetYaw - startYaw));
+      const steps = Math.max(1, Math.ceil(distance / 0.22), Math.ceil(Math.abs(yawDelta) / (Math.PI / 18)));
+      const startVehicleFootprint = isVehicleMover
+        ? createVehicleFootprint(from.x, from.z, startYaw, 1.2, 0.58)
+        : null;
       for (let step = 1; step <= steps; step++) {
         const progress = step / steps;
         const x = from.x + (to.x - from.x) * progress;
         const z = from.z + (to.z - from.z) * progress;
+        const vehicleFootprint = isVehicleMover
+          ? createVehicleFootprint(x, z, startYaw + yawDelta * progress, 1.2, 0.58)
+          : null;
         const cellKey = `${Math.floor(x / NPC_COLLISION_GRID_CELL_SIZE)},${Math.floor(z / NPC_COLLISION_GRID_CELL_SIZE)}`;
         const nearbyBoxes = npcEnvironmentCollisionGrid.get(cellKey) || [];
         for (let i = 0; i < nearbyBoxes.length; i++) {
           const box = nearbyBoxes[i];
           if (box.maxY <= bodyBottom || box.minY >= bodyTop) continue;
+          if (vehicleFootprint) {
+            if (vehicleFootprintIntersectsAabb(vehicleFootprint, box, 0.08)) {
+              const startedInside = vehicleFootprintIntersectsAabb(startVehicleFootprint, box, 0.08);
+              const boxCenterX = (box.minX + box.maxX) / 2;
+              const boxCenterZ = (box.minZ + box.maxZ) / 2;
+              const startDistance = Math.hypot(from.x - boxCenterX, from.z - boxCenterZ);
+              const endDistance = Math.hypot(x - boxCenterX, z - boxCenterZ);
+              if (!startedInside || endDistance <= startDistance + 0.015) return true;
+              break;
+            }
+            continue;
+          }
           const minX = box.minX - bodyRadius, maxX = box.maxX + bodyRadius;
           const minZ = box.minZ - bodyRadius, maxZ = box.maxZ + bodyRadius;
           if (x > minX && x < maxX && z > minZ && z < maxZ) {
@@ -136,6 +160,11 @@
           const entry = nearbyPlots[i];
           const plot = entry.plot;
           if (plot.id === allowedPlotId) continue;
+          if (vehicleFootprint) {
+            const plotFootprint = createVehicleFootprint(plot.x, plot.z, -(plot.rot || 0), entry.halfDepth, entry.halfWidth);
+            if (vehicleFootprintsOverlap(vehicleFootprint, plotFootprint, 0.08)) return true;
+            continue;
+          }
           const dx = x - plot.x;
           const dz = z - plot.z;
           const localX = dx * entry.cos - dz * entry.sin;
@@ -157,19 +186,30 @@
         }
       }
       if (mover !== actor?.mesh) {
-        for (const vehicle of state.vehicles || []) {
-          const position = vehicle.mesh.position;
-          const radius = vehicle.isCar ? 1.25 : 0.58;
-          const minimumGap = Math.max(vehicle.isCar ? 3.0 : 1.6, 0.62 + radius + 0.25);
+        const movingStartFootprint = createVehicleFootprint(from.x, from.z, startYaw, 1.2, 0.58);
+        const movingEndFootprint = createVehicleFootprint(to.x, to.z, targetYaw, 1.2, 0.58);
+        const overlapsOtherVehicle = (position, yaw, halfLength, halfWidth) => {
+          const otherFootprint = createVehicleFootprint(position.x, position.z, yaw, halfLength, halfWidth);
+          const overlapsAtStart = vehicleFootprintsOverlap(movingStartFootprint, otherFootprint, 0.08);
+          if (!vehicleFootprintsOverlap(movingEndFootprint, otherFootprint, 0.08)) return false;
           const beforeGap = Math.hypot(from.x - position.x, from.z - position.z);
           const afterGap = Math.hypot(to.x - position.x, to.z - position.z);
-          if (afterGap < minimumGap && afterGap < beforeGap - 0.015) return true;
+          return !overlapsAtStart || afterGap < beforeGap - 0.015;
+        };
+        for (const vehicle of state.vehicles || []) {
+          if (overlapsOtherVehicle(
+            vehicle.mesh.position,
+            (vehicle.mesh.rotation?.y || 0) + (vehicle.isCar ? Math.PI / 2 : 0),
+            vehicle.isCar ? 2.2 : 0.72,
+            vehicle.isCar ? 0.90 : 0.58
+          )) return true;
         }
         for (const rider of state.kampungRiders || []) {
-          const position = rider.mesh.position;
-          const beforeGap = Math.hypot(from.x - position.x, from.z - position.z);
-          const afterGap = Math.hypot(to.x - position.x, to.z - position.z);
-          if (afterGap < 1.6 && afterGap < beforeGap - 0.015) return true;
+          if (overlapsOtherVehicle(rider.mesh.position, rider.mesh.rotation?.y || 0, 1.0, 0.58)) return true;
+        }
+        for (const npc of state.npcs || []) {
+          if (npc === actor || !npc.motoGroup) continue;
+          if (overlapsOtherVehicle(npc.motoGroup.position, npc.motoGroup.rotation?.y || 0, 1.2, 0.58)) return true;
         }
       }
       return false;
@@ -598,11 +638,12 @@
       wallN.position.set(1.0, 1.1, -33.4); wallN.castShadow = true; wallN.receiveShadow = true; scene.add(wallN);
 
       // Tembok depan + pagar besi (terbuka di area gerbang X: 11.2 .. 18.8)
-      const fWallL = new THREE.Mesh(new THREE.BoxGeometry(32.4, wallBaseH, 0.32), MAT.wall);
-      fWallL.position.set(-5.0, wallBaseH / 2, 9.7); fWallL.castShadow = true; fWallL.receiveShadow = true; scene.add(fWallL);
-      const fRailL = new THREE.Mesh(new THREE.BoxGeometry(32.2, 0.95, 0.08), MAT.steel);
-      fRailL.position.set(-5.0, wallBaseH + 0.50, 9.7); scene.add(fRailL);
-      for (let px = -20.5; px <= 10.5; px += 4.5) {
+      // Sisakan akses bersih di sisi kiri gerbang menuju Pos Security; panel gelap tidak menutup jalur kendaraan.
+      const fWallL = new THREE.Mesh(new THREE.BoxGeometry(28.4, wallBaseH, 0.32), MAT.wall);
+      fWallL.position.set(-7.0, wallBaseH / 2, 9.7); fWallL.castShadow = true; fWallL.receiveShadow = true; scene.add(fWallL);
+      const fRailL = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.95, 0.08), MAT.steel);
+      fRailL.position.set(-7.0, wallBaseH + 0.50, 9.7); scene.add(fRailL);
+      for (let px = -20.5; px <= 6.5; px += 4.5) {
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.1, 0.45), MAT.trimWhite);
         pil.position.set(px, 1.05, 9.7); pil.castShadow = true; scene.add(pil);
       }

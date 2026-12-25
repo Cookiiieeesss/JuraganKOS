@@ -57,6 +57,7 @@
             saveGameNow(false);
             showToast(`✨ Permainan baru dimulai: ${pendingKosName}!`, 'success');
             showToast('🎁 Bonus pemain baru: 10 Emas sudah masuk ke KosBank.', 'success');
+            openGuideModal();
           } else {
             openMainMenu();
             startNewGame();

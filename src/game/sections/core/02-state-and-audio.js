@@ -124,6 +124,7 @@
       blocks: [],
       rooms: [],
       applicants: [],
+      applicantsUnread: 0,
       chats: [
         {
           id: 'group', contactId: 'group', category: 'operations', name: 'Kos Sejahtera 🏠', isGroup: true, unread: 0, avatar: '',

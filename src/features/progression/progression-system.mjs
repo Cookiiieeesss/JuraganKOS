@@ -11,6 +11,7 @@ const UPGRADE_LABELS = {
   wifi: 'Wi-Fi',
   kompor: 'kompor'
 };
+const MISSION_REWARDS = { rent: 250_000, cash: 1_000_000, rooms: 2_000_000, upgrade: 500_000 };
 
 const clampInteger = (value, min, max, fallback = min) => {
   const numeric = Number(value);
@@ -68,7 +69,7 @@ export function createDailyMissionBoard({
         title: RENT_TITLES[variant % RENT_TITLES.length],
         description: 'Kumpulkan tagihan sewa harian yang sudah muncul di HUD kamar.',
         target: 1,
-        reward: 1_000_000,
+        reward: 250_000,
         xpReward: 100
       });
 
@@ -93,7 +94,7 @@ export function createDailyMissionBoard({
       title: `Kumpulkan kas sampai Rp ${cashGoal / 1_000_000} jt`,
       description: 'Pertahankan saldo Kas KosBank setidaknya pada target misi.',
       target: cashGoal,
-      reward: 1_500_000,
+      reward: 1_000_000,
       xpReward: 100
     }),
     mission({
@@ -152,6 +153,7 @@ export function sanitizeProgression(value) {
     const target = clampInteger(item.target, 1, 1_000_000_000, 1);
     const progress = clampInteger(item.progress, 0, target, 0);
     const completed = Boolean(item.completed) || progress >= target;
+    const claimed = Boolean(item.claimed);
     return [{
       id: item.id.slice(0, 80),
       kind: item.kind,
@@ -159,11 +161,11 @@ export function sanitizeProgression(value) {
       description: String(item.description || '').slice(0, 180),
       target,
       progress,
-      reward: clampInteger(item.reward, 0, 100_000_000, 0),
+      reward: !claimed ? MISSION_REWARDS[item.kind] : clampInteger(item.reward, 0, 100_000_000, 0),
       xpReward: clampInteger(item.xpReward, 0, 10_000, 100),
       upgradeKey: UPGRADE_LABELS[item.upgradeKey] ? item.upgradeKey : null,
       completed,
-      claimed: Boolean(item.claimed)
+      claimed
     }];
   }) : [];
   return {

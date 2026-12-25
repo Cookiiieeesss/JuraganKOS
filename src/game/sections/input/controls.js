@@ -87,6 +87,9 @@
         }
         if (state.hasSessionStarted && state.settings.audioOn && !audio.musicPlaying) audio.startMusic();
       });
+      window.addEventListener('online', () => {
+        if (state.hasSessionStarted && state.account && state.cachedSaveNeedsSync) saveGameNow(false);
+      });
 
       document.querySelectorAll('.blk-btn').forEach((btn) => {
         btn.onclick = () => focusBlock(btn.dataset.focusBlock, true);
