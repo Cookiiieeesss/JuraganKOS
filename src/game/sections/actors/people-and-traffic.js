@@ -1598,8 +1598,8 @@
         isStaff: true
       });
       guard.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
-      guard.mesh.position.set(9.1, 0.08, 7.6);
-      guard.mesh.rotation.y = Math.PI * 0.35;
+      guard.mesh.position.set(SECURITY_GUARD_HOME.x, 0.08, SECURITY_GUARD_HOME.z);
+      guard.mesh.rotation.y = Math.PI / 2;
       const flashlightSpot = new THREE.SpotLight(0xffe9a8, 0, 19, 0.48, 0.78, 1.4);
       flashlightSpot.castShadow = false;
       flashlightSpot.position.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.15, 0.15));
@@ -1607,6 +1607,8 @@
       scene.add(flashlightSpot, flashlightSpot.target);
       guard.flashlightSpot = flashlightSpot;
       guard.patrolRouteIndex = 0;
+      guard.securityRouteId = null;
+      guard.securityRouteIndex = 0;
       guard.patrolAimIndex = 0;
       guard.patrolAimTimer = 0;
       guard.patrolNightDay = -1;
@@ -1614,6 +1616,33 @@
       state.npcs.push(guard);
       state.securityNpc = guard;
       return guard;
+    }
+
+    function moveSecurityGuardAlongRoute(guard, route, dt, speed, routeId) {
+      if (!guard || !Array.isArray(route) || route.length === 0) return true;
+      if (guard.securityRouteId !== routeId) {
+        guard.securityRouteId = routeId;
+        guard.securityRouteIndex = 0;
+      }
+      const position = guard.mesh.position;
+      const finalPoint = route[route.length - 1];
+      if (Math.hypot(finalPoint.x - position.x, finalPoint.z - position.z) <= 0.22) {
+        guard.securityRouteId = null;
+        guard.securityRouteIndex = 0;
+        return true;
+      }
+      while (guard.securityRouteIndex < route.length) {
+        const point = route[guard.securityRouteIndex];
+        if (Math.hypot(point.x - position.x, point.z - position.z) > 0.22) break;
+        guard.securityRouteIndex += 1;
+      }
+      if (guard.securityRouteIndex >= route.length) {
+        guard.securityRouteId = null;
+        guard.securityRouteIndex = 0;
+        return true;
+      }
+      const point = route[guard.securityRouteIndex];
+      return moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);
     }
 
     function openSecurityCard() {
@@ -1765,20 +1794,23 @@
 
     function updateNightSecurityPatrol(guard, dt) {
       const route = [
-        [9.1, 7.6], [1.5, 9.25], [-16.5, 9.25], [-16.5, -5.5], [-16.5, -18.5],
-        [-16.5, -31.2], [1.0, -31.2], [18.6, -31.2], [18.6, -18.5],
-        [18.6, -5.5], [18.6, 9.25], [9.1, 7.6]
-      ].map(([x, z]) => new THREE.Vector3(x, 0.08, z));
+        ...SECURITY_POST_EXIT_WAYPOINTS,
+        { x: 1.5, z: 9.25 }, { x: -16.5, z: 9.25 }, { x: -16.5, z: -5.5 },
+        { x: -16.5, z: -18.5 }, { x: -16.5, z: -31.2 }, { x: 1.0, z: -31.2 },
+        { x: 18.6, z: -31.2 }, { x: 18.6, z: -18.5 }, { x: 18.6, z: -5.5 },
+        { x: 18.6, z: 9.25 }, ...SECURITY_POST_RETURN_WAYPOINTS
+      ].map(({ x, z }) => new THREE.Vector3(x, 0.08, z));
       if (guard.patrolNightDay !== state.day) {
         guard.patrolNightDay = state.day;
-        guard.patrolRouteIndex = 1;
         guard.patrolAimIndex = 0;
         guard.patrolAimTimer = 0;
       }
       const waypoint = route[guard.patrolRouteIndex % route.length];
+      setSecurityPostDoorOpen(true);
       if (moveFacilityVisitor(guard, waypoint, dt, 3.4)) {
         guard.patrolRouteIndex = (guard.patrolRouteIndex + 1) % route.length;
         guard.patrolAimTimer = Math.max(guard.patrolAimTimer, 0.45);
+        if (guard.patrolRouteIndex === 0) setSecurityPostDoorOpen(false);
       }
       guard.activity = 'patrol';
       guard.currentActivityLabel = 'Patroli malam keliling blok, menyinari sudut';
@@ -1849,18 +1881,16 @@
         if (state.securityHired && state.securityNpc) {
           const guardPos = state.securityNpc.mesh.position;
           const leverX = 11.18, leverZ = 9.28;
-          const homeX = 9.10, homeZ = 7.60;
+          const leverRoute = [...SECURITY_POST_EXIT_WAYPOINTS, { x: leverX, z: leverZ }];
 
           if (wantOpen) {
             state.portalManualForceOpen = false;
             state.portalManualTimer = 2.8;
+            setSecurityPostDoorOpen(true);
             const dx = leverX - guardPos.x, dz = leverZ - guardPos.z;
             const dist = Math.hypot(dx, dz);
             if (dist > 0.34) {
-              const spd = 4.2;
-              guardPos.x += (dx / dist) * Math.min(dist, spd * dt);
-              guardPos.z += (dz / dist) * Math.min(dist, spd * dt);
-              state.securityNpc.mesh.rotation.y = Math.atan2(dx, dz);
+              moveSecurityGuardAlongRoute(state.securityNpc, leverRoute, dt, 4.2, 'portal-open');
               state.securityNpc.activity = 'walk';
               state.securityNpc.currentActivityLabel = 'Bergegas Membuka Portal 🚧';
               // Mulai angkat sedikit lebih awal saat satpam sudah hampir menyentuh tuas agar tidak terlambat
@@ -1877,25 +1907,27 @@
             state.securityNpc.activity = 'operate_portal';
             state.securityNpc.currentActivityLabel = 'Menahan Portal Terbuka 🚧';
             state.portalOpenTarget = 1.28;
+            setSecurityPostDoorOpen(true);
           } else if (state.portalCurrentAngle > 0.16) {
             // Satpam menurunkan palang manual terlebih dahulu sampai menutup rapat
             state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
             state.securityNpc.activity = 'operate_portal';
             state.securityNpc.currentActivityLabel = 'Menutup Portal Manual 🚧';
             state.portalOpenTarget = 0;
+            setSecurityPostDoorOpen(true);
           } else {
             state.portalOpenTarget = 0;
-            const dx = homeX - guardPos.x, dz = homeZ - guardPos.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > 0.24) {
-              guardPos.x += (dx / dist) * Math.min(dist, 2.2 * dt);
-              guardPos.z += (dz / dist) * Math.min(dist, 2.2 * dt);
-              state.securityNpc.mesh.rotation.y = Math.atan2(dx, dz);
+            const returnedToPost = moveSecurityGuardAlongRoute(
+              state.securityNpc, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
+            );
+            if (!returnedToPost) {
+              setSecurityPostDoorOpen(true);
               state.securityNpc.activity = 'walk';
               state.securityNpc.currentActivityLabel = 'Kembali ke Pos Security 🛡️';
             } else {
+              setSecurityPostDoorOpen(false);
               state.securityNpc.activity = 'idle';
-              state.securityNpc.mesh.rotation.y = Math.PI * 0.35;
+              state.securityNpc.mesh.rotation.y = Math.PI / 2;
               state.securityNpc.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
             }
           }
@@ -1915,18 +1947,16 @@
         // Portal 2 Otomatis: cepat & presisi dengan LED merah/hijau sejak jauh sebelum penyewa tiba
         state.portalOpenTarget = wantOpen ? 1.35 : 0;
         if (state.securityNpc) {
-          const gPos = state.securityNpc.mesh.position;
-          const hx = 9.10, hz = 7.60;
-          if (Math.hypot(hx - gPos.x, hz - gPos.z) > 0.25) {
-            const dx = hx - gPos.x, dz = hz - gPos.z;
-            const d = Math.hypot(dx, dz);
-            gPos.x += (dx / d) * Math.min(d, 2.1 * dt);
-            gPos.z += (dz / d) * Math.min(d, 2.1 * dt);
-            state.securityNpc.mesh.rotation.y = Math.atan2(dx, dz);
+          const returnedToPost = moveSecurityGuardAlongRoute(
+            state.securityNpc, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.1, 'portal-home'
+          );
+          if (!returnedToPost) {
+            setSecurityPostDoorOpen(true);
             state.securityNpc.activity = 'walk';
           } else {
+            setSecurityPostDoorOpen(false);
             state.securityNpc.activity = 'idle';
-            state.securityNpc.mesh.rotation.y = Math.PI * 0.35;
+            state.securityNpc.mesh.rotation.y = Math.PI / 2;
             state.securityNpc.currentActivityLabel = 'Memantau Portal Otomatis & CCTV 📹';
           }
           animateHuman(state.securityNpc, dt);
@@ -1938,17 +1968,17 @@
 
       if (state.securityNpc && state.portalLevel === 0 && !canPatrol) {
         const guard = state.securityNpc;
-        const dx = 9.1 - guard.mesh.position.x, dz = 7.6 - guard.mesh.position.z;
-        const distance = Math.hypot(dx, dz);
-        if (distance > 0.25) {
-          guard.mesh.position.x += (dx / distance) * Math.min(distance, 2.2 * dt);
-          guard.mesh.position.z += (dz / distance) * Math.min(distance, 2.2 * dt);
-          guard.mesh.rotation.y = Math.atan2(dx, dz);
+        const returnedToPost = moveSecurityGuardAlongRoute(
+          guard, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
+        );
+        if (!returnedToPost) {
+          setSecurityPostDoorOpen(true);
           guard.activity = 'walk';
           guard.currentActivityLabel = 'Kembali ke Pos Security';
         } else {
+          setSecurityPostDoorOpen(false);
           guard.activity = 'idle';
-          guard.mesh.rotation.y = Math.PI * 0.35;
+          guard.mesh.rotation.y = Math.PI / 2;
           guard.currentActivityLabel = 'Berjaga di Pos Security';
         }
         animateHuman(guard, dt);
@@ -2376,8 +2406,49 @@
 
     function syncWeddingTent() {
       const wedding = state.randomEvents?.wedding;
-      if (wedding?.status === 'active' && state.day >= wedding.startDay && state.day < wedding.endDay) createWeddingTentMesh();
-      else removeWeddingTentMesh();
+      if (wedding?.status === 'active' && state.day >= wedding.startDay && state.day < wedding.endDay) {
+        createWeddingTentMesh();
+        syncWeddingGuests(wedding.id);
+      } else {
+        removeWeddingTentMesh();
+        removeWeddingGuests();
+      }
+    }
+
+    function removeWeddingGuests() {
+      state.npcs.filter((npc) => npc.isWeddingGuest).forEach(removeNpcCleanly);
+    }
+
+    function syncWeddingGuests(eventId) {
+      const guestPositions = [
+        [-4.0, -2.25], [-4.0, -1.10], [-4.0, 0.05], [-4.0, 1.20], [-4.0, 2.30],
+        [4.0, -2.25], [4.0, -1.10], [4.0, 0.05], [4.0, 1.20], [4.0, 2.30],
+        [-3.45, 2.45], [-2.20, 2.45], [-1.0, 2.45], [1.0, 2.45], [2.20, 2.45], [3.45, 2.45]
+      ];
+      const currentGuests = state.npcs.filter((npc) => npc.isWeddingGuest);
+      if (currentGuests.length === guestPositions.length && currentGuests.every((npc) => npc.weddingEventId === eventId)) return;
+      removeWeddingGuests();
+
+      const shirts = ['#0f766e', '#2563eb', '#9333ea', '#dc2626', '#ca8a04', '#db2777', '#0891b2', '#4d7c0f'];
+      guestPositions.forEach(([offsetX, offsetZ], index) => {
+        const gender = index % 3 === 0 ? 'F' : 'M';
+        const guest = createRealisticHuman({
+          name: `Tamu Hajatan ${String(index + 1).padStart(2, '0')}`,
+          role: 'Tamu Hajatan',
+          job: 'Tamu acara',
+          gender,
+          shirt: shirts[index % shirts.length],
+          skin: ['#e7b892', '#c98f68', '#f1c7a5', '#a96f4d'][index % 4],
+          hijab: gender === 'F' && index % 2 === 0,
+          activity: 'chat'
+        });
+        guest.isWeddingGuest = true;
+        guest.weddingEventId = eventId;
+        guest.mesh.position.set(WEDDING_PARKING_CENTER.x + offsetX, 0.08, WEDDING_PARKING_CENTER.z + offsetZ);
+        guest.mesh.rotation.y = ((index * 2.399963) % (Math.PI * 2));
+        scene.add(guest.mesh);
+        state.npcs.push(guest);
+      });
     }
 
     function showPremanDemandModal() {
@@ -2439,9 +2510,9 @@
     }
 
     function createWeddingRentalOffer() {
-      const renterName = pick(['Bu Rina', 'Pak Hendra', 'Bu Siti', 'Pak Dedi', 'Bu Nani', 'Pak Arif']);
-      const eventId = `wedding-${state.day}-${Math.floor(Math.random() * 1_000_000)}`;
       const wedding = state.randomEvents.wedding;
+      const renterName = chooseWeddingRenterName(wedding.renterName);
+      const eventId = `wedding-${state.day}-${Math.floor(Math.random() * 1_000_000)}`;
       Object.assign(wedding, {
         id: eventId,
         status: 'offered',

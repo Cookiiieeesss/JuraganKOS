@@ -20,6 +20,7 @@
     const npcPlotCollisionGrid = new Map();
     let securityPostGroup = null;
     let securityPostUpgradeGroup = null;
+    let securityPostDoorPivot = null;
     let securitySandMesh = null;
     let portalGroup = null;
     let portalArmGroup = null;
@@ -486,6 +487,7 @@
           child.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
         } else child.geometry?.dispose();
       }
+      securityPostDoorPivot = null;
       securityRebarMeshes.forEach((mesh) => { mesh.visible = state.securityLevel === 0; });
       if (securitySandMesh) securitySandMesh.visible = state.securityLevel === 0;
 
@@ -516,10 +518,18 @@
         addMesh(new THREE.BoxGeometry(1.42, 0.36, 0.14), plasterMat, -0.45, 2.0, 1.04);
         addMesh(new THREE.BoxGeometry(0.06, 0.76, 1.24), winMat, -0.45, 1.48, 1.04, 0, Math.PI / 2, 0);
         addMesh(new THREE.BoxGeometry(0.95, 0.36, 0.14), plasterMat, 0.72, 2.0, 1.04);
-        addMesh(new THREE.BoxGeometry(0.76, 1.72, 0.06), MAT.woodDark, 0.68, 0.98, 1.04);
         // Meja jaga & kursi
-        addMesh(new THREE.BoxGeometry(0.72, 0.08, 1.45), MAT.wood, 0.65, 0.85, -0.15);
-        addMesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), MAT.steel, 0.12, 0.34, -0.15);
+        addMesh(new THREE.BoxGeometry(0.72, 0.08, 1.05), MAT.wood, 0.65, 0.85, -0.90);
+        addMesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), MAT.steel, 0.12, 0.34, -0.90);
+        // Pintu berengsel dapat dibuka agar Satpam melewati bukaan, bukan menembus dinding.
+        securityPostDoorPivot = new THREE.Group();
+        securityPostDoorPivot.position.set(0.30, 0.12, 1.04);
+        securityPostDoorPivot.userData.npcCollisionIgnore = true;
+        const securityDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.06), MAT.woodDark);
+        securityDoorLeaf.position.set(0.38, 0.86, 0);
+        securityDoorLeaf.castShadow = true;
+        securityPostDoorPivot.add(securityDoorLeaf);
+        securityPostUpgradeGroup.add(securityPostDoorPivot);
         // Atap overhang modern
         addMesh(new THREE.BoxGeometry(3.25, 0.18, 2.95), roofMat, 0, 2.26, 0);
         addMesh(new THREE.BoxGeometry(3.32, 0.08, 3.02), MAT.trimWhite, 0, 2.38, 0);
@@ -557,6 +567,11 @@
         const sirineMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.55 });
         addMesh(new THREE.CylinderGeometry(0.09, 0.12, 0.18, 10), sirineMat, 1.35, 2.50, 1.28);
       }
+    }
+
+    function setSecurityPostDoorOpen(isOpen) {
+      if (!securityPostDoorPivot) return;
+      securityPostDoorPivot.rotation.y = isOpen ? Math.PI / 2 : 0;
     }
 
     function renderPortalGate() {

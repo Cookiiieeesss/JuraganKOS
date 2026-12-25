@@ -186,6 +186,15 @@
     const POS_SECURITY_FRONT_X = 7.6;
     const POS_SECURITY_DELIVERY_X = 10.75;
     const POS_SECURITY_DELIVERY_Z = 8.55;
+    const SECURITY_GUARD_HOME = { x: 7.45, z: 8.05 };
+    const SECURITY_POST_EXIT_WAYPOINTS = [
+      { x: 8.1, z: 8.05 }, { x: 8.5, z: 8.05 }, { x: 8.5, z: 7.8 },
+      { x: 8.7, z: 6.77 }, { x: 9.45, z: 6.77 }
+    ];
+    const SECURITY_POST_RETURN_WAYPOINTS = [
+      { x: 9.45, z: 6.77 }, { x: 8.7, z: 6.77 }, { x: 8.5, z: 7.8 },
+      { x: 8.5, z: 8.05 }, { x: 8.1, z: 8.05 }, SECURITY_GUARD_HOME
+    ];
     const PORTAL_Z = 9.70;
     const PORTAL_ENTRY_STOP_Z = 11.40;
     const PORTAL_EXIT_STOP_Z = 8.40;

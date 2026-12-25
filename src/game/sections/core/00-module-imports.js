@@ -33,6 +33,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
     import { segmentCrossesGatePortal } from '/src/features/traffic/gate-navigation.mjs';
     import { buildOjolSecurityRoute, buildOjolDepartureRoute } from '/src/features/traffic/delivery-route.mjs';
     import { getElapsedGameDays, getOfflineGameMinuteAdvance } from '/src/features/simulation/offline-clock.mjs';
+    import { chooseWeddingRenterName } from '/src/features/events/wedding-renter.mjs';
     import { isRoomDoorwayTransit } from '/src/features/navigation/doorway-clearance.mjs';
     import { createVehicleFootprint, vehicleFootprintIntersectsAabb, vehicleFootprintsOverlap } from '/src/features/traffic/vehicle-collision.mjs';
     import { createSerialOperationQueue } from '/src/features/save/save-support.mjs';

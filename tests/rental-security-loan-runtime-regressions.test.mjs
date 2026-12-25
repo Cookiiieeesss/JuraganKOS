@@ -28,6 +28,19 @@ test('hired security patrol runs from 22:00 through 06:00 and sweeps block corne
   assert.match(clock, /processLoanDay\(newDay\)/);
 });
 
+test('Security stands inside the post and uses its real doorway for patrol and portal work', () => {
+  assert.match(core, /const SECURITY_GUARD_HOME = \{ x: 7\.45, z: 8\.05 \}/);
+  assert.match(people, /guard\.mesh\.position\.set\(SECURITY_GUARD_HOME\.x, 0\.08, SECURITY_GUARD_HOME\.z\)/);
+  assert.ok(people.includes('function moveSecurityGuardAlongRoute('));
+  assert.ok(people.includes('return moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);'));
+  assert.match(people, /const leverRoute = \[\.\.\.SECURITY_POST_EXIT_WAYPOINTS, \{ x: leverX, z: leverZ \}\]/);
+  assert.match(people, /SECURITY_POST_RETURN_WAYPOINTS, dt, 2\.2, 'portal-home'/);
+  assert.match(environment, /securityPostDoorPivot\.userData\.npcCollisionIgnore = true/);
+  assert.match(environment, /function setSecurityPostDoorOpen\(isOpen\)/);
+  assert.match(people, /setSecurityPostDoorOpen\(true\)/);
+  assert.doesNotMatch(people, /const homeX = 9\.10, homeZ = 7\.60/);
+});
+
 test('front alun-alun crossing is clear of the two circled corner light poles', () => {
   assert.match(environment, /\[\[-19\.1, minZ \+ 2\.8\], \[21\.1, minZ \+ 2\.8\]\]\.forEach\(\(\[x, z\]\)/);
   assert.doesNotMatch(environment, /\[-19\.1, maxZ - 2\.8\], \[21\.1, maxZ - 2\.8\]/);
