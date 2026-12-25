@@ -48,7 +48,12 @@ module.exports = async function handler(req, res) {
       transactionStarted = false;
       return sendJson(res, 400, { error: 'Saldo emas pada save tidak valid.' });
     }
-    save.savedAt = new Date().toISOString();
+    const savedAtMs = Date.now();
+    const offlineSinceMs = Date.parse(save.offlineSince || '');
+    save.offlineSince = Number.isFinite(offlineSinceMs) && offlineSinceMs <= savedAtMs + 60_000
+      ? new Date(offlineSinceMs).toISOString()
+      : null;
+    save.savedAt = new Date(savedAtMs).toISOString();
     const googleBonusGranted = playerResult.rows[0].provider === 'google'
       && !playerResult.rows[0].google_bonus_claimed;
     if (googleBonusGranted) save.economy.gold = gold + 5;

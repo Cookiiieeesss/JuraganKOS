@@ -476,6 +476,7 @@
           usedRomanceTenantIds: [...state.randomEvents.usedRomanceTenantIds]
         },
         savedAt: new Date(offlineAnchor || Date.now()).toISOString(),
+        offlineSince: offlineAnchor ? new Date(offlineAnchor).toISOString() : null,
         settings: { ...state.settings },
         accountHistory: Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory.slice(-10) : [],
         economy: {
@@ -1277,7 +1278,7 @@
           ), 0);
         }
 
-        advanceOfflineGameClock(save.savedAt || state.lastSavedAt, Number(save.time?.timeSpeed) || 10);
+        advanceOfflineGameClock(save.offlineSince || save.savedAt || state.lastSavedAt, Number(save.time?.timeSpeed) || 10);
 
         syncWeddingTent();
         if (state.randomEvents.wedding.status === 'offered') {

@@ -77,7 +77,16 @@ test('offline save anchors preserve the hidden start time and selected game spee
   assert.ok(source.includes('const offlineAnchor = hiddenClockStartedAt || menuPauseStartedAt;'));
   assert.ok(source.includes('timeSpeed: offlineAnchor ? offlineSpeed'));
   assert.ok(source.includes('savedAt: new Date(offlineAnchor || Date.now()).toISOString()'));
+  assert.ok(source.includes('offlineSince: offlineAnchor ? new Date(offlineAnchor).toISOString() : null'));
+  assert.ok(source.includes('advanceOfflineGameClock(save.offlineSince || save.savedAt || state.lastSavedAt'));
   assert.ok(source.includes('localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot))'));
+});
+
+test('save API preserves a valid offline anchor while updating the server save timestamp', async () => {
+  const saveApi = await readFile(new URL('../api/save.js', import.meta.url), 'utf8');
+  assert.ok(saveApi.includes("const offlineSinceMs = Date.parse(save.offlineSince || '')"));
+  assert.ok(saveApi.includes('save.offlineSince = Number.isFinite(offlineSinceMs)'));
+  assert.ok(saveApi.includes('save.savedAt = new Date(savedAtMs).toISOString()'));
 });
 
 test('game routes Ojol group updates through Security and keeps tenant replies in the group', async () => {
