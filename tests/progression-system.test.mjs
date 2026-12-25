@@ -31,7 +31,7 @@ test('daily missions rotate while keeping the requested regular goals and reward
   assert.equal(cash2.target, 35_000_000);
   assert.notEqual(day1.find((item) => item.kind === 'rooms').title, day2.find((item) => item.kind === 'rooms').title);
   assert.equal(day1.find((item) => item.kind === 'rent').reward, 250_000);
-  assert.equal(day1.find((item) => item.kind === 'rent').title, 'Collect sewa hari ini');
+  assert.equal(day1.find((item) => item.kind === 'rent').title, 'Collect 1 tagihan sewa');
   assert.equal(day1.find((item) => item.kind === 'rooms').target, 4);
   assert.equal(day1.find((item) => item.kind === 'rooms').reward, 2_000_000);
   assert.equal(day1.find((item) => item.kind === 'upgrade').reward, 500_000);

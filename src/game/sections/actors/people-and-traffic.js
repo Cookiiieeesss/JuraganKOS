@@ -1617,6 +1617,9 @@
       guard.patrolRouteIndex = 0;
       guard.securityRouteId = null;
       guard.securityRouteIndex = 0;
+      guard.securityChaseRouteId = null;
+      guard.securityChaseRoute = [];
+      guard.securityChaseRouteIndex = 0;
       guard.patrolAimIndex = 0;
       guard.patrolAimTimer = 0;
       guard.patrolNightDay = -1;
@@ -1651,6 +1654,56 @@
       }
       const point = route[guard.securityRouteIndex];
       return moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);
+    }
+
+    function updateSecurityThiefPursuit(thief, dt) {
+      const guard = state.securityNpc;
+      if (!state.securityHired || !guard || !thief) return false;
+
+      const routeId = `${thief.id}:${thief.stolenPhase}`;
+      if (guard.securityChaseRouteId !== routeId) {
+        const thiefRoute = (Array.isArray(thief.walkQueue) ? thief.walkQueue : [])
+          .filter((point) => Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.z)))
+          .map((point) => ({ x: Number(point.x), z: Number(point.z) }));
+        if (thief.stolenPhase === 'escape' && thiefRoute.length > 1) thiefRoute.pop();
+        const startsAtPost = Math.hypot(
+          guard.mesh.position.x - SECURITY_GUARD_HOME.x,
+          guard.mesh.position.z - SECURITY_GUARD_HOME.z
+        ) < 3;
+        const postExitRoute = thief.stolenPhase === 'approach' && startsAtPost
+          ? SECURITY_POST_EXIT_WAYPOINTS.map((point) => ({ x: point.x, z: point.z }))
+          : [];
+        guard.securityChaseRouteId = routeId;
+        guard.securityChaseRoute = [...postExitRoute, ...thiefRoute];
+        guard.securityChaseRouteIndex = 0;
+      }
+
+      const route = guard.securityChaseRoute;
+      while (guard.securityChaseRouteIndex < route.length) {
+        const point = route[guard.securityChaseRouteIndex];
+        if (Math.hypot(point.x - guard.mesh.position.x, point.z - guard.mesh.position.z) > 0.3) break;
+        guard.securityChaseRouteIndex += 1;
+      }
+      if (guard.securityChaseRouteIndex < route.length) {
+        const point = route[guard.securityChaseRouteIndex];
+        moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, thief.stolenPhase === 'escape' ? 5.0 : 4.6);
+      } else if (!thief.motoGroup) {
+        const dx = thief.mesh.position.x - guard.mesh.position.x;
+        const dz = thief.mesh.position.z - guard.mesh.position.z;
+        if (Math.hypot(dx, dz) > 0.65) {
+          moveFacilityVisitor(guard, new THREE.Vector3(thief.mesh.position.x, 0.08, thief.mesh.position.z), dt, 4.6);
+        }
+      }
+
+      guard.activity = 'jog';
+      guard.currentActivityLabel = 'Mengejar maling';
+      if (guard.flashlightSpot) {
+        const target = thief.motoGroup || thief.mesh;
+        guard.flashlightSpot.intensity = getDayMinutes(state.gameMinutes) >= 19 * 60 || getDayMinutes(state.gameMinutes) < 6 * 60 ? 14 : 0;
+        guard.flashlightSpot.target.position.set(target.position.x, 0.65, target.position.z);
+      }
+      animateHuman(guard, dt);
+      return true;
     }
 
     function openSecurityCard() {
@@ -1873,16 +1926,27 @@
 
       const hour = getDayMinutes(state.gameMinutes) / 60;
       const nightShift = state.securityHired && state.securityNpc && (hour >= 22 || hour < 6);
-      const canPatrol = nightShift && !wantOpen && state.portalManualTimer <= 0
+      const securityChasing = Boolean(state.securityHired && state.securityNpc && state.activeThief);
+      const canPatrol = nightShift && !securityChasing && !wantOpen && state.portalManualTimer <= 0
         && state.portalCurrentAngle <= 0.16 && !state.portalManualForceOpen;
-      if (canPatrol) {
+      if (securityChasing) {
+        setSecurityPostDoorOpen(true);
+        if (state.portalLevel === 1) {
+          state.portalOpenTarget = 1.28;
+        } else if (state.portalLevel >= 2) {
+          state.portalOpenTarget = 1.35;
+        }
+        updateSecurityThiefPursuit(state.activeThief, dt);
+      } else if (canPatrol) {
         state.portalOpenTarget = 0;
         updateNightSecurityPatrol(state.securityNpc, dt);
       } else if (state.securityNpc?.flashlightSpot) {
         state.securityNpc.flashlightSpot.intensity = 0;
       }
 
-      if (canPatrol) {
+      if (securityChasing) {
+        // Satpam mengikuti rute maling dan membuka akses portal selama pengejaran.
+      } else if (canPatrol) {
         // Patrol mengitari blok; portal tetap tertutup hingga ada kendaraan/tamu yang perlu lewat.
       } else if (state.portalLevel === 1) {
         // Portal 1 Manual: ada mekanisme nyata satpam berjalan ke tuas, mengangkat & menahan palang, lalu menurunkan kembali
@@ -1974,7 +2038,7 @@
         animateHuman(state.securityNpc, dt);
       }
 
-      if (state.securityNpc && state.portalLevel === 0 && !canPatrol) {
+      if (state.securityNpc && state.portalLevel === 0 && !canPatrol && !securityChasing) {
         const guard = state.securityNpc;
         const returnedToPost = moveSecurityGuardAlongRoute(
           guard, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
@@ -2231,10 +2295,18 @@
       const premanStatuses = new Set(['idle', 'offered', 'refused']);
       const validDay = (item, fallback) => Number.isSafeInteger(Number(item)) ? Math.max(0, Math.min(1_000_000, Number(item))) : fallback;
       const validText = (item, max = 100) => typeof item === 'string' ? item.slice(0, max) : '';
+      const weddingStatus = weddingStatuses.has(weddingSource.status) ? weddingSource.status : 'idle';
+      const hasCurrentWeddingSchedule = Number(weddingSource.scheduleVersion) >= 2;
       return {
         wedding: {
-          status: weddingStatuses.has(weddingSource.status) ? weddingSource.status : 'idle',
-          nextCheckDay: validDay(weddingSource.nextCheckDay, state.day + 5),
+          status: weddingStatus,
+          nextCheckDay: validDay(
+            hasCurrentWeddingSchedule || !['idle', 'declined', 'expired', 'complete'].includes(weddingStatus)
+              ? weddingSource.nextCheckDay
+              : NaN,
+            getNextLandRentalOfferDay(state.day)
+          ),
+          scheduleVersion: 2,
           id: validText(weddingSource.id, 80),
           renterName: validText(weddingSource.renterName, 60),
           offerDay: validDay(weddingSource.offerDay, 0),
@@ -2561,7 +2633,7 @@
         showToast('Sewa hajatan diterima: Rp 20.000.000 masuk ke KosBank.', 'success');
       } else {
         wedding.status = 'declined';
-        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || state.day);
+        wedding.nextCheckDay = getNextLandRentalOfferDay(state.day);
         addChatMessage(chat, 'Juragan', 'Maaf, halaman parkir belum bisa disewakan untuk acara kali ini.', 'me');
         addChatMessage(chat, wedding.renterName, 'Baik, Pak/Bu. Terima kasih sudah memberi kabar. Semoga lain waktu ada kesempatan.');
         showToast('Tawaran sewa hajatan ditolak.', 'info');
@@ -2689,20 +2761,15 @@
       const day = Math.max(1, Math.floor(Number(state.day) || 1));
       let changed = false;
       const wedding = events.wedding;
-      if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status)
-        && Number(wedding.nextCheckDay) > day + 7) {
-        wedding.nextCheckDay = getNextLandRentalOfferDay(day);
-        changed = true;
-      }
       if (wedding.status === 'active' && day >= wedding.endDay) {
         wedding.status = 'complete';
         removeWeddingTentMesh();
         addChatMessage(ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`), wedding.renterName || 'Penyewa Hajatan', 'Acara sudah selesai. Halaman parkir sudah kami bersihkan dan kosongkan. Terima kasih, Pak/Bu.');
-        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || day);
+        wedding.nextCheckDay = getNextLandRentalOfferDay(day);
         changed = true;
       } else if (wedding.status === 'offered' && day > wedding.expiresDay) {
         wedding.status = 'expired';
-        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || day);
+        wedding.nextCheckDay = getNextLandRentalOfferDay(day);
         const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
         chat.priority = false;
         addChatMessage(chat, wedding.renterName || 'Penyewa Hajatan', 'Karena belum ada kabar, kami sudah mendapat tempat lain untuk acara. Terima kasih, Pak/Bu.');

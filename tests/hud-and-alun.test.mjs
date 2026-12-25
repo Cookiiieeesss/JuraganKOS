@@ -42,10 +42,10 @@ test('top HUD groups finances, metrics, and controls into a responsive dashboard
   assert.match(indexHtml, /id="hud-metrics"[^>]*hud-metrics/);
   assert.match(indexHtml, /id="hud-top-controls"[^>]*hud-top-controls/);
   assert.match(indexHtml, /#hud-top\s*\{[\s\S]{0,240}display: grid/);
-  assert.match(indexHtml, /@media \(max-width: 640px\)[\s\S]{0,1200}#hud-metrics[\s\S]{0,280}overflow-x: auto/);
+  assert.match(gameStyles, /@media \(max-width: 640px\)[\s\S]{0,1600}#hud-metrics \{[\s\S]{0,280}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)[\s\S]{0,120}overflow: visible/);
   assert.match(indexHtml, /#hud-top #hud-day \{ font-size: 9px; \}/);
   assert.match(indexHtml, /#hud-top #hud-speed-lbl \{ padding: 1px 4px; font-size: 9px; \}/);
-  assert.match(indexHtml, /#hud-top \.hud-wallet-main \.tabular-nums \{ font-size: 11px; \}/);
+  assert.match(indexHtml, /#hud-top \.hud-wallet-main \.tabular-nums \{ font-size: 10px; \}/);
   assert.match(indexHtml, /\.hud-clock-card/);
   assert.match(indexHtml, /\.hud-menu-button/);
 });

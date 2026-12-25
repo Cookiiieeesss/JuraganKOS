@@ -9,9 +9,11 @@ const core = await readFile(new URL('../src/game/sections/core/01-errors-and-lay
 const environment = await readFile(new URL('../src/game/sections/world/environment.js', import.meta.url), 'utf8');
 const kosBlocks = await readFile(new URL('../src/game/sections/world/kos-blocks.js', import.meta.url), 'utf8');
 
-test('land rental is scheduled weekly and no longer depends on a low random offer roll', () => {
+test('land rental uses a randomized post-fortnight schedule and migrates old saves once', () => {
   assert.match(people, /wedding\.nextCheckDay = getNextLandRentalOfferDay\(state\.day\)/);
   assert.match(people, /\['idle', 'declined', 'expired', 'complete'\][\s\S]{0,180}day >= wedding\.nextCheckDay\) \{\s*createWeddingRentalOffer\(\)/);
+  assert.match(people, /weddingSource\.scheduleVersion\) >= 2/);
+  assert.doesNotMatch(people, /wedding\.nextCheckDay = getNextLandRentalOfferDay\(wedding\.offerDay/);
   assert.doesNotMatch(people, /Math\.random\(\) < 0\.28/);
 });
 

@@ -14,8 +14,11 @@ export function calculateMonthlyInstallment(principal, annualRate, months) {
   return Math.ceil(amount * rate / (1 - Math.pow(1 + rate, -count)));
 }
 
-export function getNextLandRentalOfferDay(day) {
-  return Math.max(1, Math.floor(Number(day) || 1)) + 7;
+export function getNextLandRentalOfferDay(day, random = Math.random) {
+  const currentDay = Math.max(1, Math.floor(Number(day) || 1));
+  const sample = Number(random());
+  const normalizedSample = Number.isFinite(sample) ? Math.min(0.999999, Math.max(0, sample)) : 0;
+  return currentDay + 14 + Math.floor(normalizedSample * 7);
 }
 
 export function getLoanScheduleSummary(loan, currentDay) {

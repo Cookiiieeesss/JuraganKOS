@@ -12,9 +12,10 @@ import {
   isUrgentSaleExpired
 } from '../src/features/finance/loan-system.mjs';
 
-test('land rental offers recur no later than seven game days after the previous offer', () => {
-  assert.equal(getNextLandRentalOfferDay(1), 8);
-  assert.equal(getNextLandRentalOfferDay(21), 28);
+test('land rental offers recur on a randomized day after a 14-day cooldown', () => {
+  assert.equal(getNextLandRentalOfferDay(1, () => 0), 15);
+  assert.equal(getNextLandRentalOfferDay(21, () => 0.999999), 41);
+  assert.equal(getNextLandRentalOfferDay(21, () => 0.5), 38);
 });
 
 test('bank loan schedule starts 30 days after receipt and reports remaining payments and maturity date', () => {

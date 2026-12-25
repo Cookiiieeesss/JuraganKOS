@@ -368,16 +368,16 @@
         grid-row: 1;
         align-self: stretch;
         width: 100%;
-        max-width: 230px;
+        max-width: none;
         padding: 0;
         gap: 2px;
       }
       #hud-top .hud-wallet-main {
         align-self: stretch;
         flex: 1 1 auto;
-        width: min(100%, 220px);
+        width: 100%;
         min-width: 0;
-        max-width: 220px;
+        max-width: none;
         height: auto;
         min-height: 38px;
         max-height: none;
@@ -387,22 +387,25 @@
         overflow: hidden;
       }
       #hud-top .hud-wallet-main > span:first-child { width: 22px; height: 22px; flex-basis: 22px; }
+      #hud-top .hud-wallet-main .leading-tight { min-width: 0; flex: 1 1 auto; }
       #hud-metrics {
         grid-column: 1 / -1;
         grid-row: 2;
         width: 100%;
-        justify-content: flex-start;
-        overflow-x: auto;
-        padding: 1px 0 3px;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 5px;
+        overflow: visible;
+        padding: 1px 0 2px;
       }
-      #hud-top .hud-stat { flex: 0 0 var(--hud-stat-card-width); height: 38px; min-height: 38px; max-height: 38px; padding: 5px 7px; border-radius: 10px; }
+      #hud-top .hud-stat { flex: initial; width: auto; min-width: 0; max-width: none; height: 38px; min-height: 38px; max-height: 38px; padding: 5px 6px; gap: 5px; border-radius: 10px; }
       #hud-metrics > button:not(#hud-promo-pill),
-      #hud-metrics > div.hud-stat:not(#hud-promo-pill) { min-height: 38px; }
+      #hud-metrics > div.hud-stat:not(#hud-promo-pill) { min-width: 0; min-height: 38px; }
       #hud-top .hud-stat > span:first-child,
       #hud-top .hud-stat > svg,
-      #hud-top .hud-stat > img { width: 23px; height: 23px; flex-basis: 23px; }
+      #hud-top .hud-stat > img { width: 21px; height: 21px; flex-basis: 21px; padding: 2px; }
+      #hud-promo-pill { display: none; }
       .hud-top-controls { grid-column: 2; grid-row: 1; gap: 5px; }
       #hud-top .hud-clock-card { width: 128px; min-width: 0; padding: 5px 6px; }
       #hud-top .hud-clock-card > div:first-child { gap: 3px; }
@@ -431,12 +434,29 @@
         justify-content: center;
       }
       #hud-bottom > div:last-child {
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: minmax(0, 0.82fr) repeat(2, minmax(0, 1fr));
+        gap: 5px;
       }
+      #hud-bottom > div:last-child > button {
+        width: 100%;
+        min-width: 0;
+        min-height: 38px;
+        justify-content: center;
+        gap: 4px;
+        padding: 7px 4px;
+        font-size: clamp(9px, 2.7vw, 11px);
+        white-space: nowrap;
+      }
+      #hud-bottom > div:last-child > button > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+      #hud-bottom > div:first-child > .hud-pill { width: fit-content; max-width: 100%; }
+      #hud-bottom .blk-btn { padding-left: 8px; padding-right: 8px; }
     }
     @media (max-width: 380px) {
-      #hud-top .hud-wallet-main .tabular-nums { font-size: 11px; }
+      #hud-top .hud-wallet-main .tabular-nums { font-size: 10px; }
       #hud-top .hud-wallet-main > span:first-child { width: 20px; height: 20px; flex-basis: 20px; }
+      #hud-top .hud-clock-card { width: 116px; }
+      #hud-top .hud-menu-button { width: 30px; }
     }
     /* Area mini-game kerja ramah sentuhan cepat di mobile */
     .work-canvas {
