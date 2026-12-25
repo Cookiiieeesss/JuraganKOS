@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const people = await readFile(new URL('../src/game/sections/actors/people-and-traffic.js', import.meta.url), 'utf8');
+const phone = await readFile(new URL('../src/game/sections/ui/hud-and-phone.js', import.meta.url), 'utf8');
+const clock = await readFile(new URL('../src/game/sections/runtime/animation-loop.js', import.meta.url), 'utf8');
+const core = await readFile(new URL('../src/game/sections/core/01-errors-and-layout.js', import.meta.url), 'utf8');
+
+test('land rental is scheduled weekly and no longer depends on a low random offer roll', () => {
+  assert.match(people, /wedding\.nextCheckDay = getNextLandRentalOfferDay\(state\.day\)/);
+  assert.match(people, /\['idle', 'declined', 'expired', 'complete'\][\s\S]{0,180}day >= wedding\.nextCheckDay\) \{\s*createWeddingRentalOffer\(\)/);
+  assert.doesNotMatch(people, /Math\.random\(\) < 0\.28/);
+});
+
+test('security incidents use a separate operations group once the security post exists', () => {
+  assert.match(people, /id: 'security-reports'[\s\S]{0,150}name: 'Laporan Keamanan Kos', isGroup: true/);
+  assert.match(people, /function addSecurityReportMessage\([\s\S]{0,520}state\.securityLevel <= 0[\s\S]{0,150}addGroupMessage/);
+  assert.match(people, /addSecurityReportMessage\(state\.securityNpc\?\.name \|\| 'Pak Slamet \(Penjaga\)', report, `theft:/);
+});
+
+test('hired security patrol runs from 22:00 through 06:00 and sweeps block corners', () => {
+  assert.match(people, /const nightShift = state\.securityHired && state\.securityNpc && \(hour >= 22 \|\| hour < 6\)/);
+  assert.match(people, /const scanPoints = activeBlocks\.flatMap\(\(block\) => \[/);
+  assert.match(people, /guard\.flashlightSpot\.target\.position\.set\(tx, 0\.65, tz\)/);
+  assert.match(clock, /processLoanDay\(newDay\)/);
+});
+
+test('loan UI shows remaining tenor, payment count, and calendar maturity date', () => {
+  assert.match(core, /const DAYS_PER_MONTH = 30/);
+  assert.match(people, /nextDueDay: state\.day \+ DAYS_PER_MONTH/);
+  assert.match(phone, /Sisa tenor \$\{getLoanScheduleSummary\(loan, state\.day\)\.remainingMonths\} bulan/);
+  assert.match(phone, /\$\{getLoanScheduleSummary\(loan, state\.day\)\.remainingPayments\} kali pembayaran lagi/);
+  assert.match(phone, /Pinjaman akan selesai pada Bulan ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityMonth\}, Hari ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityDayOfMonth\}/);
+  assert.match(phone, /Angsuran pertama jatuh tempo 30 hari setelah pencairan/);
+});

@@ -3,6 +3,7 @@ const { Pool } = require('pg');
 
 const SESSION_COOKIE = 'jk_session';
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+const SUPPORTER_BILLBOARD_EMAIL = 'rfqy.adtyaa@gmail.com';
 
 function getDatabaseSslOptions() {
   const ca = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n').trim();
@@ -213,6 +214,8 @@ function publicPlayer(row, isNewAccount = false) {
     name: row.display_name,
     save: row.save,
     savedAt: row.save?.savedAt || null,
+    supporterBillboardEligible: row.provider === 'google'
+      && String(row.email || '').trim().toLowerCase() === SUPPORTER_BILLBOARD_EMAIL,
     isNewAccount
   };
 }

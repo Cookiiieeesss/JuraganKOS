@@ -12,21 +12,21 @@ test('Ojol route follows the road to the gate opening, turns to Pos Security, an
     gateCenterX: 15,
     portalZ: 9.7,
     roadZ: 18.25,
-    deliveryX: 9.8,
-    deliveryZ: 8.72,
+    deliveryX: 10.75,
+    deliveryZ: 8.55,
     approachOffset: 1.7
   });
   assert.equal(route.length, 4);
   assert.deepEqual(route[0], { x: 15, z: 18.25 });
   assert.equal(Math.abs(route[1].z - 11.4) < 1e-9, true);
   assert.deepEqual(route.slice(2), [
-    { x: 15, z: 8.72 },
-    { x: 9.8, z: 8.72 }
+    { x: 15, z: 8.55 },
+    { x: 10.75, z: 8.55 }
   ]);
   assert.equal(pathCrossesGatePortal({ x: -48, z: 18.25 }, route, 9.7, 15, 3.0), true);
   const returnRoute = buildOjolReturnRoute(route, -48, 18.25);
   assert.equal(returnRoute.length, 4);
-  assert.deepEqual(returnRoute[0], { x: 15, z: 8.72 });
+  assert.deepEqual(returnRoute[0], { x: 15, z: 8.55 });
   assert.equal(Math.abs(returnRoute[1].z - 11.4) < 1e-9, true);
   assert.deepEqual(returnRoute.slice(2), [{ x: 15, z: 18.25 }, { x: -48, z: 18.25 }]);
 });
@@ -36,16 +36,16 @@ test('Ojol clearance path keeps vehicle footprint inside the gate opening and cl
     gateCenterX: 15,
     portalZ: 9.7,
     roadZ: 18.25,
-    deliveryX: 9.8,
-    deliveryZ: 8.72,
+    deliveryX: 10.75,
+    deliveryZ: 8.55,
     approachOffset: 1.7
   });
   const obstacles = [
     { minX: 10.86, maxX: 11.54, minZ: 9.36, maxZ: 10.04 },
     { minX: 18.46, maxX: 19.14, minZ: 9.36, maxZ: 10.04 },
-    { minX: -21.2, maxX: 7.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: -21.2, maxX: 11.2, minZ: 9.54, maxZ: 9.86 },
     { minX: 18.8, maxX: 23.2, minZ: 9.54, maxZ: 9.86 },
-    { minX: 6.3, maxX: 8.9, minZ: 5.6, maxZ: 8.0 }
+    { minX: 6.7, maxX: 9.3, minZ: 6.2, maxZ: 8.55 }
   ];
   const points = [{ x: -48, z: 18.25 }, ...route];
   for (let segment = 1; segment < points.length; segment += 1) {
@@ -59,10 +59,27 @@ test('Ojol clearance path keeps vehicle footprint inside the gate opening and cl
       const t = distance ? Math.min(1, step * 0.12 / distance) : 1;
       const footprint = createVehicleFootprint(from.x + dx * t, from.z + dz * t, yaw);
       for (const obstacle of obstacles) {
-        assert.equal(vehicleFootprintIntersectsAabb(footprint, obstacle, 0.04), false);
+        assert.equal(vehicleFootprintIntersectsAabb(footprint, obstacle, 0.08), false);
       }
     }
   }
+});
+
+test('Ojol clearance change fixes a reproduced gate-pillar collision and removes dark gate leaves', async () => {
+  const oldLeftPillar = { minX: 10.86, maxX: 11.54, minZ: 9.36, maxZ: 10.04 };
+  assert.equal(vehicleFootprintIntersectsAabb(createVehicleFootprint(12.4, 8.72, -Math.PI / 2), oldLeftPillar, 0.08), true);
+  assert.equal(vehicleFootprintIntersectsAabb(createVehicleFootprint(12.4, 8.55, -Math.PI / 2), oldLeftPillar, 0.08), false);
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('const POS_SECURITY_DELIVERY_Z = 8.55;'));
+  assert.ok(source.includes('securityPostGroup.position.set(8.0, 0.04, 7.45)'));
+  assert.doesNotMatch(source, /gLeafL|gLeafR/);
+});
+
+test('phone application and chat labels use the requested Wassap name', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.match(source, /<span class="text-xs font-bold text-white">Wassap<\/span>/);
+  assert.match(source, /<h2 class="text-xl font-medium tracking-tight">Wassap<\/h2>/);
+  assert.doesNotMatch(source, /<span class="text-xs font-bold text-white">WhatsApp<\/span>/);
 });
 
 test('offline time uses the game speed and resolves every crossed calendar day', () => {
@@ -107,6 +124,18 @@ test('cash collect toast is two seconds and new games open the HUD guide', async
   assert.match(html, /Tombol utama/);
 });
 
+test('HUD exposes one collect-all rent action and routes it through the existing single-transaction handler', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(html, /id="hud-collect-all-rent"/);
+  assert.match(html, /id="hud-rent-bill-count"/);
+  assert.match(html, /id="hud-rent-bill-total"/);
+  assert.ok(source.includes("document.getElementById('hud-collect-all-rent')?.addEventListener('click', () => collectPendingRent())"));
+  assert.ok(source.includes("collectAllRentButton.classList.toggle('hidden', pendingRentCount === 0)"));
+  assert.ok(source.includes('const pendingRentTotal = getPendingRentTotal();'));
+  assert.ok(source.includes('state.pendingRentBills = roomLabel'));
+  assert.ok(source.includes("recordTransaction(total, `Collect Tagihan Sewa Harian ${scopeLabel}"));
+});
+
 test('ranking score excludes the original 25 million cash and uses the persisted current balance', async () => {
   const { combined: source } = await loadGameSource();
   const rankingApi = await readFile(new URL('../api/ranking.js', import.meta.url), 'utf8');
@@ -124,11 +153,13 @@ test('saved UI uses a plain saved status, and new applicants unread count clears
   assert.match(source, /state\.applicantsUnread = state\.phoneOpen && state\.phoneApp === 'pencari' \? 0 : state\.applicants\.length/);
 });
 
-test('wedding land offer is a persisted priority chat and front gate wall has an open security access', async () => {
+test('wedding land offer is a persisted priority chat and front fence meets the gate pillar', async () => {
   const { combined: source } = await loadGameSource();
   assert.ok(source.includes('chat.priority = true;'));
   assert.ok(source.includes('{ priority: true }'));
   assert.ok(source.includes('priority: Boolean(c.priority)'));
-  assert.ok(source.includes('new THREE.BoxGeometry(28.4, wallBaseH, 0.32)'));
-  assert.ok(source.includes('for (let px = -20.5; px <= 6.5; px += 4.5)'));
+  assert.ok(source.includes('new THREE.BoxGeometry(32.4, wallBaseH, 0.32)'));
+  assert.ok(source.includes('fWallL.position.set(-5.0, wallBaseH / 2, 9.7)'));
+  assert.ok(source.includes('for (let px = -20.5; px <= 10.5; px += 4.5)'));
+  assert.ok(source.includes('const POS_SECURITY_DELIVERY_X = 10.75;'));
 });

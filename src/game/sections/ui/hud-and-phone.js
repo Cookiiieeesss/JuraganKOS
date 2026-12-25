@@ -13,11 +13,12 @@
       const topH = topEl && !topEl.classList.contains('hidden')
         ? Math.ceil(Math.max(
           topEl.getBoundingClientRect().bottom,
-          document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0
+          document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
+          document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
         ) + 8)
         : 76;
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
-      const topSafe = Math.max(54, Math.min(260, topH));
+      const topSafe = Math.max(54, Math.min(360, topH));
       const botSafe = Math.max(54, Math.min(200, botH));
       document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
       document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
@@ -122,6 +123,21 @@
       if (monthlyTaxEl) monthlyTaxEl.textContent = 'Rp ' + fmtRp(monthlyTaxDue);
       const totalDebtEl = document.getElementById('hud-total-debt');
       if (totalDebtEl) totalDebtEl.textContent = 'Rp ' + fmtRp(getTotalOutstandingDebt());
+      const collectAllRentButton = document.getElementById('hud-collect-all-rent');
+      const pendingRentCount = state.pendingRentBills.length;
+      const pendingRentTotal = getPendingRentTotal();
+      if (collectAllRentButton) {
+        collectAllRentButton.classList.toggle('hidden', pendingRentCount === 0);
+        collectAllRentButton.disabled = pendingRentCount === 0;
+        collectAllRentButton.setAttribute(
+          'aria-label',
+          `Kolek semua ${pendingRentCount} tagihan kos, total Rp ${fmtRp(pendingRentTotal)}`
+        );
+        const countEl = document.getElementById('hud-rent-bill-count');
+        const totalEl = document.getElementById('hud-rent-bill-total');
+        if (countEl) countEl.textContent = `(${pendingRentCount})`;
+        if (totalEl) totalEl.textContent = `Rp ${fmtRp(pendingRentTotal)}`;
+      }
       const dEl = document.getElementById('hud-day');
       if (dEl) dEl.textContent = `Bln ${state.month} • Hr ${state.dayOfMonth}`;
       const cEl = document.getElementById('hud-clock');
@@ -199,7 +215,11 @@
       if (!layer) return;
       const topEl = document.getElementById('hud-top');
       const botEl = document.getElementById('hud-bottom');
-      const minY = (topEl ? topEl.getBoundingClientRect().bottom : 60) + 26;
+      const minY = Math.max(
+        topEl ? topEl.getBoundingClientRect().bottom : 60,
+        document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
+        document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
+      ) + 10;
       const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
 
       const pendingByRoom = new Map();
@@ -333,14 +353,14 @@
           hd.textContent = 'Tegur agar pasangan keluar & minta maaf di WA, atau Usir.';
         } else if (rm.cleaningActive) {
           ht.textContent = `🗑️ Sampah diangkut ke Trash Center Blok ${rm.blockId}`;
-          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok. Anda tetap bisa mengirim teguran umum via WhatsApp.`;
+          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok. Anda tetap bisa mengirim teguran umum via Wassap.`;
         } else {
           if (rm.trashPiles.length > 0) {
             ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
             hd.textContent = 'Tegur agar penghuni menyapu bersih semua sampah sekarang, atau Usir.';
           } else {
             ht.textContent = '💬 Tegur Penyewa';
-            hd.textContent = 'Kirim pengingat umum tentang kebersihan dan ketertiban melalui WhatsApp.';
+            hd.textContent = 'Kirim pengingat umum tentang kebersihan dan ketertiban melalui Wassap.';
           }
         }
         const warnButton = document.getElementById('npc-warn-btn');
@@ -505,6 +525,15 @@
       const bankInstallment = calculateMonthlyInstallment(amount, bankRate, bankMonths);
       const bankTotalRepayment = bankInstallment * bankMonths;
       const pinjolTerms = createPinjolTerms(amount, tenorDays);
+      const bankPreviewSchedule = getLoanScheduleSummary({
+        provider: 'bank', createdDay: state.day, nextDueDay: state.day + DAYS_PER_MONTH,
+        intervalDays: DAYS_PER_MONTH, installmentsRemaining: bankMonths
+      }, state.day);
+      const pinjolPreviewSchedule = getLoanScheduleSummary({
+        provider: 'pinjol', createdDay: state.day,
+        nextDueDay: state.day + Math.min(tenorDays, pinjolTerms.intervalDays),
+        intervalDays: pinjolTerms.intervalDays, installmentsRemaining: pinjolTerms.installmentCount
+      }, state.day);
       root.innerHTML = `
         <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br ${isBank ? 'from-slate-900 via-blue-950 to-slate-900' : 'from-slate-950 via-rose-950 to-slate-900'} p-3 space-y-3 text-xs">
           <header class="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
@@ -538,10 +567,11 @@
                 Suku bunga game: BI Rate 6,25% + margin ${secured ? '3%' : '8%'} = <b class="text-sky-200">${(bankRate * 100).toFixed(2)}% efektif/tahun</b>.<br>
                 Angsuran perkiraan: <b class="text-amber-200">Rp ${fmtRp(bankInstallment)}/bulan</b>.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(bankTotalRepayment)}</b> selama ${bankMonths} bulan.<br>
+                Angsuran pertama jatuh tempo 30 hari setelah pencairan. Estimasi lunas: <b class="text-sky-200">Bulan ke-${bankPreviewSchedule.maturityMonth}, Hari ke-${bankPreviewSchedule.maturityDayOfMonth}</b> (${bankMonths} kali pembayaran).<br>
                 ${secured ? `Agunan tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}; kebutuhan agunan Rp ${fmtRp(Math.ceil(amount * 1.25))}.` : 'Pinjaman tanpa agunan.'}
               </div>
               <button id="bank-loan-apply" class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
-              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat WhatsApp mulai H-7.</div>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat Wassap mulai H-7.</div>
             </section>` : `
             <section class="rounded-2xl border border-rose-300/25 bg-slate-900/90 p-3 space-y-2.5">
               <div class="font-extrabold text-white">Ajukan pinjaman Dana Kilat</div>
@@ -553,10 +583,11 @@
               </label>
               <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(pinjolTerms?.totalPayment || 0)}</b>.<br>
-                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> &#215; ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.
+                Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> &#215; ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.<br>
+                Estimasi lunas: <b class="text-rose-200">Bulan ke-${pinjolPreviewSchedule.maturityMonth}, Hari ke-${pinjolPreviewSchedule.maturityDayOfMonth}</b> (${pinjolTerms?.installmentCount || 0} kali pembayaran).
               </div>
               <button id="pinjol-loan-apply" class="game-btn w-full rounded-xl bg-rose-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
-              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat WhatsApp mulai H-14.</div>
+              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat Wassap mulai H-14.</div>
             </section>`}
           <section class="space-y-2">
             <div class="font-extrabold text-white">Riwayat pinjaman</div>
@@ -564,6 +595,7 @@
               <article class="rounded-xl border border-white/10 bg-slate-950/70 p-2.5 space-y-1">
                 <div class="flex justify-between gap-2"><b class="text-white">Rp ${fmtRp(loan.principal)} • ${loan.id}</b><span class="text-[9px] ${loan.closed ? 'text-emerald-300' : loan.defaulted ? 'text-rose-300' : 'text-amber-200'}">${loan.closed ? 'Lunas' : loan.defaulted ? 'Default' : 'Aktif'}</span></div>
                 <div class="text-[10px] text-slate-300">Sisa pokok Rp ${fmtRp(loan.balance)} • Angsuran Rp ${fmtRp(loan.installmentAmount)} • Jatuh tempo Hari ${loan.nextDueDay || '-'}</div>
+                ${!loan.closed && !loan.defaulted ? `<div class="text-[10px] text-sky-200">Sisa tenor ${getLoanScheduleSummary(loan, state.day).remainingMonths} bulan; ${getLoanScheduleSummary(loan, state.day).remainingPayments} kali pembayaran lagi.</div><div class="text-[10px] text-emerald-200">Pinjaman akan selesai pada Bulan ke-${getLoanScheduleSummary(loan, state.day).maturityMonth}, Hari ke-${getLoanScheduleSummary(loan, state.day).maturityDayOfMonth}.</div>` : ''}
                 ${loan.missedInstallments ? `<div class="text-[9px] text-rose-300">Angsuran terlewat ${loan.missedInstallments}/3</div>` : ''}
                 ${loan.defaulted && !loan.closed && loan.balance > 0 ? `<button data-settle-loan="${loan.id}" class="mt-1 rounded-lg bg-amber-300 px-2 py-1 text-[9px] font-black text-slate-950">Lunasi sisa Rp ${fmtRp(loan.balance + (loan.interestRemaining || 0))}</button>` : ''}
               </article>`).join('') : `<div class="rounded-xl bg-slate-950/65 p-3 text-center text-[10px] text-slate-400">Belum ada pinjaman ${isBank ? 'bank' : 'pinjol'}.</div>`}
@@ -619,7 +651,7 @@
               </button>
               <button data-app="wassap" class="ph-app relative rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-600 flex items-center justify-center text-2xl shadow-lg">💬</div>
-                <span class="text-xs font-bold text-white">WhatsApp</span>
+                <span class="text-xs font-bold text-white">Wassap</span>
                 ${unreadWA > 0 ? `<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">${unreadWA}</span>` : ''}
               </button>
               <button data-app="bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
@@ -827,7 +859,7 @@
             <div class="flex-1 min-h-0 flex flex-col bg-white text-[#111b21]">
               <header class="shrink-0 bg-[#075e54] text-white shadow-sm">
                 <div class="h-14 px-4 flex items-center justify-between">
-                  <h2 class="text-xl font-medium tracking-tight">WhatsApp</h2>
+                  <h2 class="text-xl font-medium tracking-tight">Wassap</h2>
                   <div class="flex items-center gap-4 text-xl">
                     <button id="wa-search-toggle" class="game-btn hover:opacity-80" aria-label="Cari chat">⌕</button>
                     <span aria-hidden="true">⋮</span>

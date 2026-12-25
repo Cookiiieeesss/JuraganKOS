@@ -153,6 +153,40 @@
       letter-spacing: 0.035em;
       white-space: nowrap;
     }
+    .hud-collect-all-rent {
+      position: absolute;
+      top: calc(100% + 68px);
+      left: 8px;
+      z-index: 1;
+      pointer-events: auto;
+      width: min(560px, calc(100vw - 40px));
+      min-height: 36px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 12px;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      border-radius: 12px;
+      background: linear-gradient(110deg, rgba(6, 78, 59, 0.97), rgba(15, 118, 110, 0.96));
+      color: #ecfdf5;
+      box-shadow: 0 8px 22px rgba(2, 44, 34, 0.36), inset 0 1px rgba(255, 255, 255, 0.1);
+      font-size: 11px;
+      font-weight: 850;
+      text-align: left;
+    }
+    .hud-collect-all-rent:not(.hidden) { display: flex; }
+    .hud-collect-all-rent:hover { border-color: rgba(167, 243, 208, 0.7); filter: brightness(1.08); }
+    .hud-collect-all-rent:focus-visible { outline: 2px solid #a7f3d0; outline-offset: 2px; }
+    .hud-collect-all-rent:active { transform: scale(0.985); }
+    @media (max-width: 640px) {
+      .hud-collect-all-rent {
+        top: calc(100% + 60px);
+        width: calc(100vw - 40px);
+        min-height: 34px;
+        padding: 6px 9px;
+        font-size: 10px;
+      }
+    }
     #hud-monthly-payment,
     #hud-total-debt,
     #hud-tax-due {

@@ -1305,9 +1305,10 @@
         nextDueDay: state.day + DAYS_PER_MONTH, missedInstallments: 0, remindersSent: [],
         collateralValue, createdDay: state.day, closed: false, defaulted: false
       };
+      const schedule = getLoanScheduleSummary(loan, state.day);
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjaman KosBank ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Jatuh tempo pertama Hari ${loan.nextDueDay}.`, `loan:${loan.id}:created`);
+      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Pembayaran pertama jatuh tempo 30 hari setelah pencairan, pada Hari ${loan.nextDueDay}. Estimasi lunas Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth} (${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
       showToast(`Pinjaman bank cair Rp ${fmtRp(amount)}. Angsuran pertama Hari ${loan.nextDueDay}.`, 'success');
@@ -1334,9 +1335,10 @@
         missedInstallments: 0, remindersSent: [], collateralValue: 0,
         createdDay: state.day, closed: false, defaulted: false
       };
+      const schedule = getLoanScheduleSummary(loan, state.day);
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjol Dana Kilat ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}.`, `loan:${loan.id}:created`);
+      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}. Estimasi lunas Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth} (${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
       showToast(`Pinjol cair Rp ${fmtRp(amount)}. Total biaya Rp ${fmtRp(terms.totalInterest)}.`, 'success');
@@ -1808,12 +1810,16 @@
       // Deteksi jauh lebih awal agar portal SUDAH terbuka sebelum penyewa/tamu tiba di depan palang!
       let wantOpen = false;
       let waitingAtClosedManual = false;
+      let foodCourierLeavingThroughManualPortal = false;
       for (let i = 0; i < state.npcs.length; i++) {
         const n = state.npcs[i];
         if (n.isThief) continue;
         if (!(n.isTenant || n.isGuest || n.isFoodCourier || n.evicting || n.leaving)) continue;
         const pos = n.motoGroup ? n.motoGroup.position : n.mesh.position;
         const crossing = pathWillCrossPortal(n, pos);
+        if (n.isFoodCourier && n.deliveryPhase === 'leaving' && crossing) {
+          foodCourierLeavingThroughManualPortal = true;
+        }
         const approachingFromRoad = crossing && pos.z >= 9.0 && pos.z <= 20.5 && pos.x >= -14.0 && pos.x <= 22.0;
         const approachingFromInside = crossing && pos.z >= 0.5 && pos.z <= 10.5 && Math.abs(pos.x - GATE_CENTER_X) <= 18.0;
         const nearGateThreshold = Math.abs(pos.x - GATE_CENTER_X) < 6.0 && pos.z > 6.5 && pos.z < 13.8;
@@ -1822,7 +1828,6 @@
           if (state.portalLevel === 1 && !state.securityHired && !state.portalManualForceOpen && nearGateThreshold) {
             waitingAtClosedManual = true;
           }
-          break;
         }
       }
 
@@ -1897,8 +1902,10 @@
           animateHuman(state.securityNpc, dt);
         } else {
           // Portal manual tanpa satpam: dikontrol manual oleh juragan dari panel Pos Security
-          state.portalOpenTarget = state.portalManualForceOpen ? 1.28 : 0;
-          if (waitingAtClosedManual && state.simSeconds >= (state.portalWaitToastAt || 0)) {
+          // Ojol yang sudah selesai mengantar membuka palang untuk dirinya saat keluar,
+          // supaya tidak tertinggal atau menumpuk ketika tidak ada satpam yang di-hire.
+          state.portalOpenTarget = state.portalManualForceOpen || foodCourierLeavingThroughManualPortal ? 1.28 : 0;
+          if (waitingAtClosedManual && !foodCourierLeavingThroughManualPortal && state.simSeconds >= (state.portalWaitToastAt || 0)) {
             state.portalWaitToastAt = state.simSeconds + 18;
             showToast('🚧 Ada penyewa menunggu di Portal Manual! Buka di Pos Security atau Hire Security.', 'warn');
             audio.wa();
@@ -1998,7 +2005,7 @@
         if (/^(?:kak, aku|hai kak)/i.test(text)) return text;
         return `${pick(['Kak, aku mau mengingatkan ya:', 'Hai Kak, aku kasih info dulu ya:'])} ${text}`;
       }
-      if (chat.id === 'group' && (sender.includes('Pak Slamet') || sender === 'Pos Security' || sender === state.securityNpc?.name)) {
+      if (['group', 'security-reports'].includes(chat.id) && (sender.includes('Pak Slamet') || sender === 'Pos Security' || sender === state.securityNpc?.name)) {
         return naturalizeGuardWhatsAppText(text);
       }
       const groupTenantName = chat.id === 'group' ? sender.replace(/\s+\([A-E]\d{2}\)$/, '') : '';
@@ -2127,6 +2134,22 @@
     function addGroupMessage(sender, text, from = 'them', sourceEventId = null, options = {}) {
       const grp = state.chats.find((c) => c.id === 'group');
       if (grp) addChatMessage(grp, sender, text, from, sourceEventId, options);
+    }
+
+    function addSecurityReportMessage(sender, text, sourceEventId) {
+      if (state.securityLevel <= 0) {
+        addGroupMessage(sender, text, 'them', sourceEventId);
+        return;
+      }
+      let chat = state.chats.find((item) => item.id === 'security-reports');
+      if (!chat) {
+        chat = {
+          id: 'security-reports', contactId: 'security-reports', category: 'operations',
+          name: 'Laporan Keamanan Kos', isGroup: true, unread: 0, avatar: '', messages: []
+        };
+        state.chats.push(chat);
+      }
+      addChatMessage(chat, sender, text, 'them', sourceEventId);
     }
 
     function ensurePrivateChat(npc) {
@@ -2428,6 +2451,7 @@
         startDay: 0,
         endDay: 0
       });
+      wedding.nextCheckDay = getNextLandRentalOfferDay(state.day);
       const chat = ensureRandomEventChat('wedding-rental', `${renterName} · Sewa Hajatan`);
       chat.priority = true;
       addChatMessage(
@@ -2458,7 +2482,7 @@
         showToast('Sewa hajatan diterima: Rp 20.000.000 masuk ke KosBank.', 'success');
       } else {
         wedding.status = 'declined';
-        wedding.nextCheckDay = state.day + Math.floor(rand(8, 15));
+        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || state.day);
         addChatMessage(chat, 'Juragan', 'Maaf, halaman parkir belum bisa disewakan untuk acara kali ini.', 'me');
         addChatMessage(chat, wedding.renterName, 'Baik, Pak/Bu. Terima kasih sudah memberi kabar. Semoga lain waktu ada kesempatan.');
         showToast('Tawaran sewa hajatan ditolak.', 'info');
@@ -2586,22 +2610,26 @@
       const day = Math.max(1, Math.floor(Number(state.day) || 1));
       let changed = false;
       const wedding = events.wedding;
+      if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status)
+        && Number(wedding.nextCheckDay) > day + 7) {
+        wedding.nextCheckDay = getNextLandRentalOfferDay(day);
+        changed = true;
+      }
       if (wedding.status === 'active' && day >= wedding.endDay) {
         wedding.status = 'complete';
         removeWeddingTentMesh();
         addChatMessage(ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`), wedding.renterName || 'Penyewa Hajatan', 'Acara sudah selesai. Halaman parkir sudah kami bersihkan dan kosongkan. Terima kasih, Pak/Bu.');
-        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
+        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || day);
         changed = true;
       } else if (wedding.status === 'offered' && day > wedding.expiresDay) {
         wedding.status = 'expired';
-        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
+        wedding.nextCheckDay = getNextLandRentalOfferDay(wedding.offerDay || day);
         const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
         chat.priority = false;
         addChatMessage(chat, wedding.renterName || 'Penyewa Hajatan', 'Karena belum ada kabar, kami sudah mendapat tempat lain untuk acara. Terima kasih, Pak/Bu.');
         changed = true;
       } else if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status) && day >= wedding.nextCheckDay) {
-        wedding.nextCheckDay = day + Math.floor(rand(8, 15));
-        if (Math.random() < 0.28) createWeddingRentalOffer();
+        createWeddingRentalOffer();
         changed = true;
       }
 
@@ -3105,6 +3133,22 @@
       delivery.packageMesh = null;
     }
 
+    function finishFoodDeliveryIfResolved(delivery) {
+      if (!delivery || !delivery.tenantCollected || delivery.courierNpc) return false;
+      removeFoodParcel(delivery);
+      if (state.activeFoodDelivery === delivery) state.activeFoodDelivery = null;
+      return true;
+    }
+
+    function finishFoodCourierDeparture(courier) {
+      const delivery = state.activeFoodDelivery;
+      if (delivery?.courierNpc === courier) {
+        delivery.courierNpc = null;
+        finishFoodDeliveryIfResolved(delivery);
+      }
+      removeNpcCleanly(courier);
+    }
+
     function cancelActiveFoodDelivery() {
       const delivery = state.activeFoodDelivery;
       if (!delivery) return;
@@ -3184,7 +3228,7 @@
 
     function updateFoodDeliveryCourier(courier, dt) {
       if (!courier.motoGroup) {
-        removeNpcCleanly(courier);
+        finishFoodCourierDeparture(courier);
         return;
       }
       if (courier.deliveryPhase === 'dropping') {
@@ -3229,9 +3273,7 @@
           showToast(`📦 Pesanan ${delivery.tenantName} sudah dititipkan di Pos Security.`, 'success');
           return;
         }
-        const delivery = state.activeFoodDelivery;
-        if (delivery?.courierNpc === courier) delivery.courierNpc = null;
-        removeNpcCleanly(courier);
+        finishFoodCourierDeparture(courier);
         return;
       }
 
@@ -3326,7 +3368,9 @@
           if (delivery?.tenantId === tenant.id) {
             const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
             if (courierChat) addChatMessage(courierChat, delivery.courierName, `Penerima sudah mengambil ${foodName} dari Pos Security. Pengantaran selesai.`, 'them', `${delivery.orderId}:completed`);
-            state.activeFoodDelivery = null;
+            delivery.tenantCollected = true;
+            delivery.phase = 'tenant_complete';
+            finishFoodDeliveryIfResolved(delivery);
           }
           addGroupMessage(tenant.name, `Sudah saya ambil dari Pos Security, Pak. Makasih ya 🍜`, 'them', `${delivery.orderId}:tenant-collected`);
         }
@@ -3400,7 +3444,7 @@
       if (state.securityLevel > 0 && Math.random() < blockedChance) {
         state.theftPreventedCount += 1;
         state.reputation = Math.min(5.0, +(state.reputation + 0.04).toFixed(2));
-        addGroupMessage(state.securityNpc?.name || 'Pos Security', `🛡️ Percobaan pencurian motor di parkiran depan kamar ${rm.label} berhasil digagalkan! Pelaku kabur.`);
+        addSecurityReportMessage(state.securityNpc?.name || 'Pos Security', `Percobaan pencurian motor di parkiran depan kamar ${rm.label} berhasil digagalkan. Pelaku sudah kabur.`, `theft:${state.day}:${rm.label}:prevented:${state.theftPreventedCount}`);
         showToast('🛡️ Percobaan maling motor berhasil digagalkan oleh Security / Portal!', 'success');
         audio.wa();
         return;
@@ -3486,9 +3530,12 @@
             const victim = rm.tenant?.name || `Kamar ${rm.label}`;
             rm.motorTheftPending = Boolean(rm.tenant);
             rm.motorTheftCompensation = rm.motorTheftPending ? MOTOR_THEFT_COMPENSATION : 0;
-            addGroupMessage('Pak Slamet (Penjaga)', `🚨 LAPORAN MOTOR HILANG! Motor penghuni ${victim} (${rm.label}) baru saja dibawa kabur maling! Bangun Pos Security & rekrut satpam segera!`, 'them');
+            const report = state.securityLevel > 0
+              ? `Laporan keamanan: motor ${victim} di kamar ${rm.label} dibawa kabur pelaku. Mohon cek dan catat kehilangan ini.`
+              : `Laporan motor hilang: motor penghuni ${victim} (${rm.label}) dibawa kabur maling. Bangun Pos Security dan rekrut satpam agar risiko pencurian berkurang.`;
+            addSecurityReportMessage(state.securityNpc?.name || 'Pak Slamet (Penjaga)', report, `theft:${state.day}:${rm.label}:stolen:${state.theftCount}`);
             if (rm.tenant) {
-              addPrivateMessage(rm.tenant, `Pak/Bu Juragan, motor saya hilang dicuri 😭 Mohon ganti rugi Rp ${fmtRp(MOTOR_THEFT_COMPENSATION)}. Saya akan menunggu keputusan Bapak/Ibu di WhatsApp.`);
+              addPrivateMessage(rm.tenant, `Pak/Bu Juragan, motor saya hilang dicuri 😭 Mohon ganti rugi Rp ${fmtRp(MOTOR_THEFT_COMPENSATION)}. Saya akan menunggu keputusan Bapak/Ibu di Wassap.`);
             }
             showToast(`🚨 Motor ${victim} (${rm.label}) hilang dicuri maling!`, 'danger');
             audio.warn();
@@ -3593,7 +3640,7 @@
         scheduleAutoSave();
       } else {
         addPrivateMessage(t, 'Mohon jaga kebersihan, ketertiban, dan kenyamanan kos ya. Saya mengingatkan agar aturan bersama tetap dijaga 🙏', 'me');
-        showToast(`Teguran umum dikirim kepada ${t.name} lewat WhatsApp.`, 'success');
+        showToast(`Teguran umum dikirim kepada ${t.name} lewat Wassap.`, 'success');
       }
     }
 

@@ -154,8 +154,10 @@
       state.account = {
         id: player.id,
         name: player.name || (player.provider === 'google' ? 'Akun Google' : 'Guest'),
-        provider: player.provider
+        provider: player.provider,
+        supporterBillboardEligible: player.supporterBillboardEligible === true
       };
+      syncSupporterBillboard();
       state.clientIp = state.account.id;
       state.saveSource = 'database';
       state.cachedSaveData = player.save || null;

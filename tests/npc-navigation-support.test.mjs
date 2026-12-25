@@ -292,6 +292,16 @@ test('developer support links are present in Settings and the in-game WhatsApp m
   assert.match(source, /Aku Supportnya nanti ya/);
 });
 
+test('supporter billboard is account-gated, uses the current Kos name, and displays the game logo', () => {
+  assert.match(source, /supporterBillboardEligible: player\.supporterBillboardEligible === true/);
+  assert.match(source, /function syncSupporterBillboard\(\)[\s\S]{0,360}state\.account\?\.supporterBillboardEligible/);
+  assert.match(source, /function updateSupporterBillboardArtwork\(\)[\s\S]{0,1600}#main-menu img/);
+  assert.match(source, /ctx\.fillText\('KOSAN'/);
+  assert.match(source, /ctx\.fillText\(kosName/);
+  assert.match(source, /ctx\.fillText\('TERKEREN DAN AMAN'/);
+  assert.match(source, /group\.position\.set\(70\.5, 0\.02, 8\.55\)/);
+});
+
 test('the later-support response is sent in-game once after three seconds and survives save reload', () => {
   assert.match(source, /function sendDeveloperSupportLater\(chat\)/);
   assert.match(source, /chat\.supportReplyDueAt = Date\.now\(\) \+ 3000/);

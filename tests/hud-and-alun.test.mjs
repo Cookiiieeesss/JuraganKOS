@@ -55,7 +55,8 @@ test('room labels stay over their own rooms and payment summaries sit below KosB
   assert.match(indexHtml, /id="hud-debt-summary" class="hud-debt-summary"[^>]*[\s\S]{0,300}id="hud-monthly-debt-card"[\s\S]{0,300}id="hud-total-debt-card"[\s\S]{0,300}id="hud-tax-card"/);
   assert.match(indexHtml, /\.hud-debt-summary\s*\{[\s\S]{0,100}top: calc\(100% \+ 6px\)[\s\S]{0,140}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(indexHtml, /document\.getElementById\('hud-debt-summary'\)\?\.getBoundingClientRect\(\)\.bottom/);
-  assert.match(indexHtml, /Math\.min\(260, topH\)/);
+  assert.match(indexHtml, /Math\.min\(360, topH\)/);
+  assert.match(indexHtml, /document\.getElementById\('hud-collect-all-rent'\)\?\.getBoundingClientRect\(\)\.bottom/);
   assert.match(indexHtml, /const debtSummaryHud = document\.getElementById\('hud-debt-summary'\);[\s\S]{0,300}ro\.observe\(debtSummaryHud\)/);
   assert.match(indexHtml, /id="hud-monthly-payment"/);
   assert.match(indexHtml, /id="hud-total-debt"/);

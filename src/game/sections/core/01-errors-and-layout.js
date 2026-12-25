@@ -184,8 +184,8 @@
     const GATE_CENTER_X = 15.0;
     const GANG_CENTER_X = 1.0;
     const POS_SECURITY_FRONT_X = 7.6;
-    const POS_SECURITY_DELIVERY_X = 9.8;
-    const POS_SECURITY_DELIVERY_Z = 8.72;
+    const POS_SECURITY_DELIVERY_X = 10.75;
+    const POS_SECURITY_DELIVERY_Z = 8.55;
     const PORTAL_Z = 9.70;
     const PORTAL_ENTRY_STOP_Z = 11.40;
     const PORTAL_EXIT_STOP_Z = 8.40;
@@ -517,4 +517,5 @@
       ctx.fillStyle = '#e2e8f0'; ctx.font = '600 22px Inter, sans-serif';
       ctx.fillText('Kamar Nyaman • WC Dalam • Aman', 256, 90);
       if (kosSignTexture) kosSignTexture.needsUpdate = true;
+      updateSupporterBillboardArtwork();
     }

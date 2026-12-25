@@ -6,9 +6,46 @@ import {
   createPinjolTerms,
   expireUrgentSale,
   getBankAnnualRate,
+  getLoanScheduleSummary,
+  getNextLandRentalOfferDay,
   planLoanForeclosure,
   isUrgentSaleExpired
 } from '../src/features/finance/loan-system.mjs';
+
+test('land rental offers recur no later than seven game days after the previous offer', () => {
+  assert.equal(getNextLandRentalOfferDay(1), 8);
+  assert.equal(getNextLandRentalOfferDay(21), 28);
+});
+
+test('bank loan schedule starts 30 days after receipt and reports remaining payments and maturity date', () => {
+  const firstPayment = getLoanScheduleSummary({
+    provider: 'bank', createdDay: 17, nextDueDay: 47, intervalDays: 30,
+    installmentsRemaining: 12, originalInstallmentCount: 12
+  }, 17);
+  assert.deepEqual(firstPayment, {
+    remainingPayments: 12, remainingMonths: 12,
+    maturityDay: 377, maturityMonth: 13, maturityDayOfMonth: 17
+  });
+
+  const afterFivePayments = getLoanScheduleSummary({
+    provider: 'bank', createdDay: 17, nextDueDay: 197, intervalDays: 30,
+    installmentsRemaining: 7, originalInstallmentCount: 12
+  }, 197);
+  assert.equal(afterFivePayments.remainingMonths, 7);
+  assert.equal(afterFivePayments.remainingPayments, 7);
+  assert.equal(afterFivePayments.maturityDay, 377);
+});
+
+test('pinjol maturity follows its selected short or monthly game tenor schedule', () => {
+  const short = getLoanScheduleSummary({
+    provider: 'pinjol', createdDay: 4, nextDueDay: 18, intervalDays: 14,
+    installmentsRemaining: 1
+  }, 4);
+  assert.equal(short.maturityDay, 18);
+  assert.equal(short.remainingPayments, 1);
+  assert.equal(short.maturityMonth, 1);
+  assert.equal(short.maturityDayOfMonth, 18);
+});
 
 test('secured and unsecured bank rates include the current BI benchmark plus a game spread', () => {
   assert.equal(GAME_BANK_REFERENCE_RATE, 0.0625);

@@ -203,6 +203,13 @@
           <span id="hud-tax-due">Rp 0</span>
         </div>
       </div>
+      <button id="hud-collect-all-rent" type="button" class="hidden hud-collect-all-rent game-btn pointer-events-auto" aria-label="Kolek semua tagihan kos">
+        <span class="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true">💸</span>
+          <span class="truncate">Kolek semua tagihan kos <span id="hud-rent-bill-count" class="text-emerald-100">(0)</span></span>
+        </span>
+        <span id="hud-rent-bill-total" class="shrink-0 tabular-nums">Rp 0</span>
+      </button>
 
     <!-- Metrik dan pintasan utama -->
     <div id="hud-metrics" aria-label="Statistik dan pintasan" class="hud-metrics pointer-events-auto">
@@ -358,7 +365,7 @@
         🎥 Ikuti Kamera
       </button>
       <button id="npc-chat-btn" class="hidden game-btn flex-1 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold">
-        💬 WhatsApp
+        💬 Wassap
       </button>
     </div>
   </aside>
@@ -499,7 +506,7 @@
         </div>
         <div class="rounded-2xl bg-cyan-950/55 border border-cyan-300/20 p-3">
           <div class="font-extrabold text-cyan-200 mb-1">🎮 Tombol utama</div>
-          <p class="text-[11px]">Gunakan <b>Lihat Kos</b> dan pilihan blok A–E untuk berpindah kamera. <b>Kerja</b> membuka aktivitas sampingan, <b>Pos Security</b> untuk keamanan dan portal, sedangkan <b>HP Juragan</b> berisi Pencari Kos, WhatsApp, KosBank, pinjaman, promosi, Ranking, serta Misi &amp; Level.</p>
+          <p class="text-[11px]">Gunakan <b>Lihat Kos</b> dan pilihan blok A–E untuk berpindah kamera. <b>Kerja</b> membuka aktivitas sampingan, <b>Pos Security</b> untuk keamanan dan portal, sedangkan <b>HP Juragan</b> berisi Pencari Kos, Wassap, KosBank, pinjaman, promosi, Ranking, serta Misi &amp; Level.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-sky-300 mb-1">🎥 Kontrol &amp; Kamera</div>
@@ -507,7 +514,7 @@
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-emerald-300 mb-1">📱 HP Juragan &amp; Keuangan</div>
-          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>WhatsApp</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Jika ada pelanggaran, atau ingin memberi pengingat umum, pilih penyewa untuk menegur lewat WhatsApp; bila motor penyewa dicuri, pilih kompensasi Rp 14.000.000 atau biarkan penyewa pindah dan rating menjadi 2,0. Tagihan sewa muncul setiap hari sebesar tarif bulanan dibagi 30; tekan label <b>COLLECT</b> di atas kamar atau tombol Collect di KosBank. Perabot yang sudah dibeli tetap tercatat di save akun. Kadang Preman atau Ormas meminta Rp 5.000.000; bila ditolak, mereka datang lagi besok dan rating kos turun 1 poin serta kepuasan penghuni menurun. Pajak simulasi game sebesar 0,5% omzet usaha bulanan berlaku jika omzet bulanan mencapai Rp 1.000.000.000; misalnya omzet Rp 1 miliar dikenai Rp 5 juta dan Rp 1,5 miliar dikenai Rp 7,5 juta. Pembayaran pajak otomatis saat pergantian bulan dan kekurangannya dibawa ke bulan berikutnya. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
+          <p class="text-[11px]">Pemain baru menerima modal Rp 25.000.000,- dan bonus 10 Emas. Terima calon penghuni lewat <b>Pencari Kos</b> atau segarkan daftarnya dengan tombol <b>Cari Lagi</b>, pantau laporan di <b>Wassap</b>, bangun Blok B–E satu kamar per tahap atau sekaligus 4 kamar, upgrade kamar di <b>KosBank</b>, serta aktifkan iklan di <b>Promosi</b>. Di KosBank, Emas dapat dibeli atau dijual dengan harga pasar dalam game per gram; harga bergerak acak tiap 7 hari game dan tidak terhubung dengan harga atau kejadian nyata. Penghuni kadang memesan makanan online; kurir menitipkannya di Pos Security untuk diambil penghuni. Jika ada pelanggaran, atau ingin memberi pengingat umum, pilih penyewa untuk menegur lewat Wassap; bila motor penyewa dicuri, pilih kompensasi Rp 14.000.000 atau biarkan penyewa pindah dan rating menjadi 2,0. Tagihan sewa muncul setiap hari sebesar tarif bulanan dibagi 30; tekan label <b>COLLECT</b> di atas kamar atau tombol Collect di KosBank. Perabot yang sudah dibeli tetap tercatat di save akun. Kadang Preman atau Ormas meminta Rp 5.000.000; bila ditolak, mereka datang lagi besok dan rating kos turun 1 poin serta kepuasan penghuni menurun. Pajak simulasi game sebesar 0,5% omzet usaha bulanan berlaku jika omzet bulanan mencapai Rp 1.000.000.000; misalnya omzet Rp 1 miliar dikenai Rp 5 juta dan Rp 1,5 miliar dikenai Rp 7,5 juta. Pembayaran pajak otomatis saat pergantian bulan dan kekurangannya dibawa ke bulan berikutnya. Laporan <b>PnL</b> keluar tiap awal bulan.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-amber-300 mb-1">🛡️ Pos Security, Hiring &amp; Portal</div>
@@ -697,7 +704,7 @@
     </div>
   </footer>
 
-  <!-- Shell HP Juragan Virtual (4 Aplikasi: Pencari Kos, WhatsApp, KosBank, Promosi) -->
+  <!-- Shell HP Juragan Virtual (4 Aplikasi: Pencari Kos, Wassap, KosBank, Promosi) -->
   <div id="phone-shell" class="hidden fixed right-2 sm:right-4 hud-safe-bottom z-30 w-[calc(100vw-1rem)] max-w-[356px] h-[560px] rounded-[2.2rem] bg-slate-950 border-[4px] border-slate-700 shadow-[0_24px_70px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden phone-anim">
     <!-- Status Bar -->
     <div class="h-8 bg-slate-950 px-5 flex items-center justify-between text-[11px] font-semibold text-white shrink-0 relative">

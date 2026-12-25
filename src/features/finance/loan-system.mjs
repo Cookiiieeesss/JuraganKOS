@@ -14,6 +14,35 @@ export function calculateMonthlyInstallment(principal, annualRate, months) {
   return Math.ceil(amount * rate / (1 - Math.pow(1 + rate, -count)));
 }
 
+export function getNextLandRentalOfferDay(day) {
+  return Math.max(1, Math.floor(Number(day) || 1)) + 7;
+}
+
+export function getLoanScheduleSummary(loan, currentDay) {
+  const startDay = Math.max(1, Math.floor(Number(loan?.createdDay) || 1));
+  const hasRemainingCount = Object.prototype.hasOwnProperty.call(loan || {}, 'installmentsRemaining');
+  const originalCount = Math.max(1, Math.floor(Number(loan?.originalInstallmentCount || loan?.termCount) || 1));
+  const remainingPayments = loan?.closed
+    ? 0
+    : Math.max(0, Math.floor(hasRemainingCount ? Number(loan.installmentsRemaining) || 0 : originalCount));
+  const intervalDays = Math.max(1, Math.floor(Number(loan?.intervalDays) || 30));
+  const nextDueDay = Math.max(startDay + intervalDays, Math.floor(Number(loan?.nextDueDay) || 0));
+  const maturityDay = remainingPayments > 0
+    ? nextDueDay + ((remainingPayments - 1) * intervalDays)
+    : startDay;
+  const safeCurrentDay = Math.max(1, Math.floor(Number(currentDay) || 1));
+  const daysUntilMaturity = Math.max(0, maturityDay - safeCurrentDay);
+  return {
+    remainingPayments,
+    remainingMonths: remainingPayments === 0
+      ? 0
+      : loan?.provider === 'bank' ? remainingPayments : Math.ceil(daysUntilMaturity / 30),
+    maturityDay,
+    maturityMonth: Math.floor((maturityDay - 1) / 30) + 1,
+    maturityDayOfMonth: ((maturityDay - 1) % 30) + 1
+  };
+}
+
 export function createPinjolTerms(principal, tenorDays) {
   const amount = Number(principal);
   const days = Math.floor(Number(tenorDays));

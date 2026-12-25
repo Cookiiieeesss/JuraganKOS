@@ -26,6 +26,133 @@
     let portalLedMat = null;
     let kampungParkedMotos = null;
     let kampungTreesGroup = null;
+    let supporterBillboardGroup = null;
+    let supporterBillboardContext = null;
+    let supporterBillboardTexture = null;
+
+    function updateSupporterBillboardArtwork() {
+      if (!supporterBillboardContext || !supporterBillboardTexture) return;
+      const ctx = supporterBillboardContext;
+      const width = 1200;
+      const height = 600;
+      const background = ctx.createLinearGradient(0, 0, width, height);
+      background.addColorStop(0, '#102d26');
+      background.addColorStop(0.55, '#123b32');
+      background.addColorStop(1, '#071522');
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = '#f4c84a';
+      ctx.lineWidth = 20;
+      ctx.strokeRect(12, 12, width - 24, height - 24);
+      ctx.strokeStyle = 'rgba(255, 245, 190, 0.6)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(34, 34, width - 68, height - 68);
+
+      const image = document.querySelector('#main-menu img');
+      if (image?.complete && image.naturalWidth > 0) {
+        const box = { x: 70, y: 82, width: 330, height: 436 };
+        const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+        const drawWidth = image.naturalWidth * scale;
+        const drawHeight = image.naturalHeight * scale;
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(box.x - 12, box.y - 12, box.width + 24, box.height + 24);
+        ctx.drawImage(image, box.x + (box.width - drawWidth) / 2, box.y + (box.height - drawHeight) / 2, drawWidth, drawHeight);
+      } else {
+        ctx.fillStyle = '#f4c84a';
+        ctx.font = '900 150px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('JK', 235, 300);
+      }
+
+      ctx.fillStyle = '#f8d66d';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 36px Inter, sans-serif';
+      ctx.fillText('JURAGAN KOS', 470, 116);
+      ctx.fillStyle = '#fffdf3';
+      ctx.font = '900 74px Inter, sans-serif';
+      ctx.fillText('KOSAN', 470, 224);
+
+      const kosName = normalizeKosName(state.kosName || 'Juragan Kos').toLocaleUpperCase('id-ID');
+      let nameSize = 64;
+      do {
+        ctx.font = `900 ${nameSize}px Inter, sans-serif`;
+        if (ctx.measureText(kosName).width <= 660 || nameSize <= 36) break;
+        nameSize -= 2;
+      } while (nameSize >= 36);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText(kosName, 470, 326, 670);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 47px Inter, sans-serif';
+      ctx.fillText('TERKEREN DAN AMAN', 470, 432, 670);
+      ctx.fillStyle = '#f4c84a';
+      ctx.fillRect(470, 483, 570, 8);
+      supporterBillboardTexture.needsUpdate = true;
+    }
+
+    function syncSupporterBillboard() {
+      if (!state.account?.supporterBillboardEligible) {
+        if (supporterBillboardGroup) {
+          scene.remove(supporterBillboardGroup);
+          supporterBillboardGroup.traverse((object) => {
+            object.geometry?.dispose();
+            const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+            materials.forEach((material) => {
+              material.map?.dispose();
+              material.dispose();
+            });
+          });
+          supporterBillboardGroup = null;
+          supporterBillboardContext = null;
+          supporterBillboardTexture = null;
+        }
+        return;
+      }
+      if (supporterBillboardGroup) {
+        updateSupporterBillboardArtwork();
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1200;
+      canvas.height = 600;
+      supporterBillboardContext = canvas.getContext('2d');
+      if (!supporterBillboardContext) return;
+      supporterBillboardTexture = new THREE.CanvasTexture(canvas);
+      supporterBillboardTexture.colorSpace = THREE.SRGBColorSpace;
+
+      const group = new THREE.Group();
+      const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x172033, metalness: 0.45, roughness: 0.4 });
+      const postMaterial = new THREE.MeshStandardMaterial({ color: 0xc8a652, metalness: 0.65, roughness: 0.34 });
+      const faceMaterial = new THREE.MeshBasicMaterial({ map: supporterBillboardTexture, side: THREE.DoubleSide });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(11.0, 5.55, 0.34), frameMaterial);
+      frame.position.y = 4.45;
+      frame.castShadow = true;
+      group.add(frame);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(10.65, 5.2), faceMaterial);
+      face.position.set(0, 4.45, 0.19);
+      face.renderOrder = 3;
+      group.add(face);
+      [-4.35, 4.35].forEach((x) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.25, 0.34), postMaterial);
+        post.position.set(x, 1.12, 0);
+        post.castShadow = true;
+        group.add(post);
+        const footing = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.82), frameMaterial);
+        footing.position.set(x, 0.12, 0);
+        group.add(footing);
+      });
+      group.position.set(70.5, 0.02, 8.55);
+      group.userData.supporterBillboard = true;
+      scene.add(group);
+      supporterBillboardGroup = group;
+
+      const logo = document.querySelector('#main-menu img');
+      if (logo && !logo.complete) logo.addEventListener('load', updateSupporterBillboardArtwork, { once: true });
+      updateSupporterBillboardArtwork();
+    }
 
     function registerRoadRect(minX, maxX, minZ, maxZ) {
       protectedRoadRects.push({ minX, maxX, minZ, maxZ });
@@ -578,7 +705,8 @@
 
       // Calon pos jaga setengah jadi di dekat gerbang
       securityPostGroup = new THREE.Group();
-      securityPostGroup.position.set(7.6, 0.04, 6.8);
+      securityPostGroup.position.set(8.0, 0.04, 7.45);
+      securityPostGroup.rotation.y = Math.PI / 2;
       securityPostUpgradeGroup = new THREE.Group();
       const pjFloor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 2.4), MAT.concrete);
       pjFloor.position.y = 0.06; securityPostGroup.add(pjFloor);
@@ -603,7 +731,7 @@
         new THREE.BoxGeometry(3.2, 4.0, 3.0),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      securityHit.position.set(7.6, 2.0, 6.8);
+      securityHit.position.set(8.0, 2.0, 7.45);
       securityHit.userData.securityPost = true;
       securityHit.userData.npcCollisionIgnore = true;
       scene.add(securityHit);
@@ -639,11 +767,11 @@
 
       // Tembok depan + pagar besi (terbuka di area gerbang X: 11.2 .. 18.8)
       // Sisakan akses bersih di sisi kiri gerbang menuju Pos Security; panel gelap tidak menutup jalur kendaraan.
-      const fWallL = new THREE.Mesh(new THREE.BoxGeometry(28.4, wallBaseH, 0.32), MAT.wall);
-      fWallL.position.set(-7.0, wallBaseH / 2, 9.7); fWallL.castShadow = true; fWallL.receiveShadow = true; scene.add(fWallL);
-      const fRailL = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.95, 0.08), MAT.steel);
-      fRailL.position.set(-7.0, wallBaseH + 0.50, 9.7); scene.add(fRailL);
-      for (let px = -20.5; px <= 6.5; px += 4.5) {
+      const fWallL = new THREE.Mesh(new THREE.BoxGeometry(32.4, wallBaseH, 0.32), MAT.wall);
+      fWallL.position.set(-5.0, wallBaseH / 2, 9.7); fWallL.castShadow = true; fWallL.receiveShadow = true; scene.add(fWallL);
+      const fRailL = new THREE.Mesh(new THREE.BoxGeometry(32.2, 0.95, 0.08), MAT.steel);
+      fRailL.position.set(-5.0, wallBaseH + 0.50, 9.7); scene.add(fRailL);
+      for (let px = -20.5; px <= 10.5; px += 4.5) {
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.1, 0.45), MAT.trimWhite);
         pil.position.set(px, 1.05, 9.7); pil.castShadow = true; scene.add(pil);
       }
@@ -662,12 +790,6 @@
       });
       const gateBeam = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.36, 0.52), MAT.steel);
       gateBeam.position.set(GATE_CENTER_X, 3.65, 9.7); gateBeam.castShadow = true; scene.add(gateBeam);
-
-      // Daun gerbang terbuka di sisi kiri & kanan agar kendaraan leluasa masuk
-      const gLeafL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.75, 2.6), MAT.steel);
-      gLeafL.position.set(11.45, 0.95, 8.2); scene.add(gLeafL);
-      const gLeafR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.75, 2.6), MAT.steel);
-      gLeafR.position.set(18.55, 0.95, 8.2); scene.add(gLeafR);
 
       const gc = document.createElement('canvas'); gc.width = 512; gc.height = 112;
       kosSignContext = gc.getContext('2d');
@@ -724,7 +846,8 @@
       buildSidewalkSpan(19.5, 78);
 
       // Lampu jalan raya di sepanjang trotoar (menghindari bukaan gerbang & jalan kampung)
-      const lampSpots = [-68, -42, -16, -2, 8.5, 21.5, 34, 58, 70];
+      // Dua titik lampu tepat di tengah akses depan kompleks dihilangkan agar jalur kendaraan tetap lega.
+      const lampSpots = [-68, -42, -16, -2, 34, 58, 70];
       lampSpots.forEach((lx) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.4, 7), MAT.steel);
         pole.position.set(lx, 2.7, 12.18); pole.castShadow = true; scene.add(pole);

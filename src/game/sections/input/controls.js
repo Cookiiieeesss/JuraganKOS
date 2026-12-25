@@ -145,6 +145,7 @@
       document.getElementById('rent-close-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-later-btn')?.addEventListener('click', closeRentModal);
       document.getElementById('rent-collect-btn')?.addEventListener('click', collectPendingRent);
+      document.getElementById('hud-collect-all-rent')?.addEventListener('click', () => collectPendingRent());
       document.getElementById('preman-pay-btn')?.addEventListener('click', () => resolvePremanDemand(true));
       document.getElementById('preman-refuse-btn')?.addEventListener('click', () => resolvePremanDemand(false));
       document.getElementById('late-rent-keep-btn')?.addEventListener('click', () => resolveLateRentDecision(true));
@@ -231,9 +232,11 @@
         const ht = document.getElementById('hud-top');
         const hb = document.getElementById('hud-bottom');
         const debtSummaryHud = document.getElementById('hud-debt-summary');
+        const collectAllRentHud = document.getElementById('hud-collect-all-rent');
         if (ht) ro.observe(ht);
         if (hb) ro.observe(hb);
         if (debtSummaryHud) ro.observe(debtSummaryHud);
+        if (collectAllRentHud) ro.observe(collectAllRentHud);
       }
 
       // Raycasting klik & tap bersih (mengabaikan drag pan & saat Menu Utama aktif)

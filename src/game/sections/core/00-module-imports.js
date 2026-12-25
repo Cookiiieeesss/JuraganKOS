@@ -12,6 +12,8 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       calculateMonthlyInstallment,
       createPinjolTerms,
       expireUrgentSale,
+      getLoanScheduleSummary,
+      getNextLandRentalOfferDay,
       getBankAnnualRate,
       isUrgentSaleExpired,
       planLoanForeclosure
