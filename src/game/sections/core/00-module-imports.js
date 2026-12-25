@@ -22,6 +22,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
     import {
       applyMissionEvent,
       createDailyMissionBoard,
+      DAILY_MISSION_BOARD_VERSION,
       getLevelProgress,
       getPlayerLevel,
       getUnlockedBusinessSlots,

@@ -1001,18 +1001,26 @@
     function ensureDailyMissionBoard() {
       if (!state.rooms.length) return false;
       const progression = state.progression;
-      if (progression.missionDay === state.day && progression.missions.length >= 4) return false;
+      if (progression.missionDay === state.day && progression.boardVersion >= DAILY_MISSION_BOARD_VERSION && progression.missions.length >= 4) return false;
       const availableUpgradeKeys = Object.keys(UPGRADE_DEFS).filter((key) =>
         state.rooms.some((room) => !room.bankSeized && !room.upgrades?.[key])
       );
+      const availableUpgradeCount = state.rooms.reduce((count, room) => count + (
+        room.bankSeized ? 0 : Object.keys(UPGRADE_DEFS).filter((key) => !room.upgrades?.[key]).length
+      ), 0);
       progression.missions = createDailyMissionBoard({
         day: state.day,
         rentableRooms: getRentableRoomCount(),
         availableUpgradeKeys,
         previousMissions: progression.missions,
-        hasPendingRent: state.pendingRentBills.length > 0
+        hasPendingRent: state.pendingRentBills.length > 0,
+        pendingRentCount: state.pendingRentBills.length,
+        availableUpgradeCount,
+        currentMoney: state.money,
+        occupiedRooms: state.rooms.filter((room) => room.tenant && !room.bankSeized).length
       });
       progression.missionDay = state.day;
+      progression.boardVersion = DAILY_MISSION_BOARD_VERSION;
       updateDailyMissionProgress({ notify: false, persist: false });
       scheduleAutoSave();
       return true;

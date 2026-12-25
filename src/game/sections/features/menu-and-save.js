@@ -469,6 +469,7 @@
         progression: {
           xp: state.progression.xp,
           missionDay: state.progression.missionDay,
+          boardVersion: state.progression.boardVersion,
           missions: state.progression.missions.map((item) => ({ ...item }))
         },
         randomEvents: {

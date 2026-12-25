@@ -1,8 +1,8 @@
 export const XP_PER_LEVEL = 500;
+export const DAILY_MISSION_BOARD_VERSION = 2;
 
 const CASH_GOALS = [30_000_000, 35_000_000, 40_000_000, 30_000_000, 45_000_000, 35_000_000];
-const RENT_TITLES = ['Collect sewa hari ini', 'Tagih sewa harian', 'Collect tagihan kos hari ini'];
-const ROOM_TITLES = ['Penuhi semua kamar kos', 'Capai okupansi penuh kos', 'Pastikan seluruh kamar terisi'];
+const ROOM_CHALLENGES = [4, 2, 3, 1, 3, 2];
 const UPGRADE_LABELS = {
   kasur: 'kasur',
   meja: 'meja',
@@ -17,6 +17,9 @@ const clampInteger = (value, min, max, fallback = min) => {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? Math.max(min, Math.min(max, Math.floor(numeric))) : fallback;
 };
+
+const formatMissionRupiah = (value) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
+  .format(Math.max(0, Math.floor(Number(value) || 0)));
 
 export function getPlayerLevel(totalXp = 0) {
   return Math.floor(clampInteger(totalXp, 0, 1_000_000_000, 0) / XP_PER_LEVEL) + 1;
@@ -51,10 +54,22 @@ export function createDailyMissionBoard({
   rentableRooms = 1,
   availableUpgradeKeys = [],
   previousMissions = [],
-  hasPendingRent = false
+  hasPendingRent = false,
+  pendingRentCount = undefined,
+  availableUpgradeCount = undefined,
+  currentMoney = 25_000_000,
+  occupiedRooms = 0
 } = {}) {
   const safeDay = clampInteger(day, 1, 1_000_000, 1);
-  const variant = (safeDay - 1) % CASH_GOALS.length;
+  const variant = (safeDay - 1) % 365;
+  const legacyVariant = (safeDay - 1) % CASH_GOALS.length;
+  const cashChallenge = 500_000 + variant * 5_000;
+  const safeMoney = clampInteger(currentMoney, 0, 1_000_000_000, 25_000_000);
+  const cashGoal = Math.min(1_000_000_000, Math.max(CASH_GOALS[legacyVariant], safeMoney + cashChallenge));
+  const rentChallenge = 1 + Math.floor(((safeDay - 1) % 20) / 4);
+  const safePendingRentCount = pendingRentCount === undefined
+    ? Math.max(1, hasPendingRent ? 1 : 0)
+    : clampInteger(pendingRentCount, 0, 1000, 0);
   const rentId = `rent-${safeDay}`;
   const priorRent = Array.isArray(previousMissions)
     ? previousMissions.find((item) => item?.kind === 'rent' && !item.claimed)
@@ -63,13 +78,21 @@ export function createDailyMissionBoard({
     priorRent.id === rentId || (!priorRent.completed && hasPendingRent)
   )
     ? { ...priorRent }
-    : mission({
+    : safePendingRentCount > 0 ? mission({
         id: rentId,
         kind: 'rent',
-        title: RENT_TITLES[variant % RENT_TITLES.length],
-        description: 'Kumpulkan tagihan sewa harian yang sudah muncul di HUD kamar.',
-        target: 1,
+        title: `Collect ${Math.min(rentChallenge, safePendingRentCount)} tagihan sewa`,
+        description: `Kumpulkan ${Math.min(rentChallenge, safePendingRentCount)} tagihan sewa yang tersedia hari ini.`,
+        target: Math.min(rentChallenge, safePendingRentCount),
         reward: 250_000,
+        xpReward: 100
+      }) : mission({
+        id: `cash-no-rent-${safeDay}`,
+        kind: 'cash',
+        title: `Tantangan kas ekstra Rp ${formatMissionRupiah(cashChallenge)}`,
+        description: `Belum ada tagihan sewa untuk dikumpulkan. Capai saldo Rp ${formatMissionRupiah(Math.min(1_000_000_000, cashGoal + cashChallenge))}.`,
+        target: Math.min(1_000_000_000, cashGoal + cashChallenge),
+        reward: 1_000_000,
         xpReward: 100
       });
 
@@ -79,10 +102,37 @@ export function createDailyMissionBoard({
   const completedPastRent = priorRent?.completed && !priorRent.claimed && priorRent.id !== rentId
     ? [priorRent]
     : [];
-  const roomTarget = clampInteger(rentableRooms, 1, 100, 1);
+  const roomCount = clampInteger(rentableRooms, 1, 100, 1);
+  const currentOccupancy = clampInteger(occupiedRooms, 0, roomCount, 0);
+  const roomTarget = Math.min(roomCount, currentOccupancy + ROOM_CHALLENGES[variant % ROOM_CHALLENGES.length]);
   const availableKeys = [...new Set((availableUpgradeKeys || []).filter((key) => UPGRADE_LABELS[key]))];
-  const upgradeKey = availableKeys.length ? availableKeys[variant % availableKeys.length] : null;
-  const cashGoal = CASH_GOALS[variant];
+  const safeUpgradeCount = availableUpgradeCount === undefined
+    ? Math.max(1, availableKeys.length)
+    : clampInteger(availableUpgradeCount, 0, 1000, 0);
+  const upgradeTarget = Math.min(1 + (variant % 3), safeUpgradeCount);
+  const upgradeKey = upgradeTarget === 1 && availableKeys.length
+    ? availableKeys[(safeDay - 1) % availableKeys.length]
+    : null;
+  const upgradeMission = upgradeTarget > 0 ? mission({
+    id: `upgrade-${safeDay}-${upgradeKey || 'any'}-${upgradeTarget}`,
+    kind: 'upgrade',
+    title: upgradeKey ? `Upgrade ${UPGRADE_LABELS[upgradeKey]} kos` : `Upgrade ${upgradeTarget} aset perabotan kos`,
+    description: upgradeKey
+      ? `Pasang ${UPGRADE_LABELS[upgradeKey]} pada salah satu kamar.`
+      : `Pasang ${upgradeTarget} upgrade perabotan pada kamar yang masih bisa ditingkatkan.`,
+    target: upgradeTarget,
+    reward: 500_000,
+    xpReward: 100,
+    upgradeKey
+  }) : mission({
+    id: `cash-no-upgrade-${safeDay}`,
+    kind: 'cash',
+    title: `Tantangan kas ekstra Rp ${formatMissionRupiah(cashChallenge * 2)}`,
+    description: `Semua perabot yang tersedia sudah ditingkatkan. Capai saldo Rp ${formatMissionRupiah(Math.min(1_000_000_000, cashGoal + cashChallenge * 2))}.`,
+    target: Math.min(1_000_000_000, cashGoal + cashChallenge * 2),
+    reward: 1_000_000,
+    xpReward: 100
+  });
 
   return [
     ...pendingRewards,
@@ -91,8 +141,8 @@ export function createDailyMissionBoard({
     mission({
       id: `cash-${safeDay}`,
       kind: 'cash',
-      title: `Kumpulkan kas sampai Rp ${cashGoal / 1_000_000} jt`,
-      description: 'Pertahankan saldo Kas KosBank setidaknya pada target misi.',
+      title: `Tantangan kas +Rp ${formatMissionRupiah(cashChallenge)}`,
+      description: `Capai saldo Kas KosBank Rp ${formatMissionRupiah(cashGoal)}. Tantangan kenaikannya berubah setiap hari.`,
       target: cashGoal,
       reward: 1_000_000,
       xpReward: 100
@@ -100,24 +150,13 @@ export function createDailyMissionBoard({
     mission({
       id: `rooms-${safeDay}`,
       kind: 'rooms',
-      title: ROOM_TITLES[variant % ROOM_TITLES.length],
-      description: `Isi semua ${roomTarget} kamar kos yang tersedia.`,
+      title: roomTarget === roomCount ? `Penuhi seluruh ${roomTarget} kamar kos` : `Tambah penghuni sampai ${roomTarget} kamar`,
+      description: `Naikkan okupansi dari ${currentOccupancy} menjadi ${roomTarget} kamar terisi dari ${roomCount} yang tersedia.`,
       target: roomTarget,
       reward: 2_000_000,
       xpReward: 150
     }),
-    mission({
-      id: `upgrade-${safeDay}-${upgradeKey || 'asset'}`,
-      kind: 'upgrade',
-      title: upgradeKey ? `Upgrade ${UPGRADE_LABELS[upgradeKey]} kos` : 'Upgrade asset perabotan kos',
-      description: upgradeKey
-        ? `Pasang ${UPGRADE_LABELS[upgradeKey]} pada salah satu kamar.`
-        : 'Pasang satu upgrade perabotan pada kamar yang tersedia.',
-      target: 1,
-      reward: 500_000,
-      xpReward: 100,
-      upgradeKey
-    })
+    upgradeMission
   ].slice(-12);
 }
 
@@ -171,6 +210,7 @@ export function sanitizeProgression(value) {
   return {
     xp: clampInteger(source.xp, 0, 1_000_000_000, 0),
     missionDay: clampInteger(source.missionDay, 0, 1_000_000, 0),
+    boardVersion: clampInteger(source.boardVersion, 0, DAILY_MISSION_BOARD_VERSION, 0),
     missions
   };
 }
