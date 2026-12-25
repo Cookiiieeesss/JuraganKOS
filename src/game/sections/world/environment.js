@@ -1496,7 +1496,8 @@
       });
 
       const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xffd78a, emissiveIntensity: 0 });
-      [[-19.1, minZ + 2.8], [-19.1, maxZ - 2.8], [21.1, minZ + 2.8], [21.1, maxZ - 2.8]].forEach(([x, z]) => {
+      // Kosongkan dua sudut depan plaza agar tiang tidak berdiri di jalur lintas tengah.
+      [[-19.1, minZ + 2.8], [21.1, minZ + 2.8]].forEach(([x, z]) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 4.2, 8), MAT.steel);
         pole.position.set(x, 2.1, z);
         pole.castShadow = true;

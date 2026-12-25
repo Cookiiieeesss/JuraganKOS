@@ -6,6 +6,7 @@ const people = await readFile(new URL('../src/game/sections/actors/people-and-tr
 const phone = await readFile(new URL('../src/game/sections/ui/hud-and-phone.js', import.meta.url), 'utf8');
 const clock = await readFile(new URL('../src/game/sections/runtime/animation-loop.js', import.meta.url), 'utf8');
 const core = await readFile(new URL('../src/game/sections/core/01-errors-and-layout.js', import.meta.url), 'utf8');
+const environment = await readFile(new URL('../src/game/sections/world/environment.js', import.meta.url), 'utf8');
 
 test('land rental is scheduled weekly and no longer depends on a low random offer roll', () => {
   assert.match(people, /wedding\.nextCheckDay = getNextLandRentalOfferDay\(state\.day\)/);
@@ -24,6 +25,11 @@ test('hired security patrol runs from 22:00 through 06:00 and sweeps block corne
   assert.match(people, /const scanPoints = activeBlocks\.flatMap\(\(block\) => \[/);
   assert.match(people, /guard\.flashlightSpot\.target\.position\.set\(tx, 0\.65, tz\)/);
   assert.match(clock, /processLoanDay\(newDay\)/);
+});
+
+test('front alun-alun crossing is clear of the two circled corner light poles', () => {
+  assert.match(environment, /\[\[-19\.1, minZ \+ 2\.8\], \[21\.1, minZ \+ 2\.8\]\]\.forEach\(\(\[x, z\]\)/);
+  assert.doesNotMatch(environment, /\[-19\.1, maxZ - 2\.8\], \[21\.1, maxZ - 2\.8\]/);
 });
 
 test('loan UI shows remaining tenor, payment count, and calendar maturity date', () => {
