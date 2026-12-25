@@ -52,3 +52,18 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       normalizeConversationHistory,
       sortConversationsByLatest
     } from '/src/features/chat/conversation-ledger.mjs';
+    import {
+      getNextRoomUpgradeTier,
+      getRoomAssetComfortPoints,
+      getRoomAssetLevel,
+      getRoomAssetSatisfactionBonus,
+      getRoomUpgradeTier,
+      MAX_ROOM_UPGRADE_LEVEL
+    } from '/src/features/upgrades/room-upgrades.mjs';
+    import {
+      addPnlDetailAmount,
+      buildPnlSectionRows,
+      classifyPnlTransaction,
+      createEmptyPnlDetails,
+      sanitizePnlDetails
+    } from '/src/features/monthly/pnl-breakdown.mjs';

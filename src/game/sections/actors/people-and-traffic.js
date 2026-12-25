@@ -40,6 +40,7 @@
       light.position.set(isCar ? 1.95 : 0, isCar ? 0.66 : 0.98, isCar ? 0 : 0.54);
       light.target.position.set(isCar ? 14 : 0, 0.12, isCar ? 0 : 10);
       light.castShadow = false;
+      light.visible = false;
       mesh.add(light, light.target);
       light.userData.nightIntensity = isCar ? 600 : 220;
       return light;
@@ -117,6 +118,14 @@
       countPlate.position.set(0, 0.41, 0.616); center.add(countPlate);
       const sideRim = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.10, 0.10), MAT.steel);
       sideRim.position.set(0, 1.31, 0.62); center.add(sideRim);
+      const fullBadge = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.4, roughness: 0.25 })
+      );
+      fullBadge.position.set(0, 1.72, 0.56);
+      fullBadge.visible = false;
+      center.add(fullBadge);
+      center.userData.fullBadge = fullBadge;
       center.userData.blockId = blockId;
       center.userData.countCtx = countCtx;
       center.userData.countTexture = countTexture;
@@ -126,29 +135,459 @@
 
     function updateBlockTrashCenter(block) {
       if (!block?.trashCenter) return;
+      const isFull = Boolean(block.trashCenterFull);
+      const count = Math.max(0, Number(block.trashCenterCount) || 0);
       const countCtx = block.trashCenter.userData.countCtx;
       if (countCtx) {
         countCtx.clearRect(0, 0, 240, 56);
-        countCtx.fillStyle = '#0f172a'; countCtx.fillRect(0, 0, 240, 56);
-        countCtx.fillStyle = '#86efac'; countCtx.font = '800 22px Inter, Arial, sans-serif';
+        countCtx.fillStyle = isFull ? '#450a0a' : '#0f172a';
+        countCtx.fillRect(0, 0, 240, 56);
+        countCtx.fillStyle = isFull ? '#f87171' : '#86efac';
+        countCtx.font = '800 22px Inter, Arial, sans-serif';
         countCtx.textAlign = 'center'; countCtx.textBaseline = 'middle';
-        countCtx.fillText(`${Number(block.trashCenterCount) || 0} KANTONG`, 120, 28);
+        countCtx.fillText(isFull ? 'PENUH!' : `${count} KANTONG`, 120, 28);
         if (block.trashCenter.userData.countTexture) block.trashCenter.userData.countTexture.needsUpdate = true;
       }
-      while (block.trashCenter.userData.trashItems.length < Math.min(5, Number(block.trashCenterCount) || 0)) {
-        const bag = buildTrashPileMesh();
-        const index = block.trashCenter.userData.trashItems.length;
-        bag.scale.setScalar(0.36);
-        bag.position.set(((index % 3) - 1) * 0.38, 1.29 + Math.floor(index / 3) * 0.14, (index % 2) * 0.12 - 0.08);
-        block.trashCenter.add(bag);
-        block.trashCenter.userData.trashItems.push(bag);
+      if (block.trashCenter.userData.fullBadge) {
+        block.trashCenter.userData.fullBadge.visible = isFull;
       }
+      const items = block.trashCenter.userData.trashItems || [];
+      const targetBags = isFull ? 8 : Math.min(5, count);
+      while (items.length > targetBags) {
+        const oldBag = items.pop();
+        block.trashCenter.remove(oldBag);
+        oldBag.traverse?.((o) => {
+          o.geometry?.dispose?.();
+          const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+          mats.forEach((m) => { if (!NPC_SHARED_MATERIALS.has(m)) m?.dispose?.(); });
+        });
+      }
+      while (items.length < targetBags) {
+        const bag = buildTrashPileMesh();
+        const index = items.length;
+        bag.scale.setScalar(index >= 5 ? 0.42 : 0.36);
+        if (index < 5) {
+          bag.position.set(((index % 3) - 1) * 0.38, 1.29 + Math.floor(index / 3) * 0.14, (index % 2) * 0.12 - 0.08);
+        } else {
+          // Kantong sampah meluap di samping saat penuh
+          bag.position.set((index - 6) * 0.56, 0.10, 0.86);
+        }
+        block.trashCenter.add(bag);
+        items.push(bag);
+      }
+      block.trashCenter.userData.trashItems = items;
     }
 
     function depositTrashAtBlockCenter(block) {
       if (!block?.trashCenter) return;
       block.trashCenterCount = (Number(block.trashCenterCount) || 0) + 1;
+      if (block.trashCenterCount >= TRASH_CENTER_FULL_CAPACITY && !block.trashCenterFull) {
+        markTrashCenterFull(block);
+      } else {
+        updateBlockTrashCenter(block);
+      }
+    }
+
+    function getFullTrashCenterBlocks() {
+      return state.blocks.filter((block) => block.trashCenterPurchased && block.trashCenterFull);
+    }
+
+    function formatBlockIdList(ids = []) {
+      const names = ids.map((id) => `Blok ${id}`);
+      if (names.length <= 1) return names[0] || '';
+      if (names.length === 2) return `${names[0]} dan ${names[1]}`;
+      return `${names.slice(0, -1).join(', ')}, dan ${names[names.length - 1]}`;
+    }
+
+    function ensureTrashCollectorChat() {
+      let chat = state.chats.find((item) => item.id === TRASH_COLLECTOR_CHAT_ID);
+      if (!chat) {
+        chat = {
+          id: TRASH_COLLECTOR_CHAT_ID,
+          contactId: TRASH_COLLECTOR_CHAT_ID,
+          category: 'operations',
+          name: 'Pak Darto · Tukang Sampah',
+          isGroup: false,
+          unread: 0,
+          avatar: '',
+          messages: [{
+            from: 'them', sender: 'Pak Darto · Tukang Sampah',
+            text: `Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya panggil Rp ${fmtRp(TRASH_PICKUP_COST)}). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.`,
+            time: fmtStamp(),
+            gameMinutes: Number(state.gameMinutes) || 0,
+            timestamp: Number(state.gameMinutes) || 0
+          }]
+        };
+        state.chats.push(chat);
+      } else {
+        chat.category = 'operations';
+        chat.contactId = TRASH_COLLECTOR_CHAT_ID;
+      }
+      return chat;
+    }
+
+    function sendTrashFullComplaint(block, { isFirstNotice = false } = {}) {
+      if (!block || !block.trashCenterFull) return;
+      if (block.trashCenterLastComplaintDay === state.day) return;
+      const pickup = state.randomEvents?.trashPickup;
+      if (!isFirstNotice && pickup && pickup.status !== 'idle' && (pickup.targetBlockIds || []).includes(block.id)) return;
+      const residents = state.rooms.filter((r) => r.blockId === block.id && r.tenant);
+      if (!residents.length) return;
+      block.trashCenterLastComplaintDay = state.day;
+      const reporter = pick(residents).tenant;
+      const msg = pick([
+        `Pak/Bu Juragan, Trash Center Blok ${block.id} sudah penuh dan mulai bau nih. Tolong hubungi Tukang Sampah di Wassap ya 🙏`,
+        `Permisi Juragan, tempat sampah besar di Blok ${block.id} sudah meluap. Mohon segera dijadwalkan mobil sampah biar halaman bersih lagi.`,
+        `Info Juragan, sampah di Trash Center Blok ${block.id} sudah penuh banget. Penghuni jadi kurang nyaman, bisa minta tolong angkut?`
+      ]);
+      addPrivateMessage(reporter, msg, 'them', `trash-full:${block.id}:d${state.day}`);
+      if (isFirstNotice) {
+        addGroupMessage(`${reporter.name} (${reporter.roomLabel})`, `🗑️ Trash Center Blok ${block.id} sudah penuh, Pak Juragan! Mohon panggil Tukang Sampah.`, 'them', `trash-full-grp:${block.id}:d${state.day}`);
+        showToast(`🗑️ Trash Center Blok ${block.id} penuh! Penghuni komplain — hubungi Tukang Sampah di Wassap.`, 'warn');
+      }
+    }
+
+    function markTrashCenterFull(block) {
+      if (!block || !block.trashCenterPurchased || block.trashCenterFull) return;
+      block.trashCenterFull = true;
+      block.trashCenterCount = Math.max(TRASH_CENTER_FULL_CAPACITY, Number(block.trashCenterCount) || 0);
+      ensureTrashCollectorChat();
       updateBlockTrashCenter(block);
+      sendTrashFullComplaint(block, { isFirstNotice: true });
+      updateHUD();
+      renderPhoneIfOpen(true);
+      scheduleAutoSave();
+    }
+
+    function requestTrashPickup() {
+      const fullBlocks = getFullTrashCenterBlocks();
+      if (!fullBlocks.length) {
+        showToast('Belum ada Trash Center yang penuh.', 'info');
+        return false;
+      }
+      const pickup = state.randomEvents.trashPickup;
+      if (pickup && pickup.status !== 'idle') {
+        showToast('Tim sampah sudah dijadwalkan atau sedang bertugas.', 'warn');
+        return false;
+      }
+      if (state.money < TRASH_PICKUP_COST) {
+        showToast(`Saldo Kas tidak cukup! Butuh Rp ${fmtRp(TRASH_PICKUP_COST)} untuk memanggil Tukang Sampah.`, 'danger');
+        return false;
+      }
+      const targetBlockIds = fullBlocks.map((b) => b.id);
+      const blockText = formatBlockIdList(targetBlockIds);
+      const nowMins = Math.max(0, Number(state.gameMinutes) || START_MINUTES);
+      const hourNow = getDayMinutes(nowMins) / 60;
+      let schedMins;
+      if (hourNow >= 16 || hourNow < 5) {
+        const nextDay = getGameDay(nowMins) + (hourNow >= 16 ? 1 : 0);
+        const slotHour = 7 + Math.floor(Math.random() * 3);
+        schedMins = (nextDay - 1) * MINUTES_PER_DAY + slotHour * 60;
+      } else {
+        schedMins = Math.ceil((nowMins + rand(120, 210)) / 60) * 60;
+      }
+      const schedDay = getGameDay(schedMins);
+      const schedMonth = Math.floor((schedDay - 1) / DAYS_PER_MONTH) + 1;
+      const schedDom = ((schedDay - 1) % DAYS_PER_MONTH) + 1;
+      const schedDateText = fmtShortDate(schedMonth, schedDom);
+      const schedClockText = fmtDayClock(schedMins);
+
+      recordTransaction(-TRASH_PICKUP_COST, `Jasa angkut sampah Trash Center ${blockText}`, 'expense', 'opex');
+      const chat = ensureTrashCollectorChat();
+      addChatMessage(
+        chat,
+        'Juragan',
+        `Pak Darto, tolong ambil sampah di Trash Center ${blockText} ya, sudah penuh. Biaya Rp ${fmtRp(TRASH_PICKUP_COST)} sudah saya siapkan.`,
+        'me',
+        `trash-req:${state.day}:${Math.floor(nowMins)}`
+      );
+      addChatMessage(
+        chat,
+        'Pak Darto · Tukang Sampah',
+        `Siap Pak Juragan! Tim sampah akan datang pada ${schedDateText} jam ${schedClockText} untuk mengambil sampah Trash Center ${blockText}. Mobil sampah akan berhenti di area sewa lahan/parkir. Biaya Rp ${fmtRp(TRASH_PICKUP_COST)} sudah diterima.`,
+        'them',
+        `trash-reply:${state.day}:${Math.floor(nowMins)}`
+      );
+      state.randomEvents.trashPickup = {
+        status: 'scheduled',
+        targetBlockIds,
+        scheduledGameMinutes: Math.round(schedMins),
+        requestedDay: state.day,
+        emptiedBlockIds: [],
+        crewPhase: 'to-bin',
+        crewTimer: 0
+      };
+      showToast(`🚛 Jadwal angkut sampah ${blockText}: ${schedDateText} jam ${schedClockText} (-Rp ${fmtRp(TRASH_PICKUP_COST)}).`, 'success');
+      updateHUD();
+      renderPhoneIfOpen();
+      scheduleAutoSave();
+      return true;
+    }
+
+    function buildTrashTruckMesh() {
+      const g = new THREE.Group();
+      const cabMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.3 });
+      const binMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55, metalness: 0.2 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.5 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.8 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 5.15), MAT.steel);
+      chassis.position.set(0, 0.52, 0); chassis.castShadow = true; g.add(chassis);
+      // Kabin depan (+Z = depan)
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.48, 1.62), cabMat);
+      cab.position.set(0, 1.38, 1.68); cab.castShadow = true; g.add(cab);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 0.12), glassMat);
+      windshield.position.set(0, 1.66, 2.46); g.add(windshield);
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.13, 0.16, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.5 })
+      );
+      beacon.position.set(0, 2.20, 1.65); g.add(beacon);
+      // Bak kompaktor sampah belakang
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.06, 1.72, 3.35), binMat);
+      body.position.set(0, 1.54, -0.82); body.castShadow = true; g.add(body);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.22, 2.85), stripeMat);
+      stripe.position.set(0, 1.46, -0.82); g.add(stripe);
+      const wheels = [];
+      [[-0.98, 1.55], [0.98, 1.55], [-0.98, -1.35], [0.98, -1.35]].forEach(([wx, wz]) => {
+        const wg = new THREE.Group(); wg.position.set(wx, 0.42, wz);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14), tireMat);
+        tire.rotation.z = Math.PI / 2; wg.add(tire);
+        g.add(wg); wheels.push(wg);
+      });
+      g.userData = { wheels, beacon, npcCollisionIgnore: true };
+      return g;
+    }
+
+    function removeTrashCrew() {
+      state.npcs.filter((npc) => npc.isTrashCrew).forEach(removeNpcCleanly);
+    }
+
+    function removeTrashTruckMesh() {
+      if (!state.trashTruckMesh) return;
+      scene.remove(state.trashTruckMesh);
+      state.trashTruckMesh.traverse((o) => {
+        o.geometry?.dispose?.();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        mats.forEach((m) => { if (!NPC_SHARED_MATERIALS.has(m)) m?.dispose?.(); });
+      });
+      state.trashTruckMesh = null;
+    }
+
+    function getTrashTruckParkingSpot() {
+      if (state.weddingTentMesh) return { x: 15.0, z: 3.9 };
+      return { x: WEDDING_PARKING_CENTER.x, z: WEDDING_PARKING_CENTER.z };
+    }
+
+    function spawnTrashCrew(truckPos) {
+      removeTrashCrew();
+      [-1.35, 1.35].forEach((ox, idx) => {
+        const crew = createRealisticHuman({
+          name: idx === 0 ? 'Pak Darto' : 'Tim Sampah',
+          role: 'Petugas Kebersihan',
+          room: 'Area Sampah',
+          job: 'Angkut Sampah Kos',
+          gender: 'M',
+          shirt: idx === 0 ? '#15803d' : '#ea580c',
+          skin: '#c98f68',
+          cap: true,
+          capColor: 0x065f46,
+          activity: 'walk',
+          isTenant: false
+        });
+        crew.isTrashCrew = true;
+        crew.speed = 2.9;
+        crew.mesh.position.set(truckPos.x + ox, 0.08, truckPos.z - 0.6);
+        const carryBag = buildTrashPileMesh();
+        carryBag.scale.setScalar(0.45);
+        carryBag.position.set(0.28, 0.72, 0.25);
+        carryBag.visible = false;
+        crew.mesh.add(carryBag);
+        crew.carryBag = carryBag;
+        scene.add(crew.mesh);
+        state.npcs.push(crew);
+      });
+    }
+
+    function updateTrashPickupEvent(realDt) {
+      const pickup = state.randomEvents?.trashPickup;
+      if (!pickup || pickup.status === 'idle') return;
+      if (pickup.status === 'scheduled') {
+        if (state.gameMinutes < Number(pickup.scheduledGameMinutes || 0)) return;
+        const alreadyEmptied = Array.isArray(pickup.emptiedBlockIds) ? pickup.emptiedBlockIds : [];
+        const targets = (pickup.targetBlockIds || []).filter((id) => !alreadyEmptied.includes(id) && state.blocks.some((b) => b.id === id && b.trashCenterPurchased));
+        if (!targets.length) {
+          pickup.status = 'idle';
+          pickup.targetBlockIds = [];
+          pickup.emptiedBlockIds = [];
+          return;
+        }
+        pickup.targetBlockIds = targets;
+        pickup.emptiedBlockIds = [];
+        pickup.status = 'arriving';
+        pickup.crewPhase = 'to-bin';
+        pickup.crewTimer = 0;
+        removeTrashTruckMesh();
+        const truck = buildTrashTruckMesh();
+        truck.position.set(-46, 0.04, 18.25);
+        truck.rotation.y = Math.PI / 2;
+        scene.add(truck);
+        state.trashTruckMesh = truck;
+        const park = getTrashTruckParkingSpot();
+        truck.userData.route = [
+          { x: GATE_CENTER_X, z: 18.25 },
+          { x: GATE_CENTER_X, z: 11.40 },
+          { x: GATE_CENTER_X, z: Math.max(park.z, 3.6) },
+          { x: park.x, z: park.z }
+        ];
+        truck.userData.routeIdx = 0;
+        showToast(`🚛 Mobil sampah tiba menuju area sewa lahan untuk ${formatBlockIdList(targets)}!`, 'info');
+        scheduleAutoSave();
+      }
+
+      const truck = state.trashTruckMesh;
+      if (!truck) {
+        // Pulihkan truk jika reload terjadi saat fase aktif
+        pickup.status = 'scheduled';
+        pickup.scheduledGameMinutes = state.gameMinutes;
+        return;
+      }
+
+      const driveTruckRoute = (speed) => {
+        const route = truck.userData.route || [];
+        const idx = truck.userData.routeIdx || 0;
+        if (idx >= route.length) return true;
+        const tgt = route[idx];
+        const dx = tgt.x - truck.position.x;
+        const dz = tgt.z - truck.position.z;
+        const dist = Math.hypot(dx, dz);
+        // Berhenti sebentar di depan gerbang kalau palang belum terbuka
+        if (state.portalLevel > 0 && state.portalCurrentAngle < 0.85 && truck.position.z > 7.5 && truck.position.z < 12.6
+          && Math.abs(truck.position.x - GATE_CENTER_X) < 3.5 && ((pickup.status === 'arriving' && tgt.z < PORTAL_Z) || (pickup.status === 'leaving' && tgt.z > PORTAL_Z))) {
+          return false;
+        }
+        if (dist < 0.25) {
+          truck.userData.routeIdx = idx + 1;
+          return truck.userData.routeIdx >= route.length;
+        }
+        const step = Math.min(dist, speed * realDt);
+        truck.position.x += (dx / dist) * step;
+        truck.position.z += (dz / dist) * step;
+        const yaw = Math.atan2(dx, dz);
+        truck.rotation.y = yaw;
+        (truck.userData.wheels || []).forEach((w) => { w.rotation.x += step * 2.2; });
+        return false;
+      };
+
+      if (pickup.status === 'arriving') {
+        if (driveTruckRoute(4.8)) {
+          pickup.status = 'collecting';
+          pickup.crewPhase = 'to-bin';
+          pickup.crewTimer = 0;
+          spawnTrashCrew(truck.position);
+          const blockText = formatBlockIdList(pickup.targetBlockIds);
+          showToast(`👷 Tim sampah mulai mengangkut ${blockText}.`, 'info');
+        }
+      } else if (pickup.status === 'collecting') {
+        const crew = state.npcs.filter((n) => n.isTrashCrew);
+        if (!crew.length) spawnTrashCrew(truck.position);
+        const activeCrew = state.npcs.filter((n) => n.isTrashCrew);
+        const pendingId = (pickup.targetBlockIds || []).find((id) => !(pickup.emptiedBlockIds || []).includes(id));
+        if (!pendingId) {
+          removeTrashCrew();
+          const emptiedText = formatBlockIdList(pickup.emptiedBlockIds || []);
+          const chat = ensureTrashCollectorChat();
+          addChatMessage(
+            chat,
+            'Pak Darto · Tukang Sampah',
+            `Sudah selesai diangkut semua Pak (${emptiedText}). Trash Center bersih kembali!`,
+            'them',
+            `trash-done:${state.day}:${Math.floor(state.gameMinutes)}`
+          );
+          showToast(`✅ Sampah ${emptiedText} selesai diangkut!`, 'success');
+          pickup.status = 'leaving';
+          truck.userData.route = [
+            { x: GATE_CENTER_X, z: 3.8 },
+            { x: GATE_CENTER_X, z: 11.6 },
+            { x: GATE_CENTER_X, z: 18.25 },
+            { x: -50, z: 18.25 }
+          ];
+          truck.userData.routeIdx = 0;
+          scheduleAutoSave();
+          return;
+        }
+        const block = state.blocks.find((b) => b.id === pendingId);
+        const binPt = block?.trashCenterPoint
+          ? { x: block.trashCenterPoint.x, z: block.trashCenterPoint.z }
+          : { x: truck.position.x, z: truck.position.z - 2.0 };
+        pickup.crewTimer = (pickup.crewTimer || 0) + realDt;
+
+        if (pickup.crewPhase === 'to-bin') {
+          let allArrived = true;
+          activeCrew.forEach((worker, idx) => {
+            const tgt = new THREE.Vector3(binPt.x + (idx === 0 ? -0.35 : 0.35), 0.08, binPt.z);
+            if (!moveFacilityVisitor(worker, tgt, realDt, 3.2)) allArrived = false;
+            worker.activity = 'walk';
+            if (worker.carryBag) worker.carryBag.visible = false;
+            animateHuman(worker, realDt);
+          });
+          if (allArrived || pickup.crewTimer >= 9) {
+            pickup.crewPhase = 'loading';
+            pickup.crewTimer = 0;
+          }
+        } else if (pickup.crewPhase === 'loading') {
+          activeCrew.forEach((worker) => {
+            worker.activity = 'sweep';
+            if (worker.carryBag) worker.carryBag.visible = true;
+            animateHuman(worker, realDt);
+          });
+          if (pickup.crewTimer >= 1.8) {
+            pickup.crewPhase = 'to-truck';
+            pickup.crewTimer = 0;
+          }
+        } else {
+          let allBack = true;
+          activeCrew.forEach((worker, idx) => {
+            const tgt = new THREE.Vector3(truck.position.x + (idx === 0 ? -1.2 : 1.2), 0.08, truck.position.z - 0.8);
+            if (!moveFacilityVisitor(worker, tgt, realDt, 3.2)) allBack = false;
+            worker.activity = 'walk';
+            if (worker.carryBag) worker.carryBag.visible = true;
+            animateHuman(worker, realDt);
+          });
+          if (allBack || pickup.crewTimer >= 9) {
+            if (block) {
+              block.trashCenterCount = 0;
+              block.trashCenterFull = false;
+              block.trashCenterNextFullDay = state.day + Math.floor(rand(4, 9));
+              block.trashCenterLastComplaintDay = 0;
+              updateBlockTrashCenter(block);
+            }
+            if (!Array.isArray(pickup.emptiedBlockIds)) pickup.emptiedBlockIds = [];
+            pickup.emptiedBlockIds.push(pendingId);
+            pickup.crewPhase = 'to-bin';
+            pickup.crewTimer = 0;
+            showToast(`🗑️ Trash Center Blok ${pendingId} telah dikosongkan.`, 'success');
+            updateHUD();
+            renderPhoneIfOpen(true);
+            scheduleAutoSave();
+          }
+        }
+      } else if (pickup.status === 'leaving') {
+        if (driveTruckRoute(5.4)) {
+          removeTrashCrew();
+          removeTrashTruckMesh();
+          state.randomEvents.trashPickup = {
+            status: 'idle',
+            targetBlockIds: [],
+            scheduledGameMinutes: 0,
+            requestedDay: 0,
+            emptiedBlockIds: [],
+            crewPhase: 'to-bin',
+            crewTimer: 0
+          };
+          scheduleAutoSave();
+        }
+      }
     }
 
     function buildTrashPileMesh() {
@@ -266,18 +705,8 @@
       shoppingBag.visible = false;
       armL.add(shoppingBag);
 
-      // Pentungan satpam (tampil untuk security)
-      let flashlight = null;
-      if (isStaff) {
-        flashlight = new THREE.Group();
-        const torchBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.32, 8), new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.35 }));
-        torchBody.rotation.x = Math.PI / 2; torchBody.position.set(0.02, -0.47, 0.16);
-        const torchLens = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), new THREE.MeshBasicMaterial({ color: 0xfff1b5 }));
-        torchLens.position.set(0.02, -0.47, 0.325);
-        flashlight.add(torchBody, torchLens);
-        flashlight.visible = false;
-        armR.add(flashlight);
-      }
+      // Pentungan satpam tidak lagi dipakai untuk patroli malam.
+      const flashlight = null;
 
       const hit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.85, 0.68), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.y = 0.92; root.add(hit);
@@ -320,13 +749,6 @@
       }
       if (npc.motoGroup && npc.motoGroup.parent) npc.motoGroup.parent.remove(npc.motoGroup);
       if (npc.mesh && npc.mesh.parent) npc.mesh.parent.remove(npc.mesh);
-      if (npc.flashlightSpot) {
-        if (npc.flashlightSpot.parent) npc.flashlightSpot.parent.remove(npc.flashlightSpot);
-        if (npc.flashlightSpot.target?.parent) npc.flashlightSpot.target.parent.remove(npc.flashlightSpot.target);
-        npc.flashlightSpot.shadow?.map?.dispose?.();
-        npc.flashlightSpot.shadow?.mapPass?.dispose?.();
-        npc.flashlightSpot = null;
-      }
       if (npc.hitMesh) {
         const idx = clickables.indexOf(npc.hitMesh);
         if (idx !== -1) clickables.splice(idx, 1);
@@ -495,27 +917,47 @@
       if (scene.fog) scene.fog.color.copy(_curLight.horizon);
 
       const lampGlow = _curLight.night * 1.75;
-      for (let i = 0; i < streetLampBulbs.length; i++) streetLampBulbs[i].emissiveIntensity = lampGlow;
-      for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = lampGlow * 0.85;
-      for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.18, _curLight.night * 1.45);
       const winGlow = _curLight.night * 0.65;
-      for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = winGlow;
       const nightRamp = Math.max(0, Math.min(1, (_curLight.night - 0.08) / 0.78));
       const nightLight = nightRamp * nightRamp * (3 - 2 * nightRamp);
-      for (let i = 0; i < streetLampLights.length; i++) streetLampLights[i].intensity = 125 * nightLight;
-      for (let i = 0; i < kampungRoadLights.length; i++) kampungRoadLights[i].intensity = 52 * nightLight;
-      for (let i = 0; i < state.vehicles.length; i++) {
-        const vehicle = state.vehicles[i];
-        if (vehicle.headlight) vehicle.headlight.intensity = vehicle.headlight.userData.nightIntensity * nightLight;
-        if (vehicle.mesh.userData.headlightMaterial) vehicle.mesh.userData.headlightMaterial.emissiveIntensity = 0.02 + 1.35 * nightLight;
+      if (Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.004) {
+        _curLight.lastLampGlow = lampGlow;
+        for (let i = 0; i < streetLampBulbs.length; i++) streetLampBulbs[i].emissiveIntensity = lampGlow;
+        for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = lampGlow * 0.85;
+        for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.18, _curLight.night * 1.45);
+        for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = winGlow;
+        for (let i = 0; i < state.rooms.length; i++) {
+          const rm = state.rooms[i];
+          if (rm.glassMat) rm.glassMat.emissiveIntensity = rm.tenant ? Math.max(0.06, winGlow * 0.55) : winGlow * 0.18;
+        }
       }
-      for (let i = 0; i < state.kampungRiders.length; i++) {
-        const lampMat = state.kampungRiders[i].mesh.userData.headlightMaterial;
-        if (lampMat) lampMat.emissiveIntensity = 0.02 + 1.7 * nightLight;
-      }
-      for (let i = 0; i < state.rooms.length; i++) {
-        const rm = state.rooms[i];
-        if (rm.glassMat) rm.glassMat.emissiveIntensity = rm.tenant ? Math.max(0.06, winGlow * 0.55) : winGlow * 0.18;
+      if (Math.abs(nightLight - (_curLight.lastNightLight ?? -1)) > 0.004) {
+        _curLight.lastNightLight = nightLight;
+        const lampInt = 125 * nightLight;
+        const lampOn = lampInt > 0.05;
+        for (let i = 0; i < streetLampLights.length; i++) {
+          streetLampLights[i].intensity = lampInt;
+          streetLampLights[i].visible = lampOn;
+        }
+        const kInt = 52 * nightLight;
+        const kOn = kInt > 0.05;
+        for (let i = 0; i < kampungRoadLights.length; i++) {
+          kampungRoadLights[i].intensity = kInt;
+          kampungRoadLights[i].visible = kOn;
+        }
+        for (let i = 0; i < state.vehicles.length; i++) {
+          const vehicle = state.vehicles[i];
+          if (vehicle.headlight) {
+            const hi = vehicle.headlight.userData.nightIntensity * nightLight;
+            vehicle.headlight.intensity = hi;
+            vehicle.headlight.visible = hi > 0.05;
+          }
+          if (vehicle.mesh.userData.headlightMaterial) vehicle.mesh.userData.headlightMaterial.emissiveIntensity = 0.02 + 1.35 * nightLight;
+        }
+        for (let i = 0; i < state.kampungRiders.length; i++) {
+          const lampMat = state.kampungRiders[i].mesh.userData.headlightMaterial;
+          if (lampMat) lampMat.emissiveIntensity = 0.02 + 1.7 * nightLight;
+        }
       }
     }
 
@@ -526,7 +968,6 @@
       if (n.eatProp) n.eatProp.visible = (n.activity === 'eat');
       if (n.gameProp) n.gameProp.visible = (n.activity === 'game' && !n.hideGameProp);
       if (n.shoppingBag) n.shoppingBag.visible = (n.activity === 'shop');
-      if (n.flashlight) n.flashlight.visible = n.activity === 'patrol';
       if (n.activity === 'lie') {
         n.mesh.rotation.x = -Math.PI / 2;
         n.legL.rotation.x = 0.05; n.legR.rotation.x = -0.05;
@@ -538,7 +979,7 @@
         n.mesh.rotation.x = 0;
       }
 
-      if (n.activity === 'walk' || n.activity === 'jog' || n.activity === 'patrol') {
+      if (n.activity === 'walk' || n.activity === 'jog') {
         const strideSpeed = Math.max(1.35, Math.min(4.0, Number(n.speed) || 2.0));
         const rate = 2.8 + strideSpeed * 2.1;
         const amp = Math.min(n.activity === 'jog' ? 0.72 : 0.48, strideSpeed * 0.17);
@@ -548,7 +989,7 @@
         if (n.kneeL) n.kneeL.rotation.x = Math.max(0, -s) * 1.15;
         if (n.kneeR) n.kneeR.rotation.x = Math.max(0, s) * 1.15;
         n.armL.rotation.x = -s * 0.8;
-        n.armR.rotation.x = n.activity === 'patrol' ? -0.82 : s * 0.8;
+        n.armR.rotation.x = s * 0.8;
         if (n.bodyRig) n.bodyRig.position.y = Math.abs(Math.sin(n.animPhase * 2)) * 0.025;
       } else if (n.activity === 'angry') {
         n.animPhase += dt * 7.5;
@@ -649,7 +1090,7 @@
         n.armL.rotation.x += (sway - n.armL.rotation.x) * lerpAmt;
         n.armR.rotation.x += (-sway - n.armR.rotation.x) * lerpAmt;
       }
-      if (n.activity !== 'walk' && n.activity !== 'jog' && n.activity !== 'patrol') {
+      if (n.activity !== 'walk' && n.activity !== 'jog') {
         if (n.kneeL) n.kneeL.rotation.x += (0 - n.kneeL.rotation.x) * lerpAmt;
         if (n.kneeR) n.kneeR.rotation.x += (0 - n.kneeR.rotation.x) * lerpAmt;
         if (n.bodyRig) n.bodyRig.position.y += (0 - n.bodyRig.position.y) * lerpAmt;
@@ -935,9 +1376,8 @@
         moto.add(rider.mesh);
         moto.position.set(-55 + i * 38, 0.02, laneZ);
         moto.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
-        const headlight = addVehicleHeadlight(moto, false);
         scene.add(moto);
-        state.vehicles.push({ mesh: moto, dir, speed: rand(9.0, 14.0), isCar: false, rider, headlight });
+        state.vehicles.push({ mesh: moto, dir, speed: rand(9.0, 14.0), isCar: false, rider, headlight: null });
       }
 
       spawnKampungMotoRiders();
@@ -1003,10 +1443,12 @@
       const progression = state.progression;
       if (progression.missionDay === state.day && progression.boardVersion >= DAILY_MISSION_BOARD_VERSION && progression.missions.length >= 4) return false;
       const availableUpgradeKeys = Object.keys(UPGRADE_DEFS).filter((key) =>
-        state.rooms.some((room) => !room.bankSeized && !room.upgrades?.[key])
+        state.rooms.some((room) => !room.bankSeized && getRoomAssetLevel(room.upgrades?.[key]) < MAX_ROOM_UPGRADE_LEVEL)
       );
       const availableUpgradeCount = state.rooms.reduce((count, room) => count + (
-        room.bankSeized ? 0 : Object.keys(UPGRADE_DEFS).filter((key) => !room.upgrades?.[key]).length
+        room.bankSeized ? 0 : Object.keys(UPGRADE_DEFS).reduce((sum, key) => (
+          sum + Math.max(0, MAX_ROOM_UPGRADE_LEVEL - getRoomAssetLevel(room.upgrades?.[key]))
+        ), 0)
       ), 0);
       progression.missions = createDailyMissionBoard({
         day: state.day,
@@ -1085,6 +1527,8 @@
         if (category === 'capex') state.monthlyCapex += Math.abs(amount);
         else state.monthlyOpex += Math.abs(amount);
       }
+      const pnlEntry = classifyPnlTransaction(amount, desc, category);
+      if (pnlEntry) state.monthlyDetails = addPnlDetailAmount(state.monthlyDetails, pnlEntry.bucket, pnlEntry.key, Math.abs(amount));
       state.transactions.unshift({ id: uid('tx'), amount, desc, type, category, time: fmtStamp() });
       if (state.transactions.length > 60) state.transactions.pop();
       state.cashHistory.push(state.money);
@@ -1096,8 +1540,11 @@
     function recordLoanPayment(amount, interest, description) {
       state.money -= amount;
       const bookedInterest = Math.max(0, Math.min(amount, interest));
+      const principalPaid = Math.max(0, amount - bookedInterest);
       state.totalExpense += bookedInterest;
       state.monthlyOpex += bookedInterest;
+      if (bookedInterest > 0) state.monthlyDetails = addPnlDetailAmount(state.monthlyDetails, 'opex', 'bunga_pinjaman', bookedInterest);
+      if (principalPaid > 0) state.monthlyDetails = addPnlDetailAmount(state.monthlyDetails, 'cashflow', 'loanPrincipalPaid', principalPaid);
       state.transactions.unshift({ id: uid('tx'), amount: -amount, desc: description, type: 'expense', category: 'liability', time: fmtStamp() });
       if (state.transactions.length > 60) state.transactions.pop();
       state.cashHistory.push(state.money);
@@ -1439,6 +1886,8 @@
 
     function recordGoldMarketCashMovement(amount, description) {
       state.money += amount;
+      const pnlEntry = classifyPnlTransaction(amount, description, 'gold-market');
+      if (pnlEntry) state.monthlyDetails = addPnlDetailAmount(state.monthlyDetails, pnlEntry.bucket, pnlEntry.key, Math.abs(amount));
       state.transactions.unshift({
         id: uid('tx'), amount, currency: 'cash', desc: description,
         type: 'transfer', category: 'gold-market', time: fmtStamp()
@@ -1651,21 +2100,11 @@
       guard.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
       guard.mesh.position.set(SECURITY_GUARD_HOME.x, 0.08, SECURITY_GUARD_HOME.z);
       guard.mesh.rotation.y = Math.PI / 2;
-      const flashlightSpot = new THREE.SpotLight(0xffe9a8, 0, 19, 0.48, 0.78, 1.4);
-      flashlightSpot.castShadow = false;
-      flashlightSpot.position.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.15, 0.15));
-      flashlightSpot.target.position.set(guard.mesh.position.x, 0.2, guard.mesh.position.z - 5);
-      scene.add(flashlightSpot, flashlightSpot.target);
-      guard.flashlightSpot = flashlightSpot;
-      guard.patrolRouteIndex = 0;
       guard.securityRouteId = null;
       guard.securityRouteIndex = 0;
       guard.securityChaseRouteId = null;
       guard.securityChaseRoute = [];
       guard.securityChaseRouteIndex = 0;
-      guard.patrolAimIndex = 0;
-      guard.patrolAimTimer = 0;
-      guard.patrolNightDay = -1;
       scene.add(guard.mesh);
       state.npcs.push(guard);
       state.securityNpc = guard;
@@ -1740,16 +2179,6 @@
 
       guard.activity = 'jog';
       guard.currentActivityLabel = 'Mengejar maling';
-      if (guard.flashlightSpot) {
-        const target = thief.motoGroup || thief.mesh;
-        const hand = new THREE.Vector3();
-        if (guard.flashlight) guard.flashlight.getWorldPosition(hand);
-        else hand.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.2, 0.1));
-        guard.flashlightSpot.position.copy(hand);
-        const dayMinutes = getDayMinutes(state.gameMinutes);
-        guard.flashlightSpot.intensity = dayMinutes >= 19 * 60 || dayMinutes < 6 * 60 ? 14 : 0;
-        guard.flashlightSpot.target.position.set(target.position.x, 0.65, target.position.z);
-      }
       animateHuman(guard, dt);
       return true;
     }
@@ -1777,11 +2206,21 @@
       const pct = (value) => `${Math.round(value * 100)}%`;
       const theftProtection = currentStats.theftBlockChance >= 0.9 ? 'Maksimal' : currentStats.theftBlockChance >= 0.5 ? 'Tinggi' : currentStats.theftBlockChance >= 0.25 ? 'Sedang' : 'Dasar';
       const guestProtection = currentStats.guestBlockChance >= 0.65 ? 'Ketat' : currentStats.guestBlockChance >= 0.35 ? 'Aktif' : 'Standar';
+      const guardStatusText = !state.securityHired
+        ? 'Belum ada petugas'
+        : state.activeThief
+          ? 'Mengejar maling!'
+          : state.portalLevel >= 2
+            ? 'Memantau portal otomatis & CCTV'
+            : state.portalManualForceOpen
+              ? 'Portal manual terbuka'
+              : 'Berjaga di Pos Security';
 
       body.innerHTML = `
         <div class="rounded-xl bg-slate-900/75 border border-white/10 p-2.5 space-y-1">
           <div class="flex justify-between gap-2"><span class="text-slate-400">Pos Security (${state.securityLevel}/3)</span><span class="font-extrabold text-emerald-300">${currentName}</span></div>
           <div class="flex justify-between gap-2"><span class="text-slate-400">Petugas Security</span><span class="font-bold ${state.securityHired ? 'text-sky-300' : 'text-rose-300'}">${state.securityHired ? `${state.securityNpc?.name || 'Aktif'} ✓` : 'Belum Di-hire'}</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400">Status Tugas</span><span class="font-bold ${state.activeThief ? 'text-amber-300' : 'text-slate-200'} text-right">${guardStatusText}</span></div>
           <div class="flex justify-between gap-2"><span class="text-slate-400">Portal Masuk</span><span class="font-bold text-amber-200">${portalName}</span></div>
           <div class="border-t border-white/10 pt-1.5 mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
             <span class="text-slate-300">Blokir maling: <b class="text-emerald-300">${pct(currentStats.theftBlockChance)}</b> (${theftProtection})</span>
@@ -1816,7 +2255,8 @@
           ${state.securityLevel === 0
             ? `<div class="text-[10px] text-amber-200">Bangun Pos Security terlebih dahulu untuk merekrut satpam.</div>`
             : state.securityHired
-              ? `<div class="text-[10px] text-emerald-300"><b>${state.securityNpc?.name || 'Satpam'}</b> bertugas di Pos Security (Gaji Rp ${fmtRp(SECURITY_MONTHLY_SALARY)}/bln).</div>`
+              ? `<div class="text-[10px] text-emerald-300"><b>${state.securityNpc?.name || 'Satpam'}</b> bertugas di Pos Security (Gaji Rp ${fmtRp(SECURITY_MONTHLY_SALARY)}/bln).</div>
+                 <button id="security-follow-btn" class="game-btn w-full py-1.5 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 text-sky-200 font-bold text-[10px]">🎥 Lokasi &amp; Ikuti Security</button>`
               : `<div class="text-[10px] text-slate-300">Biaya rekrut &amp; seragam: <b class="text-amber-300">Rp ${fmtRp(SECURITY_HIRE_COST)}</b><br/>Gaji rutin: Rp ${fmtRp(SECURITY_MONTHLY_SALARY)}/bulan</div>
                  <button id="security-hire-btn" class="game-btn w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold">Hire Security</button>`}
         </div>
@@ -1841,6 +2281,12 @@
       bindPaymentMethodSelector(body, 'facility', renderSecurityCard);
       document.getElementById('security-upgrade-btn')?.addEventListener('click', buySecurityPostUpgrade);
       document.getElementById('security-hire-btn')?.addEventListener('click', hireSecurityGuard);
+      document.getElementById('security-follow-btn')?.addEventListener('click', () => {
+        if (!state.securityNpc) return;
+        state.followNpc = state.securityNpc;
+        if (window.innerWidth < 820) document.getElementById('security-card')?.classList.add('hidden');
+        showToast(`🎥 Mengikuti ${state.securityNpc.name} (${state.securityNpc.currentActivityLabel || 'Pos Security'})`, 'info');
+      });
       document.getElementById('portal-upgrade-btn')?.addEventListener('click', upgradePortalGate);
       document.getElementById('portal-manual-toggle-btn')?.addEventListener('click', toggleManualPortal);
     }
@@ -1928,51 +2374,6 @@
       renderSecurityCard();
     }
 
-    function updateNightSecurityPatrol(guard, dt) {
-      const route = [
-        ...SECURITY_POST_EXIT_WAYPOINTS,
-        { x: 1.5, z: 9.25 }, { x: -16.5, z: 9.25 }, { x: -16.5, z: -5.5 },
-        { x: -16.5, z: -18.5 }, { x: -16.5, z: -31.2 }, { x: 1.0, z: -31.2 },
-        { x: 18.6, z: -31.2 }, { x: 18.6, z: -18.5 }, { x: 18.6, z: -5.5 },
-        { x: 18.6, z: 9.25 }, ...SECURITY_POST_RETURN_WAYPOINTS
-      ].map(({ x, z }) => new THREE.Vector3(x, 0.08, z));
-      if (guard.patrolNightDay !== state.day) {
-        guard.patrolNightDay = state.day;
-        guard.patrolAimIndex = 0;
-        guard.patrolAimTimer = 0;
-      }
-      const waypoint = route[guard.patrolRouteIndex % route.length];
-      setSecurityPostDoorOpen(true);
-      if (moveFacilityVisitor(guard, waypoint, dt, 3.4)) {
-        guard.patrolRouteIndex = (guard.patrolRouteIndex + 1) % route.length;
-        guard.patrolAimTimer = Math.max(guard.patrolAimTimer, 0.45);
-        if (guard.patrolRouteIndex === 0) setSecurityPostDoorOpen(false);
-      }
-      guard.activity = 'patrol';
-      guard.currentActivityLabel = 'Patroli malam keliling blok, menyinari sudut';
-      animateHuman(guard, dt);
-
-      const activeBlocks = state.blocks.filter((block) => getBlockRoomCount(block) > 0 || block.built);
-      const scanPoints = activeBlocks.flatMap((block) => [
-        [block.xCenter - 5.2, block.zCenter - 4.3], [block.xCenter + 5.2, block.zCenter - 4.3],
-        [block.xCenter + 5.2, block.zCenter + 4.3], [block.xCenter - 5.2, block.zCenter + 4.3]
-      ]);
-      if (scanPoints.length) {
-        guard.patrolAimTimer -= dt;
-        if (guard.patrolAimTimer <= 0) {
-          guard.patrolAimIndex = (guard.patrolAimIndex + 1) % scanPoints.length;
-          guard.patrolAimTimer = 1.35;
-        }
-        const [tx, tz] = scanPoints[guard.patrolAimIndex];
-        const hand = new THREE.Vector3();
-        if (guard.flashlight) guard.flashlight.getWorldPosition(hand);
-        else hand.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.2, 0.1));
-        guard.flashlightSpot.position.copy(hand);
-        guard.flashlightSpot.target.position.set(tx, 0.65, tz);
-        guard.flashlightSpot.intensity = 18;
-      }
-    }
-
     function updatePortalAndSecurity(dt) {
       if (state.portalLevel <= 0 && !state.securityNpc) return;
       // Deteksi jauh lebih awal agar portal SUDAH terbuka sebelum penyewa/tamu tiba di depan palang!
@@ -1998,12 +2399,16 @@
           }
         }
       }
+      const truckPickup = state.randomEvents?.trashPickup;
+      if (state.trashTruckMesh && (truckPickup?.status === 'arriving' || truckPickup?.status === 'leaving')) {
+        const tp = state.trashTruckMesh.position;
+        if (Math.abs(tp.x - GATE_CENTER_X) < 6.0 && tp.z > 4.5 && tp.z < 19.5) {
+          wantOpen = true;
+          foodCourierLeavingThroughManualPortal = true;
+        }
+      }
 
-      const hour = getDayMinutes(state.gameMinutes) / 60;
-      const nightShift = state.securityHired && state.securityNpc && (hour >= 22 || hour < 6);
       const securityChasing = Boolean(state.securityHired && state.securityNpc && state.activeThief);
-      const canPatrol = nightShift && !securityChasing && !wantOpen && state.portalManualTimer <= 0
-        && state.portalCurrentAngle <= 0.16 && !state.portalManualForceOpen;
       if (securityChasing) {
         setSecurityPostDoorOpen(true);
         if (state.portalLevel === 1) {
@@ -2012,22 +2417,15 @@
           state.portalOpenTarget = 1.35;
         }
         updateSecurityThiefPursuit(state.activeThief, dt);
-      } else if (canPatrol) {
-        state.portalOpenTarget = 0;
-        updateNightSecurityPatrol(state.securityNpc, dt);
-      } else if (state.securityNpc?.flashlightSpot) {
-        state.securityNpc.flashlightSpot.intensity = 0;
       }
 
       if (securityChasing) {
         // Satpam mengikuti rute maling dan membuka akses portal selama pengejaran.
-      } else if (canPatrol) {
-        // Patrol mengitari blok; portal tetap tertutup hingga ada kendaraan/tamu yang perlu lewat.
       } else if (state.portalLevel === 1) {
         // Portal 1 Manual: ada mekanisme nyata satpam berjalan ke tuas, mengangkat & menahan palang, lalu menurunkan kembali
         if (state.securityHired && state.securityNpc) {
           const guardPos = state.securityNpc.mesh.position;
-          const leverX = 11.18, leverZ = 9.28;
+          const leverX = 10.65, leverZ = 8.92;
           const leverRoute = [...SECURITY_POST_EXIT_WAYPOINTS, { x: leverX, z: leverZ }];
 
           if (wantOpen) {
@@ -2113,7 +2511,7 @@
         animateHuman(state.securityNpc, dt);
       }
 
-      if (state.securityNpc && state.portalLevel === 0 && !canPatrol && !securityChasing) {
+      if (state.securityNpc && state.portalLevel === 0 && !securityChasing) {
         const guard = state.securityNpc;
         const returnedToPost = moveSecurityGuardAlongRoute(
           guard, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
@@ -2413,6 +2811,20 @@
           resumeSpeed: Number(premanSource.resumeSpeed) === 0 ? 10 : Math.min(10, Math.max(1, Number(premanSource.resumeSpeed) || 10)),
           lastOutcome: ['none', 'paid', 'refused'].includes(premanSource.lastOutcome) ? premanSource.lastOutcome : 'none'
         },
+        trashPickup: (() => {
+          const tp = source.trashPickup && typeof source.trashPickup === 'object' ? source.trashPickup : {};
+          const tpStatuses = new Set(['idle', 'scheduled', 'arriving', 'collecting', 'leaving']);
+          const status = tpStatuses.has(tp.status) ? tp.status : 'idle';
+          return {
+            status: ['arriving', 'collecting', 'leaving'].includes(status) ? 'scheduled' : status,
+            targetBlockIds: Array.isArray(tp.targetBlockIds) ? tp.targetBlockIds.filter((id) => typeof id === 'string').slice(0, 5) : [],
+            scheduledGameMinutes: ['arriving', 'collecting', 'leaving'].includes(status) ? Math.floor(state.gameMinutes) : validGameMinute(tp.scheduledGameMinutes),
+            requestedDay: validDay(tp.requestedDay, 0),
+            emptiedBlockIds: Array.isArray(tp.emptiedBlockIds) ? tp.emptiedBlockIds.filter((id) => typeof id === 'string').slice(0, 5) : [],
+            crewPhase: 'to-bin',
+            crewTimer: 0
+          };
+        })(),
         usedRomanceTenantIds: Array.isArray(source.usedRomanceTenantIds)
           ? [...new Set(source.usedRomanceTenantIds.filter((id) => typeof id === 'string').map((id) => id.slice(0, 100)))].slice(0, 100)
           : []
@@ -2646,6 +3058,7 @@
         stageBulbMats.push(bulbMat);
       }
       const stageLight = new THREE.PointLight(0xf472b6, 0, 12, 1.8);
+      stageLight.visible = false;
       stageLight.position.set(0, deckH + 2.2, 0.45);
       dangdutGroup.add(stageLight);
 
@@ -2803,9 +3216,11 @@
       if (refs.stageLight) {
         if (isActive) {
           refs.stageLight.intensity = 6 + Math.sin(tSec * 7.2) * 2.5;
+          refs.stageLight.visible = true;
           refs.stageLight.color.setHex(refs.bulbColors[Math.floor(tSec * 2.2) % refs.bulbColors.length]);
         } else {
           refs.stageLight.intensity = 0;
+          refs.stageLight.visible = false;
         }
       }
       if (isActive) {
@@ -3184,6 +3599,12 @@
           oldPartnerRoom.motorTheftCompensation = 0;
           state.pendingRentBills = state.pendingRentBills.filter((bill) => bill.roomLabel !== oldPartnerRoom.label);
           partner.isCohabitant = true;
+          partner.maritalStatus = 'married_cohabiting';
+          partner.spouseName = host.name;
+          partner.role = 'Pasangan / Menikah';
+          host.maritalStatus = 'married_cohabiting';
+          host.spouseName = partner.name;
+          host.role = 'Penghuni Kos (Menikah)';
           partner.room = hostRoom.label;
           partner.roomLabel = hostRoom.label;
           partner.nextRentBillDay = host.nextRentBillDay;
@@ -3203,6 +3624,16 @@
           showToast(`${partner.name} pindah ke ${hostRoom.label} untuk tinggal bersama pasangannya.`, 'success');
         } else {
           romance.status = 'married_separate';
+          if (host) {
+            host.maritalStatus = 'married_separate';
+            host.spouseName = partner?.name || 'Pasangan';
+            host.role = 'Penghuni Kos (Menikah)';
+          }
+          if (partner) {
+            partner.maritalStatus = 'married_separate';
+            partner.spouseName = host?.name || 'Pasangan';
+            partner.role = 'Penghuni Kos (Menikah)';
+          }
           addChatMessage(chat, 'Juragan', 'Selamat atas pernikahannya. Untuk saat ini kalian tetap tinggal di kamar masing-masing, ya.', 'me');
           addChatMessage(chat, host?.name || 'Penghuni kos', 'Baik, Juragan. Kami mengerti dan akan tetap tinggal terpisah. Terima kasih sudah memberi keputusan.');
           showToast('Pasangan menikah dan tetap tinggal di kamar masing-masing.', 'info');
@@ -3236,6 +3667,23 @@
       } else if (['idle', 'declined', 'expired', 'complete'].includes(wedding.status) && day >= wedding.nextCheckDay) {
         createWeddingRentalOffer();
         changed = true;
+      }
+
+      // Trash Center bisa penuh secara acak (atau saat mencapai kapasitas) dan memicu komplain penghuni
+      for (const block of state.blocks) {
+        if (!block.trashCenterPurchased) continue;
+        if (!block.trashCenterFull) {
+          if (!Number(block.trashCenterNextFullDay)) {
+            block.trashCenterNextFullDay = day + Math.floor(rand(3, 6));
+            changed = true;
+          } else if (day >= block.trashCenterNextFullDay || Number(block.trashCenterCount) >= TRASH_CENTER_FULL_CAPACITY) {
+            markTrashCenterFull(block);
+            changed = true;
+          }
+        } else if (block.trashCenterLastComplaintDay !== day) {
+          sendTrashFullComplaint(block, { isFirstNotice: false });
+          changed = true;
+        }
       }
 
       const romance = events.romance;
@@ -3420,6 +3868,10 @@
     function sendOwnerWhatsAppMessage(chat, message) {
       const text = message.trim();
       if (!text) return;
+      if (chat.id === TRASH_COLLECTOR_CHAT_ID) {
+        requestTrashPickup();
+        return;
+      }
       addChatMessage(chat, 'Juragan', text, 'me');
 
       const room = chat.isGroup
@@ -3630,19 +4082,29 @@
     function buyRoomUpgrade(roomLabel, key) {
       const rm = state.rooms.find((r) => r.label === roomLabel);
       const def = UPGRADE_DEFS[key];
-      if (!rm || !def || rm.upgrades[key]) return;
-      if (state.money < def.cost) {
-        showToast(`Saldo kurang! Butuh Rp ${fmtRp(def.cost)}`, 'danger');
+      if (!rm || !def) return;
+      const currentLevel = getRoomAssetLevel(rm.upgrades?.[key]);
+      const nextTier = getNextRoomUpgradeTier(key, currentLevel);
+      if (!nextTier) {
+        showToast(`${def.name} di ${rm.label} sudah level maksimum (Lv ${MAX_ROOM_UPGRADE_LEVEL}).`, 'info');
         return;
       }
-      recordTransaction(-def.cost, `Upgrade ${def.name} — Kamar ${rm.label}`, 'expense', 'capex');
-      rm.upgrades[key] = true;
-      rm.rentPrice += def.rentAdd;
+      if (state.money < nextTier.cost) {
+        showToast(`Saldo kurang! Butuh Rp ${fmtRp(nextTier.cost)} untuk ${nextTier.label}.`, 'danger');
+        return;
+      }
+      recordTransaction(-nextTier.cost, `Upgrade ${nextTier.label} (Lv ${nextTier.level}) — Kamar ${rm.label}`, 'expense', 'capex');
+      rm.upgrades[key] = nextTier.level;
+      rm.rentPrice += nextTier.rentAdd;
       recordDailyMissionEvent('upgrade', key);
-      if (rm.upgradeMeshes[key]) rm.upgradeMeshes[key].visible = true;
+      if (rm.upgradeMeshes?.applyLevels) {
+        rm.upgradeMeshes.applyLevels(rm.upgrades);
+      } else if (rm.upgradeMeshes?.[key]) {
+        rm.upgradeMeshes[key].visible = true;
+      }
       if (key === 'kasur' && rm.tikarGroup) rm.tikarGroup.visible = false;
       audio.cash();
-      showToast(`✨ ${def.name} terpasang di ${rm.label}! Harga sewa naik +Rp ${fmtRp(def.rentAdd)}/bln.`, 'success');
+      showToast(`✨ ${rm.label}: ${nextTier.label} (Lv ${nextTier.level}/3)! Sewa +Rp ${fmtRp(nextTier.rentAdd)}/bln.`, 'success');
       updateHUD();
       renderPhoneIfOpen(true);
       scheduleAutoSave();
@@ -4422,9 +4884,9 @@
       }
 
       const pool = ['lie', 'wc', 'eat', 'game', 'terrace', 'out'];
-      if (rm.upgrades.meja) pool.push('desk', 'game');
-      if (rm.upgrades.tv) pool.push('tv', 'game');
-      if (rm.upgrades.kompor) pool.push('cook', 'eat');
+      if (getRoomAssetLevel(rm.upgrades.meja) > 0) pool.push('desk', 'game');
+      if (getRoomAssetLevel(rm.upgrades.tv) > 0) pool.push('tv', 'game');
+      if (getRoomAssetLevel(rm.upgrades.kompor) > 0) pool.push('cook', 'eat');
       if (t.habit?.id === 'gamer') pool.push('game', 'game');
       if (t.habit?.id === 'masak') pool.push('eat', 'cook');
       if (hour >= 6.0 && hour < 8.5) pool.push('wc', 'eat');
@@ -4439,8 +4901,9 @@
       t.routineState = act;
       t.mesh.rotation.x = 0;
       if (act === 'lie') {
-        const bed = rm.upgrades.kasur ? rm.bedLiePos : rm.tikarLiePos;
-        t.currentActivityLabel = rm.upgrades.kasur ? 'Tidur di Kasur 🛏️' : 'Tidur di Tikar 😴';
+        const bedTier = getRoomUpgradeTier('kasur', rm.upgrades.kasur);
+        const bed = bedTier ? rm.bedLiePos : rm.tikarLiePos;
+        t.currentActivityLabel = bedTier ? `Tidur di ${bedTier.label} 🛏️` : 'Tidur di Tikar 😴';
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, bed);
         t.routineTimer = rand(8, 15);
       } else if (act === 'wc') {
@@ -4460,15 +4923,18 @@
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, target, onTerrace);
         t.routineTimer = rand(8, 14);
       } else if (act === 'desk') {
-        t.currentActivityLabel = 'Kerja / Laptop 💻';
+        const deskTier = getRoomUpgradeTier('meja', rm.upgrades.meja);
+        t.currentActivityLabel = deskTier ? `${deskTier.label} 💻` : 'Kerja / Laptop 💻';
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.deskPos);
         t.routineTimer = rand(7, 13);
       } else if (act === 'tv') {
-        t.currentActivityLabel = 'Nonton TV 📺';
+        const tvTier = getRoomUpgradeTier('tv', rm.upgrades.tv);
+        t.currentActivityLabel = tvTier ? `Nonton ${tvTier.label} 📺` : 'Nonton TV 📺';
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.tvPos);
         t.routineTimer = rand(7, 12);
       } else if (act === 'cook') {
-        t.currentActivityLabel = 'Memasak 🍳';
+        const stoveTier = getRoomUpgradeTier('kompor', rm.upgrades.kompor);
+        t.currentActivityLabel = stoveTier ? `Masak (${stoveTier.label}) 🍳` : 'Memasak 🍳';
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.cookPos);
         t.routineTimer = rand(6, 11);
       } else if (act === 'terrace') {
@@ -4492,10 +4958,10 @@
       if (!rm) return;
       if (t.lastSatisfactionDay !== state.day) {
         t.lastSatisfactionDay = state.day;
-        const comfort = Object.entries({ kasur: 1, meja: 0.5, ac: 2, tv: 0.5, wifi: 1.5, kompor: 0.5 })
-          .reduce((sum, [key, value]) => sum + (rm.upgrades?.[key] ? value : 0), 0);
+        const comfort = Math.round((getRoomAssetComfortPoints(rm.upgrades) / 16) * 10) / 10;
         const securityBoost = state.securityHired ? 1 : state.securityLevel > 0 ? 0.4 : 0;
-        const dailyStress = (t.rentArrears > 0 ? 4 : 0) + (rm.guestViolation ? 2 : 0) + (rm.trashPiles?.length ? 1.5 : 0);
+        const block = state.blocks.find((b) => b.id === rm.blockId);
+        const dailyStress = (t.rentArrears > 0 ? 4 : 0) + (rm.guestViolation ? 2 : 0) + (rm.trashPiles?.length ? 1.5 : 0) + (block?.trashCenterFull ? 1.5 : 0);
         t.satisfaction = Math.max(42, Math.min(100, Math.round((Number(t.satisfaction) || 88) + rand(-3, 3) + comfort + securityBoost - dailyStress)));
         scheduleAutoSave();
       }

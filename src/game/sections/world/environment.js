@@ -232,9 +232,16 @@
       return mesh;
     }
 
+    function isSecurityPostDoorwayTransit(actor, from, to) {
+      if (!actor?.isStaff) return false;
+      const inDoor = (p) => p && p.x >= 8.0 && p.x <= 9.6 && p.z >= 6.30 && p.z <= 7.20;
+      return inDoor(from) || inDoor(to);
+    }
+
     function isNpcGroundStepBlocked(actor, from, to, allowedPlotId = null, mover = actor?.mesh) {
       const isVehicleMover = mover !== actor?.mesh;
       const bodyRadius = isVehicleMover ? 0.62 : isRoomDoorwayTransit(from, to, state.rooms) ? 0.30 : 0.34;
+      const effectiveBodyRadius = !isVehicleMover && isSecurityPostDoorwayTransit(actor, from, to) ? 0.24 : bodyRadius;
       const bodyBottom = Math.min(from.y || 0, to.y || 0) + 0.08;
       const bodyTop = bodyBottom + 1.62;
       const distance = Math.hypot(to.x - from.x, to.z - from.z);
@@ -271,8 +278,8 @@
             }
             continue;
           }
-          const minX = box.minX - bodyRadius, maxX = box.maxX + bodyRadius;
-          const minZ = box.minZ - bodyRadius, maxZ = box.maxZ + bodyRadius;
+          const minX = box.minX - effectiveBodyRadius, maxX = box.maxX + effectiveBodyRadius;
+          const minZ = box.minZ - effectiveBodyRadius, maxZ = box.maxZ + effectiveBodyRadius;
           if (x > minX && x < maxX && z > minZ && z < maxZ) {
             const startedInside = from.x > minX && from.x < maxX && from.z > minZ && from.z < maxZ;
             const boxCenterX = (minX + maxX) / 2;
@@ -663,6 +670,7 @@
         const sirineMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.65 });
         addMesh(new THREE.CylinderGeometry(0.13, 0.16, 0.28, 12), sirineMat, 1.42, 2.72, 1.32);
         const sirenLight = new THREE.PointLight(0xef4444, 0, 14, 1.8);
+        sirenLight.visible = false;
         sirenLight.position.set(1.42, 2.95, 1.32);
         securityPostUpgradeGroup.add(sirenLight);
         securityPostUpgradeGroup.userData.sirenMat = sirineMat;
@@ -698,7 +706,8 @@
       }
       if (sirenLight) {
         sirenLight.intensity = alert ? (Math.sin(tSec * 18) > 0 ? 9 : 2.5) : 0;
-        sirenLight.color.setHex(Math.sin(tSec * 18) > 0 ? 0xef4444 : 0x38bdf8);
+        sirenLight.visible = alert;
+        if (alert) sirenLight.color.setHex(Math.sin(tSec * 18) > 0 ? 0xef4444 : 0x38bdf8);
       }
     }
 
@@ -994,6 +1003,7 @@
       // Lampu jalan raya di sepanjang trotoar (menghindari bukaan gerbang & jalan kampung)
       // Dua titik lampu tepat di tengah akses depan kompleks dihilangkan agar jalur kendaraan tetap lega.
       const lampSpots = [-68, -42, -16, -2, 34, 58, 70];
+      const activeStreetLightSpots = new Set([-16, -2, 34]);
       lampSpots.forEach((lx) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.4, 7), MAT.steel);
         pole.position.set(lx, 2.7, 12.18); pole.castShadow = true; scene.add(pole);
@@ -1003,10 +1013,13 @@
         const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.56), bulbMat);
         head.position.set(lx, 5.24, 13.42); scene.add(head);
         streetLampBulbs.push(bulbMat);
-        const light = new THREE.PointLight(0xffdca8, 0, 40, 1.35);
-        light.position.set(lx, 5.05, 13.42);
-        scene.add(light);
-        streetLampLights.push(light);
+        if (activeStreetLightSpots.has(lx)) {
+          const light = new THREE.PointLight(0xffdca8, 0, 40, 1.35);
+          light.visible = false;
+          light.position.set(lx, 5.05, 13.42);
+          scene.add(light);
+          streetLampLights.push(light);
+        }
       });
     }
 
@@ -1386,10 +1399,13 @@
           bulb.position.set(rx + KAMPUNG_ROAD_W / 2 - 0.18, 4.45, lz);
           scene.add(bulb);
           streetLampBulbs.push(bMat);
-          const roadLight = new THREE.PointLight(0xffdfb2, 0, 20, 1.6);
-          roadLight.position.set(rx + KAMPUNG_ROAD_W / 2 - 0.18, 4.15, lz);
-          scene.add(roadLight);
-          kampungRoadLights.push(roadLight);
+          if (Math.abs(rx - 1) <= 26 && lz === 9.2) {
+            const roadLight = new THREE.PointLight(0xffdfb2, 0, 22, 1.6);
+            roadLight.visible = false;
+            roadLight.position.set(rx + KAMPUNG_ROAD_W / 2 - 0.18, 4.15, lz);
+            scene.add(roadLight);
+            kampungRoadLights.push(roadLight);
+          }
         });
       });
 
@@ -1652,6 +1668,7 @@
         head.position.set(x, 4.25, z);
         scene.add(head);
         const light = new THREE.PointLight(0xffdfae, 0, 15, 1.7);
+        light.visible = false;
         light.position.set(x, 4.1, z);
         scene.add(light);
         streetLampBulbs.push(lampMat);
@@ -1810,6 +1827,7 @@
         const hour = getDayMinutes(state.gameMinutes) / 60;
         const open = hour >= 18 || hour < 3.5;
         group.visible = open;
+        light.visible = open;
         state.streetVendors.push({ group, vendor, light, open });
       };
 
@@ -1826,6 +1844,7 @@
         if (stall.open !== open) {
           stall.open = open;
           stall.group.visible = open;
+          if (stall.light) stall.light.visible = open;
         }
         if (open) animateHuman(stall.vendor, dt);
       }

@@ -23,11 +23,27 @@ test('security incidents use a separate operations group once the security post 
   assert.match(people, /addSecurityReportMessage\(state\.securityNpc\?\.name \|\| 'Pak Slamet \(Penjaga\)', report, `theft:/);
 });
 
-test('hired security patrol runs from 22:00 through 06:00 and sweeps block corners', () => {
-  assert.match(people, /const nightShift = state\.securityHired && state\.securityNpc && \(hour >= 22 \|\| hour < 6\)/);
-  assert.match(people, /const scanPoints = activeBlocks\.flatMap\(\(block\) => \[/);
-  assert.match(people, /guard\.flashlightSpot\.target\.position\.set\(tx, 0\.65, tz\)/);
+test('security guard patrol is removed while post duty, portal work, and follow control remain', () => {
+  assert.doesNotMatch(people, /function updateNightSecurityPatrol/);
+  assert.doesNotMatch(people, /patrolRouteIndex/);
+  assert.doesNotMatch(people, /flashlightCone/);
+  assert.doesNotMatch(people, /flashlightPool/);
+  assert.doesNotMatch(people, /Patroli/);
+  assert.match(people, /const leverX = 10\.65, leverZ = 8\.92;/);
+  assert.match(people, /id="security-follow-btn"/);
+  assert.match(environment, /function isSecurityPostDoorwayTransit\(/);
   assert.match(clock, /processLoanDay\(newDay\)/);
+});
+
+test('married cohabiting couples and room HUD cards expose marriage status and room assets', () => {
+  assert.match(people, /married_cohabiting/);
+  assert.match(phone, /function getTenantMarriageInfo\(/);
+  assert.match(phone, /Menikah • Tinggal Bersama/);
+  assert.match(phone, /showNpcCard\(rm\.tenant \|\| rm\.coTenant \|\| null, rm\)/);
+  assert.match(phone, /npc-assets-box/);
+  assert.match(phone, /npc-marriage-box/);
+  assert.match(phone, /npc-room-info-box/);
+  assert.match(phone, /npc-upgrade-btn/);
 });
 
 test('Security stands inside the post and uses its real doorway for patrol and portal work', () => {

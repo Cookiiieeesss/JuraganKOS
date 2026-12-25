@@ -1,6 +1,10 @@
     /* =====================================================================
      * 15. HUD, LABEL KAMAR, NPC CARD, & HP JURAGAN
      * ===================================================================== */
+    let _hudLabelMinY = 0;
+    let _hudLabelMaxY = 0;
+    const _roomLabelProjVec = new THREE.Vector3();
+
     function syncHudSafeBounds() {
       const topEl = document.getElementById('hud-top');
       const botEl = document.getElementById('hud-bottom');
@@ -11,11 +15,16 @@
         && (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement);
       if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
       const debtSummaryEl = document.getElementById('hud-debt-summary');
+      const monthlyDebtCardEl = document.getElementById('hud-monthly-debt-card');
       const collectAllRentEl = document.getElementById('hud-collect-all-rent');
       if (debtSummaryEl && collectAllRentEl && topEl && !topEl.classList.contains('hidden')) {
         const debtRect = debtSummaryEl.getBoundingClientRect();
         if (debtRect.height > 0) {
           collectAllRentEl.style.top = `${Math.ceil(debtSummaryEl.offsetTop + debtRect.height + 6)}px`;
+        }
+        const monthlyRect = monthlyDebtCardEl?.getBoundingClientRect();
+        if (monthlyRect && monthlyRect.width > 0) {
+          collectAllRentEl.style.width = `${Math.floor(monthlyRect.width)}px`;
         }
       }
       const topH = topEl && !topEl.classList.contains('hidden')
@@ -28,6 +37,8 @@
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
       const topSafe = Math.max(54, Math.min(360, topH));
       const botSafe = Math.max(54, Math.min(200, botH));
+      _hudLabelMinY = topSafe + 2;
+      _hudLabelMaxY = viewportHeight - botSafe;
       document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
       document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
       const constructionHud = document.getElementById('construction-hud');
@@ -162,7 +173,7 @@
         if (totalEl) totalEl.textContent = `Rp ${fmtRp(pendingRentTotal)}`;
       }
       const dEl = document.getElementById('hud-day');
-      if (dEl) dEl.textContent = `Bln ${state.month} • Hr ${state.dayOfMonth}`;
+      if (dEl) dEl.textContent = fmtShortDate(state.month, state.dayOfMonth);
       const cEl = document.getElementById('hud-clock');
       const clockStr = fmtDayClock(state.gameMinutes);
       if (cEl) cEl.textContent = clockStr;
@@ -205,8 +216,7 @@
 
     function getTenantComfort(room) {
       if (!room?.tenant) return 0;
-      const assetPoints = Object.entries({ kasur: 8, meja: 4, ac: 10, tv: 4, wifi: 8, kompor: 6 })
-        .reduce((sum, [key, points]) => sum + (room.upgrades?.[key] ? points : 0), 0);
+      const assetPoints = getRoomAssetComfortPoints(room.upgrades);
       const securityPoints = typeof getSecurityComfortBonus === 'function'
         ? getSecurityComfortBonus()
         : [0, 8, 15, 22][Math.max(0, Math.min(3, Number(state.securityLevel) || 0))] + (state.securityHired ? 6 : 0) + (state.portalLevel > 0 ? 3 : 0);
@@ -221,8 +231,7 @@
       const base = Number.isFinite(Number(tenant.satisfaction))
         ? Number(tenant.satisfaction)
         : (Number(tenant.mood) || 92);
-      const upgradeBonus = Object.entries({ kasur: 2, meja: 1, ac: 3, tv: 1, wifi: 2, kompor: 1 })
-        .reduce((sum, [key, bonus]) => sum + (room.upgrades?.[key] ? bonus : 0), 0);
+      const upgradeBonus = getRoomAssetSatisfactionBonus(room.upgrades);
       const trashPenalty = Math.min(30, (room.trashPiles?.length || 0) * 10);
       const issuePenalty = (room.guestViolation ? 18 : 0) + (tenant.rentArrears > 0 ? 10 : 0);
       const securityBonus = typeof getSecuritySatisfactionBonus === 'function'
@@ -231,17 +240,72 @@
       return Math.max(0, Math.min(100, Math.round(base + upgradeBonus + securityBonus - trashPenalty - issuePenalty)));
     }
 
+    function getTenantMarriageInfo(room, npc = room?.tenant) {
+      if (room?.tenant && room?.coTenant) {
+        const spouse = npc === room.coTenant ? room.tenant : room.coTenant;
+        return {
+          status: 'cohabiting',
+          label: `Menikah • Tinggal Bersama di ${room.label}`,
+          couple: `${room.tenant.name} & ${room.coTenant.name}`,
+          spouseName: spouse?.name || 'Pasangan',
+          roomLabel: room.label
+        };
+      }
+      const romance = state.randomEvents?.romance;
+      if (npc && romance && ['cohabiting', 'married_separate'].includes(romance.status)
+        && (romance.tenantAId === npc.id || romance.tenantBId === npc.id)) {
+        const spouseId = romance.tenantAId === npc.id ? romance.tenantBId : romance.tenantAId;
+        const spouseRoom = typeof getTenantRoomById === 'function' ? getTenantRoomById(spouseId) : null;
+        const spouse = spouseRoom && typeof getTenantById === 'function' ? getTenantById(spouseRoom, spouseId) : null;
+        const cohabiting = romance.status === 'cohabiting';
+        return {
+          status: romance.status,
+          label: cohabiting
+            ? `Menikah • Tinggal Bersama di ${spouseRoom?.label || room?.label || '-'}`
+            : `Menikah • Tinggal Terpisah${spouseRoom?.label ? ` (pasangan di ${spouseRoom.label})` : ''}`,
+          couple: `${npc.name} & ${spouse?.name || npc.spouseName || 'Pasangan'}`,
+          spouseName: spouse?.name || npc.spouseName || 'Pasangan',
+          roomLabel: spouseRoom?.label || room?.label || '-'
+        };
+      }
+      if (npc?.maritalStatus === 'married_cohabiting') {
+        return {
+          status: 'cohabiting',
+          label: `Menikah • Tinggal Bersama di ${room?.label || npc.roomLabel || '-'}`,
+          couple: `${npc.name} & ${npc.spouseName || 'Pasangan'}`,
+          spouseName: npc.spouseName || 'Pasangan',
+          roomLabel: room?.label || npc.roomLabel || '-'
+        };
+      }
+      if (npc?.maritalStatus === 'married_separate') {
+        return {
+          status: 'married_separate',
+          label: 'Menikah • Tinggal Terpisah',
+          couple: `${npc.name} & ${npc.spouseName || 'Pasangan'}`,
+          spouseName: npc.spouseName || 'Pasangan',
+          roomLabel: room?.label || npc.roomLabel || '-'
+        };
+      }
+      return null;
+    }
+
     function updateRoomLabels() {
       const layer = document.getElementById('room-labels-layer');
       if (!layer) return;
-      const topEl = document.getElementById('hud-top');
-      const botEl = document.getElementById('hud-bottom');
-      const minY = Math.max(
-        topEl ? topEl.getBoundingClientRect().bottom : 60,
-        document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
-        document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
-      ) + 10;
-      const maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
+      let minY = _hudLabelMinY;
+      let maxY = _hudLabelMaxY;
+      if (minY <= 0 || maxY <= 0) {
+        const topEl = document.getElementById('hud-top');
+        const botEl = document.getElementById('hud-bottom');
+        minY = Math.max(
+          topEl ? topEl.getBoundingClientRect().bottom : 60,
+          document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
+          document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
+        ) + 10;
+        maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
+        _hudLabelMinY = minY;
+        _hudLabelMaxY = maxY;
+      }
 
       const pendingByRoom = new Map();
       state.pendingRentBills.forEach((bill) => {
@@ -250,10 +314,13 @@
         entry.count++;
         pendingByRoom.set(bill.roomLabel, entry);
       });
-      const selRooms = state.rooms.filter((r) => r.blockId === state.selectedBlockId);
+      const selRooms = state.showAllRoomHud
+        ? state.rooms
+        : state.rooms.filter((r) => r.blockId === state.selectedBlockId);
       while (layer.children.length > selRooms.length) layer.lastChild.remove();
-      const projVec = new THREE.Vector3();
       const items = [];
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
 
       selRooms.forEach((rm, i) => {
         let el = layer.children[i];
@@ -264,70 +331,146 @@
           const rent = document.createElement('span');
           rent.className = 'room-tag-rent hidden';
           el.append(label, rent);
+          el.onclick = () => {
+            const targetLabel = el.dataset.roomLabel;
+            if (!targetLabel) return;
+            const rm = state.rooms.find((r) => r.label === targetLabel);
+            if (!rm) return;
+            const hasPendingRent = state.pendingRentBills.some((bill) => bill.roomLabel === targetLabel && (Number(bill.amount) || 0) > 0);
+            if (hasPendingRent) collectPendingRent(rm.label);
+            showNpcCard(rm.tenant || rm.coTenant || null, rm);
+          };
           layer.appendChild(el);
         }
-        projVec.set(rm.cx, FLOOR_Y + 3.1, rm.blockZ + 0.5);
-        projVec.project(camera);
-        if (projVec.z > 1 || projVec.z < -1) { el.style.display = 'none'; return; }
-        const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
-        if (sx < 40 || sx > window.innerWidth - 40 || sy < minY || sy > maxY) { el.style.display = 'none'; return; }
-        el.style.display = 'block';
+        _roomLabelProjVec.set(rm.cx, FLOOR_Y + 3.1, rm.blockZ + 0.5);
+        _roomLabelProjVec.project(camera);
+        if (_roomLabelProjVec.z > 1 || _roomLabelProjVec.z < -1) {
+          if (el.dataset.vis !== '0') { el.dataset.vis = '0'; el.style.display = 'none'; }
+          return;
+        }
+        const sx = Math.round((_roomLabelProjVec.x * 0.5 + 0.5) * vw * 2) / 2;
+        const sy = Math.round((-_roomLabelProjVec.y * 0.5 + 0.5) * vh * 2) / 2;
+        if (sx < 40 || sx > vw - 40 || sy < minY || sy > maxY) {
+          if (el.dataset.vis !== '0') { el.dataset.vis = '0'; el.style.display = 'none'; }
+          return;
+        }
+        if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.display = 'block'; }
+        el.dataset.roomLabel = rm.label;
         const hasWarn = rm.guestViolation || rm.trashPiles.length > 0;
         const pendingRent = pendingByRoom.get(rm.label);
         const hasPendingRent = Boolean(pendingRent && pendingRent.amount > 0);
-        const roomName = el.children[0];
-        const rentAmount = el.children[1];
-        el.className = hasPendingRent ? 'room-tag rent-due' : hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
-        roomName.textContent = hasPendingRent
-          ? `${rm.label} • COLLECT`
-          : rm.tenant
-            ? `${rm.label} • ${getTenantSatisfaction(rm)}%${hasWarn ? ' ⚠️' : ''}`
-            : `${rm.label} • Kosong`;
-        rentAmount.textContent = hasPendingRent ? `Rp ${fmtRp(pendingRent.amount)}` : '';
-        rentAmount.classList.toggle('hidden', !hasPendingRent);
-        el.title = hasPendingRent
-          ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap sekali untuk collect Rp ${fmtRp(pendingRent.amount)}`
-          : rm.tenant
-            ? `${rm.label} · ${rm.tenant.name} · Kepuasan menempati kos ${getTenantSatisfaction(rm)}%`
-            : `${rm.label} · Kosong`;
-        el.setAttribute('aria-label', el.title);
-        el.onclick = () => {
-          if (hasPendingRent) collectPendingRent(rm.label);
-          else if (rm.tenant) showNpcCard(rm.tenant);
-          else { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); }
-        };
+        const sat = rm.tenant ? getTenantSatisfaction(rm) : 0;
+        const isCoupleRoom = Boolean(rm.tenant && rm.coTenant);
+        const coupleBadge = isCoupleRoom ? ' 💑' : '';
+        const sig = `${rm.label}|${isCoupleRoom ? 1 : 0}|${hasPendingRent ? pendingRent.amount : 0}|${hasPendingRent ? pendingRent.count : 0}|${hasWarn ? 1 : 0}|${rm.tenant ? rm.tenant.name : ''}|${rm.coTenant ? rm.coTenant.name : ''}|${sat}`;
+        if (el.dataset.sig !== sig) {
+          el.dataset.sig = sig;
+          const roomName = el.children[0];
+          const rentAmount = el.children[1];
+          el.className = hasPendingRent ? 'room-tag rent-due' : hasWarn ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+          roomName.textContent = hasPendingRent
+            ? `${rm.label}${coupleBadge} • COLLECT`
+            : rm.tenant
+              ? `${rm.label}${coupleBadge} • ${sat}%${hasWarn ? ' ⚠️' : ''}`
+              : `${rm.label} • Kosong`;
+          rentAmount.textContent = hasPendingRent ? `Rp ${fmtRp(pendingRent.amount)}` : '';
+          rentAmount.classList.toggle('hidden', !hasPendingRent);
+          const coupleNote = isCoupleRoom ? ` · Menikah & tinggal bersama (${rm.tenant.name} & ${rm.coTenant.name})` : '';
+          el.title = hasPendingRent
+            ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap untuk collect Rp ${fmtRp(pendingRent.amount)} & lihat detail${coupleNote}`
+            : rm.tenant
+              ? `${rm.label} · ${rm.tenant.name}${coupleNote} · Kepuasan ${sat}% · tap untuk lihat penghuni & aset`
+              : `${rm.label} · Kosong · tap untuk lihat aset kamar`;
+          el.setAttribute('aria-label', el.title);
+        }
         items.push({ el, sx, sy });
       });
 
       // Keep each label anchored above its own room as the camera moves.
       for (const item of items) {
-        item.el.style.left = `${item.sx}px`;
-        item.el.style.top = `${item.sy}px`;
+        const sxStr = String(item.sx);
+        const syStr = String(item.sy);
+        if (item.el.dataset.lastX !== sxStr || item.el.dataset.lastY !== syStr) {
+          item.el.dataset.lastX = sxStr;
+          item.el.dataset.lastY = syStr;
+          item.el.style.left = `${item.sx}px`;
+          item.el.style.top = `${item.sy}px`;
+        }
       }
     }
 
-    function showNpcCard(npc) {
-      if (!npc) return;
+    function showNpcCard(npc, roomOverride = null) {
+      const rm = roomOverride || (npc?.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null);
+      if (!npc && !rm) return;
       closeAllSideCards();
       if (window.innerWidth < 820 && state.phoneOpen) togglePhone(false);
-      state.selectedNpc = npc;
+      state.selectedNpc = npc || null;
       const card = document.getElementById('npc-card');
       if (!card) return;
-      document.getElementById('npc-card-name').textContent = npc.name;
-      document.getElementById('npc-card-role').textContent = npc.role;
-      document.getElementById('npc-card-room').textContent = npc.roomLabel ? `Kamar ${npc.roomLabel}` : npc.room;
-      document.getElementById('npc-card-job').textContent = npc.habit ? `${npc.job} • ${npc.habit.label}` : npc.job;
-      const rm = npc.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null;
+      const activeNpc = npc || null;
+      document.getElementById('npc-card-name').textContent = activeNpc ? activeNpc.name : `Kamar ${rm.label}`;
+      document.getElementById('npc-card-role').textContent = activeNpc
+        ? activeNpc.role
+        : (rm.bankSeized ? 'Disita Bank' : 'Belum Ada Penghuni');
+      document.getElementById('npc-card-room').textContent = rm
+        ? `Kamar ${rm.label} • Blok ${rm.blockId}`
+        : (activeNpc?.roomLabel ? `Kamar ${activeNpc.roomLabel}` : (activeNpc?.room || '-'));
+      document.getElementById('npc-card-job').textContent = activeNpc
+        ? (activeNpc.habit ? `${activeNpc.job} • ${activeNpc.habit.label}` : activeNpc.job)
+        : (rm.hasWC ? 'WC Dalam • Siap Huni' : 'Kamar Kosong');
+
+      const marriageBox = document.getElementById('npc-marriage-box');
+      const marriageInfo = getTenantMarriageInfo(rm, activeNpc);
+      if (marriageBox) {
+        if (marriageInfo) {
+          marriageBox.classList.remove('hidden');
+          marriageBox.innerHTML = `<div>💍 ${escapeHtml(marriageInfo.label)}</div><div class="text-[9.5px] font-semibold text-rose-200/90 mt-0.5">${escapeHtml(marriageInfo.couple)}</div>`;
+        } else {
+          marriageBox.classList.add('hidden');
+          marriageBox.innerHTML = '';
+        }
+      }
+
+      const roomInfoBox = document.getElementById('npc-room-info-box');
+      if (roomInfoBox) {
+        if (rm) {
+          const pendingSum = state.pendingRentBills
+            .filter((bill) => bill.roomLabel === rm.label)
+            .reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
+          const arrears = activeNpc ? Math.max(0, Number(activeNpc.rentArrears) || 0) : 0;
+          const motorText = rm.motorTheftPending ? 'Hilang ⚠️' : rm.parkedMoto ? 'Terparkir ✓' : 'Tidak ada';
+          const statusText = rm.tenant
+            ? (rm.coTenant ? 'Menikah (2 orang)' : '1 Penghuni')
+            : 'Kosong';
+          const block = state.blocks.find((b) => b.id === rm.blockId);
+          const trashText = block?.trashCenterFull
+            ? 'TC PENUH! ⚠️'
+            : rm.trashPiles?.length
+              ? `${rm.trashPiles.length} titik ⚠️`
+              : 'Bersih ✓';
+          roomInfoBox.classList.remove('hidden');
+          roomInfoBox.innerHTML = `
+            <div class="text-slate-300">Tarif: <b class="text-amber-300">Rp ${fmtRp(rm.rentPrice)}/bln</b></div>
+            <div class="text-slate-300 text-right">Status: <b class="${rm.tenant ? 'text-emerald-300' : 'text-slate-200'}">${statusText}</b></div>
+            <div class="text-slate-300">Sewa harian: <b class="${pendingSum > 0 ? 'text-emerald-300' : 'text-slate-200'}">${pendingSum > 0 ? `Rp ${fmtRp(pendingSum)} siap` : 'Lunas'}</b></div>
+            <div class="text-slate-300 text-right">Kebersihan: <b class="${(rm.trashPiles?.length || block?.trashCenterFull) ? 'text-rose-300' : 'text-emerald-300'}">${trashText}</b></div>
+            <div class="text-slate-300">Motor: <b class="${rm.motorTheftPending ? 'text-rose-300' : 'text-sky-200'}">${motorText}</b></div>
+            <div class="text-slate-300 text-right">Tunggakan: <b class="${arrears > 0 ? 'text-rose-300' : 'text-emerald-300'}">${arrears > 0 ? `Rp ${fmtRp(arrears)}` : 'Rp 0'}</b></div>
+          `;
+        } else {
+          roomInfoBox.classList.add('hidden');
+          roomInfoBox.innerHTML = '';
+        }
+      }
 
       const satisfactionBox = document.getElementById('npc-satisfaction-box');
       const satisfactionValue = document.getElementById('npc-card-satisfaction-value');
       const satisfactionBar = document.getElementById('npc-card-satisfaction-bar');
       const comfortValue = document.getElementById('npc-card-comfort-value');
       const comfortBar = document.getElementById('npc-card-comfort-bar');
-      const isRoomTenant = Boolean(npc.isTenant && rm && (rm.tenant === npc || rm.coTenant === npc));
+      const isRoomTenant = Boolean(activeNpc?.isTenant && rm && (rm.tenant === activeNpc || rm.coTenant === activeNpc));
       if (isRoomTenant) {
-        const satisfaction = getTenantSatisfaction(rm, npc);
+        const satisfaction = getTenantSatisfaction(rm, activeNpc);
         const comfort = getTenantComfort(rm);
         satisfactionBox?.classList.remove('hidden');
         if (satisfactionValue) satisfactionValue.textContent = `${satisfaction}%`;
@@ -346,21 +489,52 @@
 
       const actBox = document.getElementById('npc-activity-box');
       if (actBox) {
-        if (npc.isTenant || npc.isStaff) {
+        if (activeNpc && (activeNpc.isTenant || activeNpc.isStaff)) {
           actBox.classList.remove('hidden');
-          document.getElementById('npc-card-activity').textContent = npc.currentActivityLabel || 'Santai';
-          document.getElementById('npc-card-dayoff').textContent = npc.isStaff
+          document.getElementById('npc-card-activity').textContent = activeNpc.currentActivityLabel || 'Santai';
+          document.getElementById('npc-card-dayoff').textContent = activeNpc.isStaff
             ? 'Shift Harian'
-            : `${WEEKDAY_NAMES[npc.dayOff ?? 6]}${isTenantDayOff(npc) ? ' (Hari Ini!)' : ''}`;
+            : `${WEEKDAY_NAMES[activeNpc.dayOff ?? 6]}${isTenantDayOff(activeNpc) ? ' (Hari Ini!)' : ''}`;
         } else {
           actBox.classList.add('hidden');
+        }
+      }
+
+      const assetsBox = document.getElementById('npc-assets-box');
+      const assetsList = document.getElementById('npc-assets-list');
+      const upgradeBtn = document.getElementById('npc-upgrade-btn');
+      if (assetsBox && assetsList) {
+        if (rm) {
+          assetsBox.classList.remove('hidden');
+          assetsList.innerHTML = Object.entries(UPGRADE_DEFS).map(([k, d]) => {
+            const lv = getRoomAssetLevel(rm.upgrades?.[k]);
+            const tier = getRoomUpgradeTier(k, lv);
+            const dots = Array.from({ length: MAX_ROOM_UPGRADE_LEVEL }, (_, idx) => `<span class="inline-block h-1.5 w-1.5 rounded-full ${idx < lv ? 'bg-emerald-400' : 'bg-slate-700'}"></span>`).join('');
+            return `<div class="rounded-lg border ${lv > 0 ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/50'} px-2 py-1.5">
+              <div class="flex items-center justify-between gap-1 font-bold text-slate-100">
+                <span class="truncate">${d.icon} ${d.name}</span>
+                <span class="shrink-0 text-[8.5px] font-black ${lv >= MAX_ROOM_UPGRADE_LEVEL ? 'text-emerald-300' : lv > 0 ? 'text-sky-300' : 'text-slate-400'}">Lv ${lv}/${MAX_ROOM_UPGRADE_LEVEL}</span>
+              </div>
+              <div class="mt-0.5 flex items-center gap-0.5">${dots}<span class="ml-1 truncate text-[8.5px] ${lv > 0 ? 'text-emerald-200/90' : 'text-slate-500'}">${tier ? escapeHtml(tier.label) : 'Belum ada'}</span></div>
+            </div>`;
+          }).join('');
+          if (upgradeBtn) {
+            upgradeBtn.onclick = () => {
+              state.phoneApp = 'bank';
+              state.bankTab = 'kamar';
+              togglePhone(true);
+            };
+          }
+        } else {
+          assetsBox.classList.add('hidden');
+          assetsList.innerHTML = '';
         }
       }
 
       const hb = document.getElementById('npc-habit-box');
       const ht = document.getElementById('npc-habit-title');
       const hd = document.getElementById('npc-habit-desc');
-      if (rm && rm.tenant === npc) {
+      if (rm && activeNpc && rm.tenant === activeNpc) {
         const hasGuestViolation = Boolean(rm.guestViolation);
         const hasTenantIssue = Boolean(hasGuestViolation || rm.trashPiles.length > 0 || rm.cleaningActive);
         hb.classList.remove('hidden');
@@ -374,7 +548,7 @@
           hd.textContent = 'Tegur agar pasangan keluar & minta maaf di WA, atau Usir.';
         } else if (rm.cleaningActive) {
           ht.textContent = `🗑️ Sampah diangkut ke Trash Center Blok ${rm.blockId}`;
-          hd.textContent = `${npc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok. Anda tetap bisa mengirim teguran umum via Wassap.`;
+          hd.textContent = `${activeNpc.name} sedang membawa sampah dari ${rm.label} ke tempat sampah blok. Anda tetap bisa mengirim teguran umum via Wassap.`;
         } else {
           if (rm.trashPiles.length > 0) {
             ht.textContent = `🗑️ Sampah Menumpuk (${rm.trashPiles.length} titik)`;
@@ -394,14 +568,17 @@
         hb.classList.add('hidden');
       }
 
+      const followBtn = document.getElementById('npc-follow-btn');
+      if (followBtn) followBtn.classList.toggle('hidden', !activeNpc);
+
       const chatBtn = document.getElementById('npc-chat-btn');
-      if (npc.isTenant && rm && rm.tenant === npc) {
+      if (activeNpc?.isTenant && rm && (rm.tenant === activeNpc || rm.coTenant === activeNpc)) {
         chatBtn.classList.remove('hidden');
         chatBtn.onclick = () => {
-          ensurePrivateChat(npc);
+          ensurePrivateChat(activeNpc);
           state.phoneApp = 'wassap';
           state.whatsappView = 'chat';
-          state.activeChatId = npc.id;
+          state.activeChatId = activeNpc.id;
           togglePhone(true);
         };
       } else chatBtn.classList.add('hidden');
@@ -862,11 +1039,12 @@
       }
 
       if (state.phoneApp === 'wassap') {
+        ensureTrashCollectorChat();
         const chatAvatar = (chat, size = 'w-12 h-12') => {
           const safeAvatar = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(chat.avatar || '') ? chat.avatar : '';
           return safeAvatar
             ? `<img src="${safeAvatar}" alt="" class="${size} rounded-full object-cover" />`
-            : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.id === 'developer-support' ? '☕' : chat.isGroup ? '👥' : '👤'}</div>`;
+            : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.id === 'developer-support' ? '☕' : chat.id === TRASH_COLLECTOR_CHAT_ID ? '🚛' : chat.isGroup ? '👥' : '👤'}</div>`;
         };
 
         if (state.whatsappView !== 'chat') {
@@ -971,6 +1149,29 @@
           : 0;
         const weddingEvent = state.randomEvents?.wedding;
         const romanceEvent = state.randomEvents?.romance;
+        const trashPickup = state.randomEvents?.trashPickup;
+        const fullTrashBlocks = getFullTrashCenterBlocks();
+        const isTrashCollectorChat = ch.id === TRASH_COLLECTOR_CHAT_ID;
+        const trashPickupChoiceBar = isTrashCollectorChat ? (() => {
+          const isBusy = trashPickup && trashPickup.status !== 'idle';
+          const targetIds = isBusy ? (trashPickup.targetBlockIds || []) : fullTrashBlocks.map((b) => b.id);
+          const targetLabel = targetIds.length ? formatBlockIdList(targetIds) : '';
+          let statusLine = `Semua Trash Center bersih. (Biaya panggil Rp ${fmtRp(TRASH_PICKUP_COST)})`;
+          if (isBusy) {
+            const sd = getGameDay(trashPickup.scheduledGameMinutes || state.gameMinutes);
+            const sm = Math.floor((sd - 1) / DAYS_PER_MONTH) + 1;
+            const sdom = ((sd - 1) % DAYS_PER_MONTH) + 1;
+            statusLine = trashPickup.status === 'scheduled'
+              ? `Terjadwal ${fmtShortDate(sm, sdom)} ${fmtDayClock(trashPickup.scheduledGameMinutes)} (${targetLabel})`
+              : `Tim sampah sedang ${trashPickup.status === 'collecting' ? 'mengangkut' : 'dalam perjalanan'} (${targetLabel})`;
+          } else if (fullTrashBlocks.length) {
+            statusLine = `Trash Center penuh: ${targetLabel} • Biaya Rp ${fmtRp(TRASH_PICKUP_COST)}`;
+          }
+          return `<div class="shrink-0 border-t border-emerald-200 bg-emerald-50 px-3 py-2">
+            <div class="mb-1.5 text-[10px] font-bold ${fullTrashBlocks.length && !isBusy ? 'text-rose-800' : 'text-emerald-950'}">${escapeHtml(statusLine)}</div>
+            <button data-trash-pickup="request" ${!fullTrashBlocks.length || isBusy ? 'disabled' : ''} class="game-btn w-full rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-400">${isBusy ? '🚛 Tim Sampah Terjadwal' : fullTrashBlocks.length ? `🚛 Ambil Sampah (${escapeHtml(targetLabel)}) • Rp ${fmtRp(TRASH_PICKUP_COST)}` : '🚛 Ambil Sampah (Tidak Ada yang Penuh)'}</button>
+          </div>`;
+        })() : '';
         const weddingChoiceOpen = ch.id === 'wedding-rental' && weddingEvent?.status === 'offered';
         const romanceChoiceOpen = ch.id === romanceEvent?.chatId && ['pending_choice', 'marriage_decision'].includes(romanceEvent?.status);
         const isRandomEventChat = ch.id === 'wedding-rental' || ch.id === romanceEvent?.chatId;
@@ -1009,7 +1210,7 @@
               ${chatAvatar(ch, 'w-9 h-9')}
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[13px] font-semibold">${escapeHtml(ch.name)}</div>
-                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : ({ operations: 'Pengelola dan operasional', tenants: 'Penghuni kos', services: 'Layanan dan mitra', system: 'Notifikasi game' }[getConversationCategory(ch)] || 'Percakapan')}</div>
+                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : isTrashCollectorChat ? 'Layanan angkut sampah kos' : ({ operations: 'Pengelola dan operasional', tenants: 'Penghuni kos', services: 'Layanan dan mitra', system: 'Notifikasi game' }[getConversationCategory(ch)] || 'Percakapan')}</div>
               </div>
               <div class="flex items-center gap-3 pr-1 text-lg text-white/95" aria-hidden="true"><span>⌕</span><span>⋮</span></div>
             </header>
@@ -1036,7 +1237,8 @@
               </div>
             </div>` : ''}
             ${randomEventChoices}
-            ${ch.id === 'developer-support' || isRandomEventChat ? `<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">${isRandomEventChat && !weddingChoiceOpen && !romanceChoiceOpen ? 'Belum ada keputusan yang perlu dipilih.' : ch.id === 'developer-support' ? 'Pilih balasan di pesan developer di atas.' : 'Pilih salah satu tanggapan di atas.'}</div>` : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
+            ${trashPickupChoiceBar}
+            ${ch.id === 'developer-support' || isRandomEventChat || isTrashCollectorChat ? `<div class="shrink-0 bg-[#f0f2f5] px-3 py-2 text-center text-[10px] text-[#667781]">${isTrashCollectorChat ? 'Gunakan tombol Ambil Sampah di atas untuk menjadwalkan tim sampah.' : isRandomEventChat && !weddingChoiceOpen && !romanceChoiceOpen ? 'Belum ada keputusan yang perlu dipilih.' : ch.id === 'developer-support' ? 'Pilih balasan di pesan developer di atas.' : 'Pilih salah satu tanggapan di atas.'}</div>` : `<div class="shrink-0 bg-[#f0f2f5] px-2 py-2">
               <div class="flex items-center gap-1.5">
                 <input id="wa-input" type="text" placeholder="Ketik pesan" class="min-w-0 flex-1 rounded-full border border-[#e9edef] bg-white px-3.5 py-2.5 text-[12px] text-[#111b21] outline-none placeholder:text-[#667781]" />
                 <button id="wa-send" class="h-9 w-9 shrink-0 rounded-full bg-[#00a884] text-white text-lg font-bold shadow-sm" aria-label="Kirim pesan">➤</button>
@@ -1058,6 +1260,9 @@
         });
         document.querySelectorAll('[data-romance-choice]').forEach((button) => {
           button.onclick = () => resolveTenantRomanceChoice(button.dataset.romanceChoice);
+        });
+        document.querySelectorAll('[data-trash-pickup]').forEach((button) => {
+          button.onclick = () => requestTrashPickup();
         });
 
         document.getElementById('wa-back').onclick = () => {
@@ -1185,7 +1390,7 @@
                       return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
                         <div class="min-w-0">
                           <div class="text-[10px] font-bold text-white">${block.name}</div>
-                          <div class="text-[9px] ${active ? 'text-emerald-300' : 'text-slate-400'}">${active ? `Terpasang • ${block.trashCenterCount || 0} kantong` : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                          <div class="text-[9px] ${active ? (block.trashCenterFull ? 'text-rose-300 font-bold' : 'text-emerald-300') : 'text-slate-400'}">${active ? (block.trashCenterFull ? `PENUH! (${block.trashCenterCount || 0}/${TRASH_CENTER_FULL_CAPACITY}) • Panggil Tukang Sampah (Rp ${fmtRp(TRASH_PICKUP_COST)})` : `Terpasang • ${block.trashCenterCount || 0}/${TRASH_CENTER_FULL_CAPACITY} kantong`) : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
                         </div>
                         <button data-trash-center="${block.id}" ${active || !available ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold ${active ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400'}">${active ? '✓ Aktif' : 'Pasang'}</button>
                       </div>`;
@@ -1194,16 +1399,33 @@
                 </section>
                 ${state.rooms.map((rm) => `
                   <div class="rounded-2xl bg-slate-800 border border-white/10 p-2.5 space-y-2">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                       <span class="font-extrabold text-white">Kamar ${rm.label} <span class="text-[9px] text-sky-300">WC Dalam</span></span>
-                      <span class="text-[10px] font-bold ${rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.tenant ? rm.tenant.name.split(' ')[0] : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
+                      <span class="text-[10px] font-bold ${rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.tenant ? (rm.coTenant ? `💑 ${rm.tenant.name.split(' ')[0]} &amp; ${rm.coTenant.name.split(' ')[0]}` : rm.tenant.name.split(' ')[0]) : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
                     </div>
+                    ${rm.tenant && rm.coTenant ? `<div class="rounded-lg border border-rose-400/35 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100">💍 Menikah • Tinggal Bersama: ${escapeHtml(rm.tenant.name)} &amp; ${escapeHtml(rm.coTenant.name)}</div>` : ''}
                     ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div></div>` : ''}
-                    <div class="grid grid-cols-3 gap-1">
-                      ${Object.entries(UPGRADE_DEFS).map(([k, d]) => `
-                        <button data-up="${rm.label}:${k}" ${rm.upgrades[k] || state.money < d.cost ? 'disabled' : ''} title="${rm.upgrades[k] ? 'Sudah terpasang' : `Biaya Rp ${fmtRp(d.cost)}`}" class="px-1.5 py-1 rounded-lg text-[9px] font-bold border ${rm.upgrades[k] ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300' : state.money < d.cost ? 'cursor-not-allowed bg-slate-950 border-slate-700 text-slate-500 opacity-60' : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-sky-600/30'}">
-                          <span class="block">${d.icon} ${d.name}${rm.upgrades[k] ? ' ✓' : ''}</span><span class="mt-0.5 block text-[8px] opacity-70">Rp ${fmtRp(d.cost)}</span>
-                        </button>`).join('')}
+                    <div class="grid grid-cols-2 gap-1.5">
+                      ${Object.entries(UPGRADE_DEFS).map(([k, d]) => {
+                        const lv = getRoomAssetLevel(rm.upgrades?.[k]);
+                        const nextTier = getNextRoomUpgradeTier(k, lv);
+                        const currentTier = getRoomUpgradeTier(k, lv);
+                        const maxed = !nextTier;
+                        const cantAfford = Boolean(nextTier && state.money < nextTier.cost);
+                        const dots = Array.from({ length: MAX_ROOM_UPGRADE_LEVEL }, (_, idx) => `<span class="inline-block h-1.5 w-1.5 rounded-full ${idx < lv ? 'bg-emerald-400' : 'bg-slate-600'}"></span>`).join('');
+                        return `
+                        <button data-up="${rm.label}:${k}" ${maxed || cantAfford ? 'disabled' : ''} title="${maxed ? `${currentTier?.label || d.name} (Level maksimum)` : `${nextTier.detail} • +Rp ${fmtRp(nextTier.rentAdd)}/bln • +${nextTier.comfort} nyaman`}" class="px-2 py-1.5 rounded-xl text-left text-[9px] font-bold border ${maxed ? 'bg-emerald-950/65 border-emerald-500/40 text-emerald-200' : cantAfford ? 'cursor-not-allowed bg-slate-950 border-slate-700 text-slate-500 opacity-70' : 'bg-slate-900 border-white/10 text-slate-100 hover:bg-sky-600/25 hover:border-sky-400/40'}">
+                          <span class="flex items-center justify-between gap-1">
+                            <span class="truncate">${d.icon} ${d.name}</span>
+                            <span class="shrink-0 rounded bg-slate-950/70 px-1 py-0.5 text-[7.5px] font-black ${maxed ? 'text-emerald-300' : 'text-sky-300'}">Lv ${lv}/${MAX_ROOM_UPGRADE_LEVEL}</span>
+                          </span>
+                          <span class="mt-0.5 flex items-center gap-0.5">${dots}<span class="ml-1 truncate text-[7.5px] font-semibold opacity-80">${maxed ? currentTier?.label || 'Maks' : nextTier.label}</span></span>
+                          <span class="mt-0.5 flex items-center justify-between gap-1 text-[7.5px] font-extrabold">
+                            <span class="${maxed ? 'text-emerald-300' : 'text-amber-300'}">${maxed ? '✓ MAX' : `Rp ${fmtRp(nextTier.cost)}`}</span>
+                            ${maxed ? '' : `<span class="text-emerald-300">+${Math.round(nextTier.rentAdd / 1000)}rb</span>`}
+                          </span>
+                        </button>`;
+                      }).join('')}
                     </div>
                   </div>`).join('')}
               </div>` : state.bankTab === 'kavling' ? `

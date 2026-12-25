@@ -188,12 +188,12 @@
     const POS_SECURITY_DELIVERY_Z = 8.55;
     const SECURITY_GUARD_HOME = { x: 7.45, z: 8.05 };
     const SECURITY_POST_EXIT_WAYPOINTS = [
-      { x: 8.1, z: 8.05 }, { x: 8.5, z: 8.05 }, { x: 8.5, z: 7.8 },
-      { x: 8.7, z: 6.77 }, { x: 9.45, z: 6.77 }
+      { x: 8.1, z: 8.05 }, { x: 8.35, z: 7.45 },
+      { x: 8.35, z: 6.79 }, { x: 9.55, z: 6.79 }
     ];
     const SECURITY_POST_RETURN_WAYPOINTS = [
-      { x: 9.45, z: 6.77 }, { x: 8.7, z: 6.77 }, { x: 8.5, z: 7.8 },
-      { x: 8.5, z: 8.05 }, { x: 8.1, z: 8.05 }, SECURITY_GUARD_HOME
+      { x: 9.55, z: 6.79 }, { x: 8.35, z: 6.79 },
+      { x: 8.35, z: 7.45 }, { x: 8.1, z: 8.05 }, SECURITY_GUARD_HOME
     ];
     const PORTAL_Z = 9.70;
     const PORTAL_ENTRY_STOP_Z = 11.40;
@@ -242,9 +242,13 @@
       }
     }
 
+    const TRASH_CENTER_FULL_CAPACITY = 6;
+    const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';
+    const TRASH_PICKUP_COST = 1_000_000;
     function isNonTenantNpc(npc) {
       if (!npc) return false;
       if (npc.isTenant || npc.isStaff || npc.isThief) return false;
+      if (npc.isTrashCrew) return false;
       if (npc.isGuest || npc.role === 'Tamu / Pasangan') return false;
       if (npc.isFoodCourier) return false;
       if (npc.role === 'Pengendara Jalan Raya' || npc.role === 'Pengendara Motor Kampung') return false;
@@ -509,6 +513,12 @@
     const uid = (prefix = 'id') => `${prefix}_${_uidCounter++}`;
     const fmtRp = (num) => `${Math.round(num).toLocaleString('id-ID')},-`;
 
+    const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const fmtShortDate = (month = state.month, dayOfMonth = state.dayOfMonth) => {
+      const safeMonth = Math.max(1, Math.floor(Number(month) || 1));
+      const safeDay = Math.max(1, Math.floor(Number(dayOfMonth) || 1));
+      return `${String(safeDay).padStart(2, '0')} ${SHORT_MONTH_NAMES[(safeMonth - 1) % 12]}`;
+    };
     const getGameDay = (mins = state.gameMinutes) => Math.floor(Math.max(0, mins) / MINUTES_PER_DAY) + 1;
     const getDayMinutes = (mins = state.gameMinutes) => Math.max(0, mins) % MINUTES_PER_DAY;
     const fmtDayClock = (mins = state.gameMinutes) => {

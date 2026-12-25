@@ -4,13 +4,15 @@
     setStatus('Menyiapkan fitur game...', 22);
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0xc7dff2, 0.0042);
@@ -156,7 +158,7 @@
      * ===================================================================== */
     setStatus('Membuat Tekstur PBR Ultra High Graphic & Shader GLSL...', 36);
     const ULTRA_TEX_LIST = [];
-    const MAX_TEX_ANISO = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
+    const MAX_TEX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
 
     function makeRng(seed = 1) {
       let s = (seed >>> 0) || 1;
@@ -185,47 +187,47 @@
     }
 
     // Dinding plester stucco realistis dengan sapuan kuas, pori mikro, dan variasi warna hangat
-    const texWallMap = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texWallMap = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(101);
       const base = g.createLinearGradient(0, 0, 0, h);
       base.addColorStop(0, '#f3ede2');
       base.addColorStop(0.55, '#ede6d8');
       base.addColorStop(1, '#e3dac8');
       g.fillStyle = base; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 420; i++) {
-        const x = rnd() * w, y = rnd() * h, rad = 28 + rnd() * 68;
+      for (let i = 0; i < 140; i++) {
+        const x = rnd() * w, y = rnd() * h, rad = 14 + rnd() * 34;
         const v = 224 + Math.floor(rnd() * 24);
-        const gr = g.createRadialGradient(x, y, 2, x, y, rad);
+        const gr = g.createRadialGradient(x, y, 1, x, y, rad);
         gr.addColorStop(0, `rgba(${v},${v - 5},${v - 14},0.18)`);
         gr.addColorStop(1, 'rgba(235,228,214,0)');
         g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
       }
-      for (let i = 0; i < 16000; i++) {
+      for (let i = 0; i < 4000; i++) {
         const v = 212 + Math.floor(rnd() * 34);
         g.fillStyle = `rgba(${v},${v - 6},${v - 15},${0.22 + rnd() * 0.25})`;
-        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
       }
-      for (let i = 0; i < 90; i++) {
-        const sx = rnd() * w, sy = rnd() * h * 0.3, len = 80 + rnd() * 280;
+      for (let i = 0; i < 35; i++) {
+        const sx = rnd() * w, sy = rnd() * h * 0.3, len = 40 + rnd() * 140;
         g.fillStyle = `rgba(120,108,92,${0.015 + rnd() * 0.025})`;
-        g.fillRect(sx, sy, 2 + rnd() * 5, len);
+        g.fillRect(sx, sy, 1 + rnd() * 2.5, len);
       }
     }, 2, 2, true);
-    const texWallBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texWallBump = makeCanvasTex(256, 256, (g, w, h) => {
       const rnd = makeRng(102);
       g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 480; i++) {
+      for (let i = 0; i < 120; i++) {
         const v = 104 + Math.floor(rnd() * 48);
-        const x = rnd() * w, y = rnd() * h, r = 18 + rnd() * 45;
+        const x = rnd() * w, y = rnd() * h, r = 8 + rnd() * 18;
         const gr = g.createRadialGradient(x, y, 1, x, y, r);
         gr.addColorStop(0, `rgba(${v},${v},${v},0.22)`);
         gr.addColorStop(1, 'rgba(128,128,128,0)');
         g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
       }
-      for (let i = 0; i < 20000; i++) {
+      for (let i = 0; i < 3200; i++) {
         const v = 90 + Math.floor(rnd() * 78);
         g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd(), 1 + rnd());
       }
     }, 2, 2, false);
     const texWallRough = makeCanvasTex(512, 512, (g, w, h) => {
@@ -267,11 +269,11 @@
       }
     }, 2, 2, false);
 
-    // Keramik lantai granit/porcelain 1024px dengan urat marmer tipis, nat dalam, dan peta kekasaran
-    const texTile = makeCanvasTex(1024, 1024, (g, w, h) => {
+    // Keramik lantai granit/porcelain 512px dengan urat marmer tipis, nat dalam, dan peta kekasaran
+    const texTile = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(301);
       g.fillStyle = '#b4bfcc'; g.fillRect(0, 0, w, h);
-      const s = 256;
+      const s = 128;
       for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
         const baseL = ((x + y) / s) % 2 === 0 ? 242 : 233;
         const jitter = Math.floor((rnd() - 0.5) * 6);
@@ -279,38 +281,36 @@
         gr.addColorStop(0, `rgb(${baseL + jitter},${baseL + 2 + jitter},${baseL + 6 + jitter})`);
         gr.addColorStop(1, `rgb(${baseL - 8 + jitter},${baseL - 5 + jitter},${baseL + jitter})`);
         g.fillStyle = gr;
-        g.fillRect(x + 5, y + 5, s - 10, s - 10);
-        // Urat marmer halus
+        g.fillRect(x + 3, y + 3, s - 6, s - 6);
         g.save();
-        g.beginPath(); g.rect(x + 5, y + 5, s - 10, s - 10); g.clip();
+        g.beginPath(); g.rect(x + 3, y + 3, s - 6, s - 6); g.clip();
         for (let v = 0; v < 4; v++) {
           g.beginPath();
           let px = x + rnd() * s * 0.4, py = y + rnd() * s;
           g.moveTo(px, py);
           for (let step = 0; step < 5; step++) {
-            px += s * 0.22; py += (rnd() - 0.5) * 44;
+            px += s * 0.22; py += (rnd() - 0.5) * 22;
             g.lineTo(px, py);
           }
           g.strokeStyle = `rgba(148,163,184,${0.08 + rnd() * 0.08})`;
-          g.lineWidth = 1.5 + rnd() * 2.5;
+          g.lineWidth = 1 + rnd() * 1.5;
           g.stroke();
         }
-        // Highlight bevel tipis tepi keramik
-        g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 2;
-        g.strokeRect(x + 6, y + 6, s - 12, s - 12);
+        g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 1;
+        g.strokeRect(x + 3, y + 3, s - 6, s - 6);
         g.restore();
       }
-      for (let i = 0; i < 4000; i++) {
+      for (let i = 0; i < 1200; i++) {
         g.fillStyle = `rgba(100,116,139,${rnd() * 0.06})`;
-        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5);
       }
     }, 4, 4, true);
-    const texTileBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texTileBump = makeCanvasTex(256, 256, (g, w, h) => {
       g.fillStyle = '#303030'; g.fillRect(0, 0, w, h);
-      const s = 256;
+      const s = 64;
       for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
-        g.fillStyle = '#d8d8d8'; g.fillRect(x + 5, y + 5, s - 10, s - 10);
-        g.fillStyle = '#efefef'; g.fillRect(x + 10, y + 10, s - 20, s - 20);
+        g.fillStyle = '#d8d8d8'; g.fillRect(x + 2, y + 2, s - 4, s - 4);
+        g.fillStyle = '#efefef'; g.fillRect(x + 4, y + 4, s - 8, s - 8);
       }
     }, 4, 4, false);
     const texTileRough = makeCanvasTex(512, 512, (g, w, h) => {
@@ -371,11 +371,11 @@
       }
     }, 2, 2, false);
 
-    // Genteng terakota Indonesia 1024px dengan gelombang dalam, bayangan tumpang, & lumut halus
-    const texRoof = makeCanvasTex(1024, 1024, (g, w, h) => {
+    // Genteng terakota Indonesia 512px dengan gelombang dalam, bayangan tumpang, & lumut halus
+    const texRoof = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(501);
       g.fillStyle = '#6f240c'; g.fillRect(0, 0, w, h);
-      const tileW = 96, tileH = 112;
+      const tileW = 48, tileH = 56;
       for (let row = 0; row * tileH < h + tileH; row++) {
         const y = row * tileH;
         const off = row % 2 === 0 ? 0 : tileW / 2;
@@ -387,92 +387,90 @@
           grad.addColorStop(0.75, `rgb(${176 + tone},${62 + Math.floor(tone * 0.5)},18)`);
           grad.addColorStop(1, `rgb(${96 + tone},${32 + Math.floor(tone * 0.4)},12)`);
           g.fillStyle = grad;
-          g.fillRect(x + off + 1, y, tileW - 2, tileH - 6);
-          // Bayangan bawah genteng (lip overlap)
-          const lip = g.createLinearGradient(0, y + tileH - 22, 0, y + tileH);
+          g.fillRect(x + off + 1, y, tileW - 2, tileH - 3);
+          const lip = g.createLinearGradient(0, y + tileH - 11, 0, y + tileH);
           lip.addColorStop(0, 'rgba(30,10,4,0)');
           lip.addColorStop(1, 'rgba(24,8,4,0.58)');
-          g.fillStyle = lip; g.fillRect(x + off, y + tileH - 22, tileW, 22);
+          g.fillStyle = lip; g.fillRect(x + off, y + tileH - 11, tileW, 11);
           if (rnd() < 0.24) {
             g.fillStyle = `rgba(60,72,42,${0.10 + rnd() * 0.14})`;
-            g.beginPath(); g.arc(x + off + rnd() * tileW, y + tileH - 18, 10 + rnd() * 14, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.arc(x + off + rnd() * tileW, y + tileH - 9, 5 + rnd() * 7, 0, Math.PI * 2); g.fill();
           }
         }
       }
-      for (let i = 0; i < 12000; i++) {
+      for (let i = 0; i < 3000; i++) {
         g.fillStyle = `rgba(40,14,6,${rnd() * 0.12})`;
-        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5);
       }
     }, 3, 2, true);
-    const texRoofBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texRoofBump = makeCanvasTex(256, 256, (g, w, h) => {
       g.fillStyle = '#181818'; g.fillRect(0, 0, w, h);
-      const tileW = 96, tileH = 112;
+      const tileW = 24, tileH = 28;
       for (let row = 0; row * tileH < h + tileH; row++) {
         const y = row * tileH;
         const off = row % 2 === 0 ? 0 : tileW / 2;
         for (let x = -tileW; x < w + tileW; x += tileW) {
           const grad = g.createLinearGradient(x + off, y, x + off + tileW, y);
           grad.addColorStop(0, '#2a2a2a'); grad.addColorStop(0.45, '#f2f2f2'); grad.addColorStop(1, '#262626');
-          g.fillStyle = grad; g.fillRect(x + off + 1, y, tileW - 2, tileH - 6);
-          g.fillStyle = '#0f0f0f'; g.fillRect(x + off, y + tileH - 8, tileW, 8);
+          g.fillStyle = grad; g.fillRect(x + off + 1, y, tileW - 1, tileH - 2);
+          g.fillStyle = '#0f0f0f'; g.fillRect(x + off, y + tileH - 2, tileW, 2);
         }
       }
     }, 3, 2, false);
 
     // Kayu jati berurat halus dengan mata kayu & sambungan papan
-    const texWood = makeCanvasTex(512, 1024, (g, w, h) => {
+    const texWood = makeCanvasTex(256, 512, (g, w, h) => {
       const rnd = makeRng(601);
       g.fillStyle = '#7c4820'; g.fillRect(0, 0, w, h);
       const planks = 4, pw = w / planks;
       for (let p = 0; p < planks; p++) {
         const px = p * pw, shift = (rnd() - 0.5) * 18;
         g.fillStyle = `rgb(${124 + shift},${72 + Math.floor(shift * 0.6)},${32 + Math.floor(shift * 0.4)})`;
-        g.fillRect(px, 0, pw - 2, h);
-        for (let i = 0; i < 42; i++) {
+        g.fillRect(px, 0, pw - 1, h);
+        for (let i = 0; i < 28; i++) {
           const bx = px + rnd() * pw;
           g.beginPath();
-          for (let y = 0; y <= h; y += 32) {
-            const dx = Math.sin(y * 0.008 + i * 0.7) * 8;
+          for (let y = 0; y <= h; y += 24) {
+            const dx = Math.sin(y * 0.016 + i * 0.7) * 4;
             if (y === 0) g.moveTo(bx + dx, y); else g.lineTo(bx + dx, y);
           }
           g.strokeStyle = `rgba(38,18,6,${0.09 + rnd() * 0.16})`;
-          g.lineWidth = 1 + rnd() * 2.5;
+          g.lineWidth = 0.8 + rnd() * 1.4;
           g.stroke();
         }
-        // Mata kayu alami
         const kx = px + pw * (0.3 + rnd() * 0.4), ky = rnd() * h;
-        for (let r = 18; r >= 4; r -= 4) {
+        for (let r = 9; r >= 2; r -= 2) {
           g.beginPath(); g.ellipse(kx, ky, r * 0.55, r * 1.4, 0, 0, Math.PI * 2);
-          g.strokeStyle = 'rgba(42,20,8,0.28)'; g.lineWidth = 2; g.stroke();
+          g.strokeStyle = 'rgba(42,20,8,0.28)'; g.lineWidth = 1.2; g.stroke();
         }
-        g.fillStyle = 'rgba(32,14,6,0.65)'; g.fillRect(px + pw - 3, 0, 3, h);
+        g.fillStyle = 'rgba(32,14,6,0.65)'; g.fillRect(px + pw - 2, 0, 2, h);
       }
     }, 1, 1, true);
-    const texWoodBump = makeCanvasTex(512, 1024, (g, w, h) => {
+    const texWoodBump = makeCanvasTex(256, 256, (g, w, h) => {
       const rnd = makeRng(602);
       g.fillStyle = '#909090'; g.fillRect(0, 0, w, h);
       for (let p = 0; p < 4; p++) {
         const px = p * (w / 4);
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 20; i++) {
           const bx = px + rnd() * (w / 4);
           g.strokeStyle = `rgba(${85 + Math.floor(rnd() * 65)},${85 + Math.floor(rnd() * 65)},${85 + Math.floor(rnd() * 65)},0.35)`;
-          g.lineWidth = 2;
+          g.lineWidth = 1.2;
           g.beginPath();
-          for (let y = 0; y <= h; y += 32) {
-            const dx = Math.sin(y * 0.008 + i * 0.7) * 7;
+          for (let y = 0; y <= h; y += 24) {
+            const dx = Math.sin(y * 0.032 + i * 0.7) * 3.5;
             if (y === 0) g.moveTo(bx + dx, y); else g.lineTo(bx + dx, y);
           }
           g.stroke();
         }
-        g.fillStyle = '#202020'; g.fillRect(px + w / 4 - 3, 0, 3, h);
+        g.fillStyle = '#202020'; g.fillRect(px + w / 4 - 2, 0, 2, h);
       }
     }, 1, 1, false);
 
-    // Paving conblock 1024px dengan chamfer, pasir sela, agregat batu, dan noda pemakaian
-    const texConblock = makeCanvasTex(1024, 1024, (g, w, h) => {
+    // Paving conblock 512px dengan chamfer, pasir sela, agregat batu, dan noda pemakaian
+    const texConblock = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(701);
       g.fillStyle = '#525b68'; g.fillRect(0, 0, w, h);
-      const bw = 128, bh = 64;
+      const bw = 64, bh = 32;
       for (let row = 0; row * bh < h + bh; row++) {
         const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
         for (let x = -bw; x < w + bw; x += bw) {
@@ -482,35 +480,35 @@
           gr.addColorStop(0, `rgb(${c + 12 + warm},${c + 13 + warm},${c + 16})`);
           gr.addColorStop(1, `rgb(${c - 10 + warm},${c - 8 + warm},${c - 4})`);
           g.fillStyle = gr;
-          g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
-          g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2;
-          g.strokeRect(x + off + 5, y + 5, bw - 10, bh - 10);
+          g.fillRect(x + off + 2, y + 2, bw - 4, bh - 4);
+          g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 1;
+          g.strokeRect(x + off + 3, y + 3, bw - 6, bh - 6);
           if (rnd() < 0.08) {
-            g.fillStyle = 'rgba(72,92,52,0.18)'; g.fillRect(x + off, y + bh - 6, bw, 6);
+            g.fillStyle = 'rgba(72,92,52,0.18)'; g.fillRect(x + off, y + bh - 3, bw, 3);
           }
         }
       }
-      for (let i = 0; i < 18000; i++) {
+      for (let i = 0; i < 4500; i++) {
         const v = 90 + Math.floor(rnd() * 110);
         g.fillStyle = `rgba(${v},${v},${v + 5},${0.16 + rnd() * 0.2})`;
-        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd(), 1 + rnd());
       }
     }, 8, 8, true);
-    const texConblockBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texConblockBump = makeCanvasTex(256, 256, (g, w, h) => {
       const rnd = makeRng(702);
       g.fillStyle = '#262626'; g.fillRect(0, 0, w, h);
-      const bw = 128, bh = 64;
+      const bw = 32, bh = 16;
       for (let row = 0; row * bh < h + bh; row++) {
         const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
         for (let x = -bw; x < w + bw; x += bw) {
-          g.fillStyle = '#bfbfbf'; g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
-          g.fillStyle = '#efefef'; g.fillRect(x + off + 8, y + 8, bw - 16, bh - 16);
+          g.fillStyle = '#bfbfbf'; g.fillRect(x + off + 1, y + 1, bw - 2, bh - 2);
+          g.fillStyle = '#efefef'; g.fillRect(x + off + 2, y + 2, bw - 4, bh - 4);
         }
       }
-      for (let i = 0; i < 14000; i++) {
+      for (let i = 0; i < 3000; i++) {
         const v = 135 + Math.floor(rnd() * 110);
         g.fillStyle = `rgba(${v},${v},${v},0.35)`;
-        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1, 1);
       }
     }, 8, 8, false);
 
@@ -545,22 +543,22 @@
       }
     }, 6, 12, false);
 
-    // Lantai beton halaman kampung 1024px dengan sambungan ekspansi & tekstur agregat
-    const texKampungBase = makeCanvasTex(1024, 1024, (g, w, h) => {
+    // Lantai beton halaman kampung 512px dengan sambungan ekspansi & tekstur agregat
+    const texKampungBase = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(901);
       g.fillStyle = '#7c8591'; g.fillRect(0, 0, w, h);
-      const s = 128;
+      const s = 64;
       for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
         const v = 132 + Math.floor(rnd() * 28);
         g.fillStyle = `rgb(${v},${v + 3},${v + 6})`;
-        g.fillRect(x + 3, y + 3, s - 6, s - 6);
-        g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2;
-        g.strokeRect(x + 4, y + 4, s - 8, s - 8);
+        g.fillRect(x + 2, y + 2, s - 4, s - 4);
+        g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1;
+        g.strokeRect(x + 2, y + 2, s - 4, s - 4);
       }
-      for (let i = 0; i < 16000; i++) {
+      for (let i = 0; i < 4000; i++) {
         const v = 96 + Math.floor(rnd() * 88);
         g.fillStyle = `rgba(${v},${v + 2},${v + 4},0.18)`;
-        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3);
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
       }
     }, 24, 16, true);
 
@@ -629,40 +627,40 @@
       }
     }, 3, 1, false);
 
-    // Bata merah realistis 1024px dengan variasi pembakaran & spesi pasir
-    const texBrick = makeCanvasTex(1024, 1024, (g, w, h) => {
+    // Bata merah realistis 512px dengan variasi pembakaran & spesi pasir
+    const texBrick = makeCanvasTex(512, 512, (g, w, h) => {
       const rnd = makeRng(1101);
       g.fillStyle = '#8b8f94'; g.fillRect(0, 0, w, h);
-      const bw = 128, bh = 56;
+      const bw = 64, bh = 28;
       for (let row = 0; row * bh < h + bh; row++) {
         const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
         for (let x = -bw; x < w + bw; x += bw) {
           const palette = ['#b85028', '#a33c19', '#c46032', '#953314', '#ac4922'];
           g.fillStyle = palette[Math.floor(rnd() * palette.length)];
-          g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
-          g.fillStyle = 'rgba(255,215,180,0.12)'; g.fillRect(x + off + 4, y + 4, bw - 8, 5);
-          g.fillStyle = 'rgba(40,12,4,0.25)'; g.fillRect(x + off + 4, y + bh - 10, bw - 8, 6);
+          g.fillRect(x + off + 2, y + 2, bw - 4, bh - 4);
+          g.fillStyle = 'rgba(255,215,180,0.12)'; g.fillRect(x + off + 2, y + 2, bw - 4, 2.5);
+          g.fillStyle = 'rgba(40,12,4,0.25)'; g.fillRect(x + off + 2, y + bh - 5, bw - 4, 3);
         }
       }
-      for (let i = 0; i < 16000; i++) {
+      for (let i = 0; i < 4000; i++) {
         g.fillStyle = rnd() < 0.5 ? 'rgba(48,22,12,0.16)' : 'rgba(240,210,190,0.10)';
-        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5);
       }
     }, 4, 2, true);
-    const texBrickBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const texBrickBump = makeCanvasTex(256, 256, (g, w, h) => {
       const rnd = makeRng(1102);
       g.fillStyle = '#242424'; g.fillRect(0, 0, w, h);
-      const bw = 128, bh = 56;
+      const bw = 32, bh = 14;
       for (let row = 0; row * bh < h + bh; row++) {
         const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
         for (let x = -bw; x < w + bw; x += bw) {
-          g.fillStyle = '#e0e0e0'; g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
+          g.fillStyle = '#e0e0e0'; g.fillRect(x + off + 1, y + 1, bw - 2, bh - 2);
         }
       }
-      for (let i = 0; i < 10000; i++) {
+      for (let i = 0; i < 2000; i++) {
         const v = 130 + Math.floor(rnd() * 90);
         g.fillStyle = `rgba(${v},${v},${v},0.3)`;
-        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1, 1);
       }
     }, 4, 2, false);
 

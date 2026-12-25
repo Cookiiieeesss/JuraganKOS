@@ -46,24 +46,22 @@
       });
 
       document.getElementById('btn-roof-mode')?.addEventListener('click', () => {
-        if (state.roofMode === 'hide') {
-          state.roofMode = state.roofModeBeforeEye || 'auto';
-          if (state.interiorViewCamera) {
-            state.camGoalPos = state.interiorViewCamera.position.clone();
-            state.camGoalTarget = state.interiorViewCamera.target.clone();
-          }
-          state.interiorViewCamera = null;
-        } else {
-          state.roofModeBeforeEye = state.roofMode;
-          state.interiorViewCamera = { position: camera.position.clone(), target: controls.target.clone() };
-          state.roofMode = 'hide';
-          focusBlock(state.selectedBlockId, false);
-        }
-        state.settings.roofMode = state.roofMode;
-        const roofSelect = document.getElementById('set-roof-select');
-        if (roofSelect) roofSelect.value = state.roofMode;
+        state.showAllRoomHud = !state.showAllRoomHud;
+        state.settings.showAllRoomHud = state.showAllRoomHud;
         syncRoofEyeButton();
+        updateRoomLabels();
         try { localStorage.setItem(localSettingsStorageKey(), JSON.stringify(state.settings)); } catch (_) {}
+        if (state.showAllRoomHud) {
+          const totalRooms = state.rooms.length;
+          const occupiedRooms = state.rooms.filter((rm) => rm.tenant).length;
+          const pendingRooms = new Set(state.pendingRentBills.filter((b) => (Number(b.amount) || 0) > 0).map((b) => b.roomLabel)).size;
+          showToast(
+            `Status HUD semua kamar aktif: ${totalRooms} kamar • ${occupiedRooms} terisi • ${pendingRooms} siap collect.`,
+            'info'
+          );
+        } else {
+          showToast(`Status HUD kembali ke Blok ${state.selectedBlockId}.`, 'info');
+        }
       });
 
       document.getElementById('btn-cam-reset')?.addEventListener('click', () => {
@@ -159,6 +157,15 @@
       document.getElementById('btn-open-work')?.addEventListener('click', () => workGame.open());
       document.getElementById('work-close-btn')?.addEventListener('click', () => workGame.close());
       document.getElementById('btn-open-security')?.addEventListener('click', openSecurityCard);
+      document.getElementById('btn-toggle-hud-metrics')?.addEventListener('click', () => {
+        state.hideHudMetrics = !state.hideHudMetrics;
+        state.settings.hideHudMetrics = state.hideHudMetrics;
+        syncHudMetricsToggle();
+        syncHudSafeBounds();
+        updateRoomLabels();
+        try { localStorage.setItem(localSettingsStorageKey(), JSON.stringify(state.settings)); } catch (_) {}
+      });
+
       document.getElementById('btn-open-menu')?.addEventListener('click', openSettingModal);
 
       // Menu Utama, Panduan & Setting

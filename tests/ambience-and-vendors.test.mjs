@@ -21,18 +21,17 @@ test('recorded outdoor ambience is bundled and the generated noise beds are gone
   assert.match(staticCopyScript, /kampung-night-crickets\.mp3/);
 });
 
-test('eye HUD toggles a focused open-roof interior view', () => {
+test('HUD button next to block selectors toggles all room status HUD labels', () => {
   const eyeButton = indexHtml.match(/<button id="btn-roof-mode"[\s\S]*?<\/button>/)?.[0] || '';
   assert.match(eyeButton, /aria-pressed="false"/);
-  assert.match(eyeButton, /Lihat Kos/);
+  assert.match(eyeButton, /Semua Kamar/);
   const eyeButtonOffset = indexHtml.indexOf('id="btn-roof-mode"');
   const hiddenControlsOffset = indexHtml.lastIndexOf('class="hidden hud-pill', eyeButtonOffset);
   const visibleHudOffset = indexHtml.lastIndexOf('class="hud-pill rounded-2xl p-1 flex items-center gap-0.5"', eyeButtonOffset);
-  assert.ok(visibleHudOffset > hiddenControlsOffset, 'eye control must be in the visible block-selection HUD');
-  assert.match(indexHtml, /state\.roofMode = 'hide'/);
-  assert.match(indexHtml, /focusBlock\(state\.selectedBlockId, false\)/);
-  assert.match(indexHtml, /targetOp = state\.roofMode === 'solid' \? 1\.0 : state\.roofMode === 'hide' \? 0\.0/);
-  assert.match(indexHtml, /showingInterior \? '👁️ Tutup Atap' : '👁️ Lihat Kos'/);
+  assert.ok(visibleHudOffset > hiddenControlsOffset, 'all-room HUD toggle must be in the visible block-selection HUD');
+  assert.match(indexHtml, /state\.showAllRoomHud = !state\.showAllRoomHud/);
+  assert.match(indexHtml, /state\.showAllRoomHud\s*\?\s*state\.rooms\s*:\s*state\.rooms\.filter/);
+  assert.match(indexHtml, /showingAll \? '✓ Semua Kamar' : '👁️ Semua Kamar'/);
 });
 
 test('both night food stalls share one tent style and sit on the Kos frontage sidewalk', () => {

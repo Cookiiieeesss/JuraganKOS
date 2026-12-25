@@ -154,12 +154,14 @@ test('Pak Slamet works only from 06.00 to 18.00', () => {
   assert.match(indexHtml, /state\.slametNpc = slamet/);
 });
 
-test('hired night security patrols blocks and sweeps corners with a working flashlight', () => {
-  assert.match(indexHtml, /function updateNightSecurityPatrol\(guard, dt\)/);
-  assert.match(indexHtml, /const nightShift = state\.securityHired && state\.securityNpc && \(hour >= 22 \|\| hour < 6\)/);
-  assert.match(indexHtml, /guard\.flashlightSpot\.target\.position\.set\(tx, 0\.65, tz\)/);
-  assert.match(indexHtml, /guard\.flashlightSpot\.intensity = 18/);
-  assert.match(indexHtml, /n\.activity === 'patrol'/);
+test('HUD date formats as DD Mon and security patrol is removed', () => {
+  assert.match(indexHtml, /const SHORT_MONTH_NAMES = \['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'\]/);
+  assert.match(indexHtml, /function fmtShortDate|const fmtShortDate =/);
+  assert.match(indexHtml, /id="hud-day"[^>]*>01 Jan</);
+  assert.match(indexHtml, /dEl\.textContent = fmtShortDate\(state\.month, state\.dayOfMonth\)/);
+  assert.doesNotMatch(indexHtml, /function updateNightSecurityPatrol/);
+  assert.doesNotMatch(indexHtml, /patrolRouteIndex/);
+  assert.doesNotMatch(indexHtml, /Patroli malam/);
 });
 
 test('staffed shared businesses restore worker, prayer, and sports routines', () => {

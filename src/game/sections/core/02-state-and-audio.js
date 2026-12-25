@@ -25,9 +25,11 @@
         wedding: { status: 'idle', nextCheckDay: getNextLandRentalOfferDay(1), scheduleVersion: 2, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0, startGameMinutes: 0, endGameMinutes: 0 },
         romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },
         preman: { status: 'idle', nextCheckDay: 9, id: '', name: 'Preman Kampung', demandDay: 0, punishDay: 0, resumeSpeed: 10, lastOutcome: 'none' },
+        trashPickup: { status: 'idle', targetBlockIds: [], scheduledGameMinutes: 0, requestedDay: 0, emptiedBlockIds: [], crewPhase: 'to-bin', crewTimer: 0 },
         usedRomanceTenantIds: []
       },
       weddingTentMesh: null,
+      trashTruckMesh: null,
       day: 1,
       month: 1,
       gameRunId: createGameRunId(),
@@ -53,6 +55,8 @@
         speedPresetVersion: 3,
         lightingMode: 'auto',
         roofMode: 'auto',
+        showAllRoomHud: false,
+        hideHudMetrics: false,
         graphicsQuality: 'ultra',
         autoSave: true
       },
@@ -78,6 +82,8 @@
       camLocked: true,            // Sudut isometrik paten seperti referensi, tetap bisa digeser
       roofMode: 'auto',           // 'auto' | 'hide' | 'solid'
       selectedBlockId: 'A',
+      showAllRoomHud: false,
+      hideHudMetrics: false,
       blockCardOpen: false,
       currentMap: 'tangerang',
       kavlingPlots: [],
@@ -109,6 +115,7 @@
       monthlyWorkRev: 0,
       monthlyOpex: 0,
       monthlyCapex: 0,
+      monthlyDetails: { rev: {}, opex: {}, capex: {}, cashflow: { loanProceeds: 0, loanPrincipalPaid: 0, goldBuy: 0, goldSell: 0 } },
       lastRentBillDay: 1,
       pendingRentBills: [],
       rentModalOpen: false,
@@ -129,6 +136,11 @@
         {
           id: 'group', contactId: 'group', category: 'operations', name: 'Kos Sejahtera 🏠', isGroup: true, unread: 0, avatar: '',
           messages: []
+        },
+        {
+          id: 'trash-collector', contactId: 'trash-collector', category: 'operations',
+          name: 'Pak Darto · Tukang Sampah', isGroup: false, unread: 0, avatar: '',
+          messages: [{ from: 'them', sender: 'Pak Darto · Tukang Sampah', text: 'Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya. Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.', time: 'H1 07:00' }]
         },
         {
           id: 'developer-support', name: 'Developer Juragan Kos', isGroup: false, unread: 1, avatar: '', priority: true,

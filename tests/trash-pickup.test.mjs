@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadGameSource } from './load-game-source.mjs';
+
+test('Trash Center supports random-day overflow, full indicator, and resident complaints', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.match(source, /const TRASH_CENTER_FULL_CAPACITY = 6;/);
+  assert.match(source, /block\.trashCenterNextFullDay = Math\.max\(1, Number\(state\.day\) \|\| 1\) \+ Math\.floor\(rand\(3, 6\)\);/);
+  assert.match(source, /day >= block\.trashCenterNextFullDay \|\| Number\(block\.trashCenterCount\) >= TRASH_CENTER_FULL_CAPACITY/);
+  assert.match(source, /countCtx\.fillText\(isFull \? 'PENUH!' : `\$\{count\} KANTONG`/);
+  assert.match(source, /function sendTrashFullComplaint\(block,/);
+  assert.match(source, /Trash Center Blok \$\{block\.id\} sudah penuh/);
+  assert.match(source, /block\?\.trashCenterFull \? 1\.5 : 0/);
+  assert.match(source, /trashCenterFull: Boolean\(b\.trashCenterFull\)/);
+  assert.match(source, /trashCenterNextFullDay: Math\.max\(0, Math\.floor\(Number\(b\.trashCenterNextFullDay\) \|\| 0\)\)/);
+});
+
+test('Wassap includes Pak Darto trash collector contact with selective block pickup and scheduled reply', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.match(source, /const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';/);
+  assert.match(source, /const TRASH_PICKUP_COST = 1_000_000;/);
+  assert.match(source, /name: 'Pak Darto · Tukang Sampah'/);
+  assert.match(source, /function getFullTrashCenterBlocks\(\)/);
+  assert.match(source, /function formatBlockIdList\(ids = \[\]\)/);
+  assert.match(source, /function requestTrashPickup\(\)/);
+  assert.match(source, /if \(state\.money < TRASH_PICKUP_COST\)/);
+  assert.match(source, /recordTransaction\(-TRASH_PICKUP_COST, `Jasa angkut sampah Trash Center \$\{blockText\}`, 'expense', 'opex'\);/);
+  assert.match(source, /data-trash-pickup="request"/);
+  assert.match(source, /Ambil Sampah/);
+  assert.match(source, /Biaya Rp \$\{fmtRp\(TRASH_PICKUP_COST\)\}/);
+  assert.match(source, /Tim sampah akan datang pada \$\{schedDateText\} jam \$\{schedClockText\} untuk mengambil sampah Trash Center \$\{blockText\}/);
+  assert.match(source, /if \(chat\.id === TRASH_COLLECTOR_CHAT_ID\)/);
+});
+
+test('garbage truck stops at the land rental area and crew empties only full targeted blocks', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.match(source, /function buildTrashTruckMesh\(\)/);
+  assert.match(source, /function getTrashTruckParkingSpot\(\)/);
+  assert.match(source, /return \{ x: WEDDING_PARKING_CENTER\.x, z: WEDDING_PARKING_CENTER\.z \};/);
+  assert.match(source, /function spawnTrashCrew\(truckPos\)/);
+  assert.match(source, /function updateTrashPickupEvent\(realDt\)/);
+  assert.match(source, /updateTrashPickupEvent\(realDt\);/);
+  assert.match(source, /const pendingId = \(pickup\.targetBlockIds \|\| \[\]\)\.find\(\(id\) => !\(pickup\.emptiedBlockIds \|\| \[\]\)\.includes\(id\)\);/);
+  assert.match(source, /trashPickup: \{ \.\.\.state\.randomEvents\.trashPickup \}/);
+  assert.match(source, /if \(state\.trashTruckMesh && \(truckPickup\?\.status === 'arriving' \|\| truckPickup\?\.status === 'leaving'\)\)/);
+});
+
+test('HUD metrics bar from Emas to Map Kota can be hidden and shown with saved preference', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(html, /id="btn-toggle-hud-metrics"[^>]*aria-controls="hud-metrics"/);
+  assert.match(source, /function syncHudMetricsToggle\(\)/);
+  assert.match(source, /hideHudMetrics: false/);
+  assert.match(source, /metrics-hidden/);
+  assert.doesNotMatch(source, /#hud-top\.metrics-hidden\s*\{\s*grid-template-columns:\s*minmax\(176px/);
+  assert.match(source, /#hud-top\.metrics-hidden\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\) max-content/);
+  assert.match(source, /if \(state\.phoneApp === 'wassap'\)\s*\{\s*ensureTrashCollectorChat\(\);/);
+});

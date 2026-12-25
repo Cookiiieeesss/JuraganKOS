@@ -462,40 +462,128 @@
         const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.16, 0.34, 10), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }));
         bucket.position.set(1.56, FLOOR_Y + 0.22, -1.35); roomGroup.add(bucket);
 
-        // ========== GRUP UPGRADE ISI KAMAR ==========
+        // ========== GRUP UPGRADE ISI KAMAR (3 LEVEL DENGAN BUKTI VISUAL NYATA) ==========
         const upMeshes = {};
+        const setTierVisibility = (group, key, level) => {
+          if (!group) return;
+          const lv = getRoomAssetLevel(level);
+          group.visible = lv > 0;
+          const tiers = group.userData?.tierGroups;
+          if (!tiers) return;
+          if (tiers.lv1) tiers.lv1.visible = lv === 1;
+          if (tiers.lv2) tiers.lv2.visible = lv === 2;
+          if (tiers.lv3) tiers.lv3.visible = lv >= 3;
+          if (tiers.lv2Plus) tiers.lv2Plus.visible = lv >= 2;
+          if (tiers.lv3Only) tiers.lv3Only.visible = lv >= 3;
+        };
 
+        // --- KASUR (Lv1 Single | Lv2 Queen Springbed | Lv3 King Hotel + Nakas & Lampu) ---
         const gKasur = new THREE.Group(); gKasur.visible = false;
+        const kLv1 = new THREE.Group();
         const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.22, 1.85), MAT.wood);
-        bedFrame.position.set(-1.10, FLOOR_Y + 0.16, -1.25); gKasur.add(bedFrame);
+        bedFrame.position.set(-1.10, FLOOR_Y + 0.16, -1.25); kLv1.add(bedFrame);
         const headboard = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.72, 0.10), MAT.woodDark);
-        headboard.position.set(-1.10, FLOOR_Y + 0.56, -2.14); gKasur.add(headboard);
+        headboard.position.set(-1.10, FLOOR_Y + 0.56, -2.14); kLv1.add(headboard);
         const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.22, 1.74), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
-        mattress.position.set(-1.10, FLOOR_Y + 0.38, -1.24); gKasur.add(mattress);
+        mattress.position.set(-1.10, FLOOR_Y + 0.38, -1.24); kLv1.add(mattress);
         const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 1.05), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.88 }));
-        blanket.position.set(-1.10, FLOOR_Y + 0.49, -0.88); gKasur.add(blanket);
+        blanket.position.set(-1.10, FLOOR_Y + 0.49, -0.88); kLv1.add(blanket);
         [-1.36, -0.84].forEach((px) => {
           const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.28), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 }));
-          pil.position.set(px, FLOOR_Y + 0.52, -1.92); gKasur.add(pil);
+          pil.position.set(px, FLOOR_Y + 0.52, -1.92); kLv1.add(pil);
         });
+        const kLv2 = new THREE.Group();
+        const qFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.26, 1.98), MAT.woodDark);
+        qFrame.position.set(-1.02, FLOOR_Y + 0.18, -1.22); kLv2.add(qFrame);
+        const qHead = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.92, 0.14), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }));
+        qHead.position.set(-1.02, FLOOR_Y + 0.66, -2.16); kLv2.add(qHead);
+        const qMatt = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.28, 1.88), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }));
+        qMatt.position.set(-1.02, FLOOR_Y + 0.44, -1.21); kLv2.add(qMatt);
+        const qDuvet = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.10, 1.24), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.85 }));
+        qDuvet.position.set(-1.02, FLOOR_Y + 0.59, -0.84); kLv2.add(qDuvet);
+        const qRunner = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.04, 0.34), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.82 }));
+        qRunner.position.set(-1.02, FLOOR_Y + 0.63, -0.45); kLv2.add(qRunner);
+        [-1.34, -0.70].forEach((px) => {
+          const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.30), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+          p1.position.set(px, FLOOR_Y + 0.62, -1.90); kLv2.add(p1);
+          const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.22), new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.82 }));
+          p2.position.set(px, FLOOR_Y + 0.64, -1.66); kLv2.add(p2);
+        });
+        const kLv3 = new THREE.Group();
+        const rug = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.025, 2.25), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.95 }));
+        rug.position.set(-0.92, FLOOR_Y + 0.055, -1.10); kLv3.add(rug);
+        const hFrame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.30, 2.02), MAT.woodDark);
+        hFrame.position.set(-0.98, FLOOR_Y + 0.20, -1.20); kLv3.add(hFrame);
+        const hHead = new THREE.Mesh(new THREE.BoxGeometry(1.78, 1.18, 0.16), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 }));
+        hHead.position.set(-0.98, FLOOR_Y + 0.78, -2.16); kLv3.add(hHead);
+        const hGold = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.06, 0.18), MAT.brass);
+        hGold.position.set(-0.98, FLOOR_Y + 1.38, -2.16); kLv3.add(hGold);
+        const hMatt = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.34, 1.92), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+        hMatt.position.set(-0.98, FLOOR_Y + 0.49, -1.19); kLv3.add(hMatt);
+        const hDuvet = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.12, 1.32), new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.82 }));
+        hDuvet.position.set(-0.98, FLOOR_Y + 0.66, -0.82); kLv3.add(hDuvet);
+        const hRunner = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.04, 0.36), MAT.brass);
+        hRunner.position.set(-0.98, FLOOR_Y + 0.72, -0.38); kLv3.add(hRunner);
+        [-1.34, -0.62].forEach((px) => {
+          const hp = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.32), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.84 }));
+          hp.position.set(px, FLOOR_Y + 0.71, -1.90); kLv3.add(hp);
+          const hp2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.78 }));
+          hp2.position.set(px, FLOOR_Y + 0.73, -1.64); kLv3.add(hp2);
+        });
+        // Nakas & lampu tidur hangat di samping kasur King Hotel
+        const nakas = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 0.38), MAT.woodDark);
+        nakas.position.set(-0.02, FLOOR_Y + 0.28, -1.92); kLv3.add(nakas);
+        const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.18, 8), MAT.brass);
+        lampBase.position.set(-0.02, FLOOR_Y + 0.61, -1.92); kLv3.add(lampBase);
+        const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 10), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfbbf24, emissiveIntensity: 0.9 }));
+        lampShade.position.set(-0.02, FLOOR_Y + 0.78, -1.92); kLv3.add(lampShade);
+        gKasur.add(kLv1, kLv2, kLv3);
+        gKasur.userData.tierGroups = { lv1: kLv1, lv2: kLv2, lv3: kLv3 };
         roomGroup.add(gKasur); upMeshes.kasur = gKasur;
 
+        // --- MEJA KERJA (Lv1 Laptop | Lv2 Dual Monitor | Lv3 Setup Gaming RGB) ---
         const gMeja = new THREE.Group(); gMeja.visible = false;
-        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 1.02), MAT.wood);
-        deskTop.position.set(-1.42, FLOOR_Y + 0.74, 0.78); gMeja.add(deskTop);
-        [[-1.64,0.34],[-1.20,0.34],[-1.64,1.22],[-1.20,1.22]].forEach(([lx, lz]) => {
+        const mCommon = new THREE.Group();
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 1.16), MAT.wood);
+        deskTop.position.set(-1.42, FLOOR_Y + 0.74, 0.78); mCommon.add(deskTop);
+        [[-1.66,0.28],[-1.18,0.28],[-1.66,1.28],[-1.18,1.28]].forEach(([lx, lz]) => {
           const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.05), MAT.steel);
-          leg.position.set(lx, FLOOR_Y + 0.36, lz); gMeja.add(leg);
+          leg.position.set(lx, FLOOR_Y + 0.36, lz); mCommon.add(leg);
         });
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.06, 0.40), MAT.accent);
+        chair.position.set(-0.92, FLOOR_Y + 0.45, 0.78); mCommon.add(chair);
+        const mLv1 = new THREE.Group();
         const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.34), MAT.steel);
-        lapBase.position.set(-1.42, FLOOR_Y + 0.78, 0.78); gMeja.add(lapBase);
-        const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.34), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.3 }));
-        lapScr.position.set(-1.54, FLOOR_Y + 0.89, 0.78); gMeja.add(lapScr);
-        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.38), MAT.accent);
-        chair.position.set(-0.96, FLOOR_Y + 0.45, 0.78); gMeja.add(chair);
+        lapBase.position.set(-1.42, FLOOR_Y + 0.78, 0.78); mLv1.add(lapBase);
+        const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.34), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35 }));
+        lapScr.position.set(-1.54, FLOOR_Y + 0.89, 0.78); mLv1.add(lapScr);
+        const mLv2Plus = new THREE.Group();
+        const kb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.42), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 }));
+        kb.position.set(-1.32, FLOOR_Y + 0.78, 0.78); mLv2Plus.add(kb);
+        [0.50, 1.04].forEach((mz) => {
+          const stand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.06), MAT.steel);
+          stand.position.set(-1.58, FLOOR_Y + 0.85, mz); mLv2Plus.add(stand);
+          const mon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.32, 0.50), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 }));
+          mon.position.set(-1.56, FLOOR_Y + 0.98, mz); mLv2Plus.add(mon);
+          const scr = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.26, 0.44), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65 }));
+          scr.position.set(-1.54, FLOOR_Y + 0.98, mz); mLv2Plus.add(scr);
+        });
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.40), MAT.steel);
+        chairBack.position.set(-0.74, FLOOR_Y + 0.72, 0.78); mLv2Plus.add(chairBack);
+        const mLv3Only = new THREE.Group();
+        const rgbStrip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 1.18), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+        rgbStrip.position.set(-1.12, FLOOR_Y + 0.74, 0.78); mLv3Only.add(rgbStrip);
+        const pcTower = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.44, 0.38), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 }));
+        pcTower.position.set(-1.42, FLOOR_Y + 0.24, 0.04); mLv3Only.add(pcTower);
+        const pcGlow = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.30, 0.24), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+        pcGlow.position.set(-1.29, FLOOR_Y + 0.25, 0.04); mLv3Only.add(pcGlow);
+        const gamingAccent = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.14), new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.4 }));
+        gamingAccent.position.set(-0.71, FLOOR_Y + 0.74, 0.78); mLv3Only.add(gamingAccent);
+        gMeja.add(mCommon, mLv1, mLv2Plus, mLv3Only);
+        gMeja.userData.tierGroups = { lv1: mLv1, lv2Plus: mLv2Plus, lv3Only: mLv3Only };
         roomGroup.add(gMeja); upMeshes.meja = gMeja;
 
-        // AC Indoor + Blower Outdoor di DINDING BELAKANG kos tepat sesuai kamarnya!
+        // --- AC (Lv1 0.5 PK | Lv2 1 PK Inverter | Lv3 1.5 PK Smart Plasma + Dual Outdoor Fan) ---
         const gAC = new THREE.Group(); gAC.visible = false;
         const acIn = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.26, 0.22), MAT.ceramicWhite);
         acIn.position.set(-1.05, FLOOR_Y + 2.38, -2.14); gAC.add(acIn);
@@ -511,19 +599,61 @@
         const cuPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.65, 6), MAT.copper);
         cuPipe.position.set(-0.66, FLOOR_Y + 2.08, backExtZ - 0.02); gAC.add(cuPipe);
         state.acFans.push({ mesh: acFan, group: gAC });
+        const acLv2Plus = new THREE.Group();
+        const invLed = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        invLed.position.set(-0.78, FLOOR_Y + 2.38, -2.02); acLv2Plus.add(invLed);
+        const cuPipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.68, 6), MAT.copper);
+        cuPipe2.position.set(-0.58, FLOOR_Y + 2.08, backExtZ - 0.02); acLv2Plus.add(cuPipe2);
+        const acLv3Only = new THREE.Group();
+        const plasmaTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.24), MAT.brass);
+        plasmaTrim.position.set(-1.05, FLOOR_Y + 2.52, -2.14); acLv3Only.add(plasmaTrim);
+        const outTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 0.30), MAT.trimWhite);
+        outTop.position.set(-1.05, FLOOR_Y + 2.32, backExtZ - 0.10); acLv3Only.add(outTop);
+        const fanRing2 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 12), MAT.steel);
+        fanRing2.rotation.x = Math.PI / 2; fanRing2.position.set(-1.14, FLOOR_Y + 2.32, backExtZ - 0.25); acLv3Only.add(fanRing2);
+        const acFan2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.03), MAT.chrome);
+        acFan2.position.set(-1.14, FLOOR_Y + 2.32, backExtZ - 0.27); acLv3Only.add(acFan2);
+        state.acFans.push({ mesh: acFan2, group: acLv3Only });
+        gAC.add(acLv2Plus, acLv3Only);
+        gAC.userData.tierGroups = { lv2Plus: acLv2Plus, lv3Only: acLv3Only };
         roomGroup.add(gAC); upMeshes.ac = gAC;
 
+        // --- TV (Lv1 32" | Lv2 Smart 43" + Soundbar | Lv3 Cinema 55" + Tower Speakers) ---
         const gTV = new THREE.Group(); gTV.visible = false;
-        const tvBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.96), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25 }));
-        tvBox.position.set(1.74, FLOOR_Y + 1.48, 0.22); gTV.add(tvBox);
-        const tvScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.88), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1d4ed8, emissiveIntensity: 0.25 }));
-        tvScr.position.set(1.69, FLOOR_Y + 1.48, 0.22); gTV.add(tvScr);
-        const tvCab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.88), MAT.wood);
+        const tvCab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.96), MAT.wood);
         tvCab.position.set(1.62, FLOOR_Y + 0.26, 0.22); gTV.add(tvCab);
+        const tvLv1 = new THREE.Group();
+        const tvBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.96), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25 }));
+        tvBox.position.set(1.74, FLOOR_Y + 1.48, 0.22); tvLv1.add(tvBox);
+        const tvScr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.88), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1d4ed8, emissiveIntensity: 0.3 }));
+        tvScr.position.set(1.69, FLOOR_Y + 1.48, 0.22); tvLv1.add(tvScr);
+        const tvLv2 = new THREE.Group();
+        const tv43 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.72, 1.24), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.22 }));
+        tv43.position.set(1.74, FLOOR_Y + 1.50, 0.22); tvLv2.add(tv43);
+        const scr43 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.64, 1.16), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0ea5e9, emissiveIntensity: 0.48 }));
+        scr43.position.set(1.69, FLOOR_Y + 1.50, 0.22); tvLv2.add(scr43);
+        const soundbar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.92), MAT.steel);
+        soundbar.position.set(1.66, FLOOR_Y + 0.56, 0.22); tvLv2.add(soundbar);
+        const tvLv3 = new THREE.Group();
+        const tv55 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.92, 1.56), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.18, metalness: 0.4 }));
+        tv55.position.set(1.74, FLOOR_Y + 1.54, 0.22); tvLv3.add(tv55);
+        const scr55 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.84, 1.48), new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x8b5cf6, emissiveIntensity: 0.65 }));
+        scr55.position.set(1.69, FLOOR_Y + 1.54, 0.22); tvLv3.add(scr55);
+        const bias = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.98, 1.62), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        bias.position.set(1.79, FLOOR_Y + 1.54, 0.22); tvLv3.add(bias);
+        const sb3 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 1.18), MAT.steel);
+        sb3.position.set(1.65, FLOOR_Y + 0.57, 0.22); tvLv3.add(sb3);
+        [-0.66, 1.10].forEach((sz) => {
+          const spk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.05, 0.22), new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.6 }));
+          spk.position.set(1.64, FLOOR_Y + 0.56, sz); tvLv3.add(spk);
+        });
+        gTV.add(tvLv1, tvLv2, tvLv3);
+        gTV.userData.tierGroups = { lv1: tvLv1, lv2: tvLv2, lv3: tvLv3 };
         roomGroup.add(gTV); upMeshes.tv = gTV;
 
+        // --- WIFI (Lv1 2-Antena | Lv2 Dual-Band 4-Antena | Lv3 WiFi 6 Mesh Tower) ---
         const gWifi = new THREE.Group(); gWifi.visible = false;
-        const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.14), MAT.steel);
+        const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.16), MAT.steel);
         rBox.position.set(0.90, FLOOR_Y + 2.35, fZ - 0.16); gWifi.add(rBox);
         [-0.08, 0.08].forEach((ax) => {
           const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 5), MAT.steel);
@@ -533,20 +663,63 @@
         const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), ledMat);
         led.position.set(0.90, FLOOR_Y + 2.35, fZ - 0.24); gWifi.add(led);
         state.wifiLeds.push({ mat: ledMat, group: gWifi });
+        const wLv2Plus = new THREE.Group();
+        [-0.14, 0.14].forEach((ax) => {
+          const ant2 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.24, 5), MAT.chrome);
+          ant2.position.set(0.90 + ax, FLOOR_Y + 2.50, fZ - 0.18); wLv2Plus.add(ant2);
+        });
+        const wShelf = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.22), MAT.wood);
+        wShelf.position.set(0.90, FLOOR_Y + 2.30, fZ - 0.16); wLv2Plus.add(wShelf);
+        const wLv3Only = new THREE.Group();
+        [-0.12, 0.12].forEach((mx) => {
+          const node = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.34, 10), MAT.ceramicWhite);
+          node.position.set(0.90 + mx, FLOOR_Y + 2.49, fZ - 0.16); wLv3Only.add(node);
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.01, 6, 12), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+          ring.rotation.x = Math.PI / 2; ring.position.set(0.90 + mx, FLOOR_Y + 2.66, fZ - 0.16); wLv3Only.add(ring);
+        });
+        gWifi.add(wLv2Plus, wLv3Only);
+        gWifi.userData.tierGroups = { lv2Plus: wLv2Plus, lv3Only: wLv3Only };
         roomGroup.add(gWifi); upMeshes.wifi = gWifi;
 
+        // --- KOMPOR (Lv1 2-Tungku | Lv2 Kompor Kaca + Cooker Hood | Lv3 Kitchen Set Induksi) ---
         const gKompor = new THREE.Group(); gKompor.visible = false;
-        const kCab = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.50), MAT.woodDark);
+        const kCab = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.52), MAT.woodDark);
         kCab.position.set(1.36, FLOOR_Y + 0.38, 1.38); gKompor.add(kCab);
+        const stoveLv1 = new THREE.Group();
         const stove = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.38), MAT.chrome);
-        stove.position.set(1.36, FLOOR_Y + 0.77, 1.38); gKompor.add(stove);
+        stove.position.set(1.36, FLOOR_Y + 0.77, 1.38); stoveLv1.add(stove);
         [1.22, 1.50].forEach((bx) => {
           const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.015, 6, 10), MAT.steel);
-          ring.rotation.x = Math.PI / 2; ring.position.set(bx, FLOOR_Y + 0.815, 1.38); gKompor.add(ring);
+          ring.rotation.x = Math.PI / 2; ring.position.set(bx, FLOOR_Y + 0.815, 1.38); stoveLv1.add(ring);
         });
         const lpg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 }));
-        lpg.position.set(0.84, FLOOR_Y + 0.20, 1.48); gKompor.add(lpg);
+        lpg.position.set(0.84, FLOOR_Y + 0.20, 1.48); stoveLv1.add(lpg);
+        const kLv2Plus = new THREE.Group();
+        const glassTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.46), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.12, metalness: 0.6 }));
+        glassTop.position.set(1.36, FLOOR_Y + 0.77, 1.38); kLv2Plus.add(glassTop);
+        const cookerHood = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.18, 0.44), MAT.chrome);
+        cookerHood.position.set(1.36, FLOOR_Y + 2.02, 1.38); kLv2Plus.add(cookerHood);
+        const duct = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.26), MAT.steel);
+        duct.position.set(1.36, FLOOR_Y + 2.40, 1.38); kLv2Plus.add(duct);
+        const lpgBlue = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.40, 10), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }));
+        lpgBlue.position.set(0.84, FLOOR_Y + 0.24, 1.48); kLv2Plus.add(lpgBlue);
+        const kLv3Only = new THREE.Group();
+        const marbleTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.07, 0.56), MAT.ceramicWhite);
+        marbleTop.position.set(1.24, FLOOR_Y + 0.75, 1.38); kLv3Only.add(marbleTop);
+        const indGlow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.28), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+        indGlow.position.set(1.36, FLOOR_Y + 0.805, 1.38); kLv3Only.add(indGlow);
+        const upperCab = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.52, 0.34), MAT.wood);
+        upperCab.position.set(1.24, FLOOR_Y + 2.38, 1.54); kLv3Only.add(upperCab);
+        const hoodLight = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.03, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        hoodLight.position.set(1.36, FLOOR_Y + 1.92, 1.38); kLv3Only.add(hoodLight);
+        gKompor.add(stoveLv1, kLv2Plus, kLv3Only);
+        gKompor.userData.tierGroups = { lv1: stoveLv1, lv2Plus: kLv2Plus, lv3Only: kLv3Only };
         roomGroup.add(gKompor); upMeshes.kompor = gKompor;
+
+        // Exposed helper so save/load/upgrade always apply the right tier geometry.
+        upMeshes.applyLevels = (upgrades) => {
+          Object.keys(UPGRADE_DEFS).forEach((key) => setTierVisibility(upMeshes[key], key, upgrades?.[key]));
+        };
 
         // Jemuran pakaian lipat (tampil saat penghuni menjemur pakaian di hari libur kerja!)
         const clothesRack = new THREE.Group();
@@ -599,7 +772,7 @@
           doorPivot,
           glassMat,
           tikarGroup: gTikar,
-          upgrades: { kasur: false, meja: false, ac: false, tv: false, wifi: false, kompor: false },
+          upgrades: { kasur: 0, meja: 0, ac: 0, tv: 0, wifi: 0, kompor: 0 },
           upgradeMeshes: upMeshes,
           tenant: null,
           guestNpc: null,
@@ -666,6 +839,9 @@
         block.trashCenterPoint = null;
         block.trashCenterPurchased = false;
         block.trashCenterCount = 0;
+        block.trashCenterFull = false;
+        block.trashCenterNextFullDay = 0;
+        block.trashCenterLastComplaintDay = 0;
       });
     }
 
@@ -674,6 +850,9 @@
       if (block.trashCenter && block.trashCenterPoint) return false;
       if (block.trashCenter) scene.remove(block.trashCenter);
       block.trashCenterPurchased = true;
+      if (!Number(block.trashCenterNextFullDay)) {
+        block.trashCenterNextFullDay = Math.max(1, Number(state.day) || 1) + Math.floor(rand(3, 6));
+      }
       const center = buildBlockTrashCenterMesh(block.id);
       center.userData.npcCollisionIgnore = true;
       const blockRightX = block.xCenter + ROOM_WIDTH * MAX_ROOMS_PER_BLOCK / 2;
@@ -922,10 +1101,14 @@
         room.tenant = previous.tenant;
         room.coTenant = previous.coTenant;
         room.upgrades = previous.upgrades;
-        Object.keys(UPGRADE_DEFS).forEach((key) => {
-          if (room.upgradeMeshes[key]) room.upgradeMeshes[key].visible = room.upgrades[key];
-        });
-        if (room.upgrades.kasur && room.tikarGroup) room.tikarGroup.visible = false;
+        if (room.upgradeMeshes?.applyLevels) {
+          room.upgradeMeshes.applyLevels(room.upgrades);
+        } else {
+          Object.keys(UPGRADE_DEFS).forEach((key) => {
+            if (room.upgradeMeshes[key]) room.upgradeMeshes[key].visible = getRoomAssetLevel(room.upgrades[key]) > 0;
+          });
+        }
+        if (getRoomAssetLevel(room.upgrades.kasur) > 0 && room.tikarGroup) room.tikarGroup.visible = false;
         room.doorOpen = previous.doorOpen;
         room.doorPivot.rotation.y = previous.doorPivot.rotation.y;
       });

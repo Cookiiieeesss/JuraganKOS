@@ -211,21 +211,27 @@
         if (state.taxDue > 0 && !silent) {
           showToast(`Pajak belum terbayar Rp ${fmtRp(state.taxDue)}. Sisa akan dibawa ke bulan berikutnya.`, 'warn');
         }
-        const net = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
+        const operatingProfit = state.monthlyRev - state.monthlyOpex;
+        const net = operatingProfit - state.monthlyCapex;
         const margin = state.monthlyRev > 0 ? Math.round((net / state.monthlyRev) * 100) : 0;
+        const monthDetails = sanitizePnlDetails(state.monthlyDetails);
         state.pnlHistory.unshift({
           month: state.month,
           rev: state.monthlyRev,
           workRev: state.monthlyWorkRev,
           opex: state.monthlyOpex,
           capex: state.monthlyCapex,
-          net, margin, occ: occCount, totalRooms: getRentableRoomCount()
+          operatingProfit,
+          taxPaid: taxPayment,
+          net, margin, occ: occCount, totalRooms: getRentableRoomCount(),
+          details: monthDetails
         });
         if (state.pnlHistory.length > 12) state.pnlHistory.pop();
         state.pendingMonthlyAdKey = `${state.gameRunId}-month-${newMonth}`;
         state.month = newMonth;
         state.dayOfMonth = newDayOfMonth;
         state.monthlyRev = 0; state.monthlyTaxableRevenue = 0; state.monthlyWorkRev = 0; state.monthlyOpex = 0; state.monthlyCapex = 0;
+        state.monthlyDetails = createEmptyPnlDetails();
         if (showReport && !state.workModalOpen) openPnlModal(true);
       } else {
         state.dayOfMonth = newDayOfMonth;
@@ -276,40 +282,202 @@
       return monthlyTransitionPromise;
     }
 
+    function deriveCurrentMonthDetailsFromTransactions() {
+      const monthStartDay = (Math.max(1, Number(state.month) || 1) - 1) * DAYS_PER_MONTH + 1;
+      const monthEndDay = monthStartDay + DAYS_PER_MONTH - 1;
+      let derived = createEmptyPnlDetails();
+      for (const tx of state.transactions || []) {
+        if (tx.currency === 'gold') continue;
+        const dayMatch = String(tx.time || '').match(/^H(\d+)\b/);
+        if (dayMatch) {
+          const txDay = Number(dayMatch[1]);
+          if (txDay < monthStartDay || txDay > monthEndDay) continue;
+        }
+        const entry = classifyPnlTransaction(tx.amount, tx.desc, tx.category);
+        if (entry && entry.bucket !== 'cashflow') {
+          derived = addPnlDetailAmount(derived, entry.bucket, entry.key, Math.abs(tx.amount));
+        }
+      }
+      return derived;
+    }
+
+    function renderPnlRowList(rows, { prefix = '', colorClass = 'text-slate-200', baseRev = 0, emptyText = 'Belum ada transaksi.' } = {}) {
+      if (!rows.length) return `<div class="text-[10px] text-slate-400 italic py-0.5">${emptyText}</div>`;
+      return rows.map((row) => {
+        const share = baseRev > 0 ? ` <span class="text-[9px] text-slate-400">(${Math.round((row.amount / baseRev) * 100)}%)</span>` : '';
+        return `<div class="flex items-center justify-between gap-2 text-[10.5px]">
+          <span class="text-slate-300 truncate">${escapeHtml(row.label)}${share}</span>
+          <span class="font-bold ${colorClass} tabular-nums shrink-0">${prefix}Rp ${fmtRp(row.amount)}</span>
+        </div>`;
+      }).join('');
+    }
+
     function renderPnlModal() {
       const sub = document.getElementById('pnl-modal-sub');
       const body = document.getElementById('pnl-modal-body');
       if (!body) return;
-      const curNet = state.monthlyRev - state.monthlyOpex - state.monthlyCapex;
+      const curRev = Math.max(0, Number(state.monthlyRev) || 0);
+      const curOpex = Math.max(0, Number(state.monthlyOpex) || 0);
+      const curCapex = Math.max(0, Number(state.monthlyCapex) || 0);
+      const curOperating = curRev - curOpex;
+      const curNet = curOperating - curCapex;
+      const curMargin = curRev > 0 ? Math.round((curNet / curRev) * 100) : 0;
+      const opMargin = curRev > 0 ? Math.round((curOperating / curRev) * 100) : 0;
       const curOcc = state.rooms.filter((r) => r.tenant && !r.bankSeized).length;
-      if (sub) sub.textContent = `Bulan ${state.month} • Hari ke-${state.dayOfMonth} (Okupansi ${curOcc}/${getRentableRoomCount()})`;
+      const totalRooms = getRentableRoomCount();
+      const occPct = totalRooms > 0 ? Math.round((curOcc / totalRooms) * 100) : 0;
+
+      const storedDetails = sanitizePnlDetails(state.monthlyDetails);
+      const hasStoredLines = Object.keys(storedDetails.rev).length > 0
+        || Object.keys(storedDetails.opex).length > 0
+        || Object.keys(storedDetails.capex).length > 0;
+      const details = hasStoredLines ? storedDetails : deriveCurrentMonthDetailsFromTransactions();
+      const revRows = buildPnlSectionRows('rev', details.rev, curRev);
+      const opexRows = buildPnlSectionRows('opex', details.opex, curOpex);
+      const capexRows = buildPnlSectionRows('capex', details.capex, curCapex);
+      const cf = storedDetails.cashflow || { loanProceeds: 0, loanPrincipalPaid: 0, goldBuy: 0, goldSell: 0 };
+
+      const monthStartDay = (Math.max(1, Number(state.month) || 1) - 1) * DAYS_PER_MONTH + 1;
+      const monthEndDay = monthStartDay + DAYS_PER_MONTH - 1;
+      const recentTx = (state.transactions || []).filter((tx) => {
+        if (tx.currency === 'gold') return false;
+        const m = String(tx.time || '').match(/^H(\d+)\b/);
+        if (!m) return true;
+        const d = Number(m[1]);
+        return d >= monthStartDay && d <= monthEndDay;
+      }).slice(0, 12);
+
+      const estTax = calculateKosMonthlyTax(state.monthlyTaxableRevenue);
+      const totalTaxObligation = getMonthlyTaxDue();
+      const debtMonthly = getMonthlyDebtDue();
+      const totalDebt = getTotalOutstandingDebt();
+      const dateStr = fmtShortDate(state.month, state.dayOfMonth);
+      if (sub) sub.textContent = `${dateStr} • Bulan ${state.month} • Okupansi ${curOcc}/${totalRooms} (${occPct}%)`;
+
       body.innerHTML = `
-        <div class="rounded-2xl bg-slate-800/80 border border-white/10 p-3 space-y-2">
-          <div class="font-extrabold text-indigo-200 text-xs">Bulan Berjalan (Bln ${state.month})</div>
-          <div class="flex justify-between"><span class="text-slate-300">Total Pemasukan (Usaha, Kerja & Hadiah)</span><span class="font-bold text-emerald-300 tabular-nums">+Rp ${fmtRp(state.monthlyRev)}</span></div>
-          <div class="flex justify-between text-[11px] pl-2 text-slate-400"><span>↳ Termasuk Hasil Kerja Sampingan</span><span class="tabular-nums text-amber-300">Rp ${fmtRp(state.monthlyWorkRev)}</span></div>
-          <div class="flex justify-between"><span class="text-slate-300">Biaya Operasional & Promo</span><span class="font-bold text-rose-300 tabular-nums">-Rp ${fmtRp(state.monthlyOpex)}</span></div>
-          <div class="flex justify-between"><span class="text-slate-300">Belanja Modal (Bangun/Upgrade)</span><span class="font-bold text-amber-300 tabular-nums">-Rp ${fmtRp(state.monthlyCapex)}</span></div>
-          <div class="border-t border-white/10 pt-2 flex justify-between text-sm">
-            <span class="font-extrabold text-white">Laba / Rugi Bersih</span>
-            <span class="font-black tabular-nums ${curNet >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${curNet >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(curNet))}</span>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-xl bg-emerald-950/45 border border-emerald-400/25 p-2.5">
+            <div class="text-[9px] uppercase tracking-wider text-emerald-300 font-bold">Total Pendapatan</div>
+            <div class="text-sm font-black text-emerald-200 tabular-nums mt-0.5">+Rp ${fmtRp(curRev)}</div>
+          </div>
+          <div class="rounded-xl bg-sky-950/45 border border-sky-400/25 p-2.5">
+            <div class="text-[9px] uppercase tracking-wider text-sky-300 font-bold">Laba Operasional</div>
+            <div class="text-sm font-black ${curOperating >= 0 ? 'text-sky-200' : 'text-rose-300'} tabular-nums mt-0.5">${curOperating >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(curOperating))}</div>
+            <div class="text-[9px] text-slate-400">Margin ops ${opMargin}%</div>
+          </div>
+          <div class="rounded-xl bg-amber-950/45 border border-amber-400/25 p-2.5">
+            <div class="text-[9px] uppercase tracking-wider text-amber-300 font-bold">Belanja Modal (Capex)</div>
+            <div class="text-sm font-black text-amber-200 tabular-nums mt-0.5">-Rp ${fmtRp(curCapex)}</div>
+          </div>
+          <div class="rounded-xl ${curNet >= 0 ? 'bg-indigo-950/60 border-indigo-400/35' : 'bg-rose-950/60 border-rose-400/35'} border p-2.5">
+            <div class="text-[9px] uppercase tracking-wider ${curNet >= 0 ? 'text-indigo-200' : 'text-rose-200'} font-bold">Laba / Rugi Bersih</div>
+            <div class="text-sm font-black ${curNet >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums mt-0.5">${curNet >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(curNet))}</div>
+            <div class="text-[9px] text-slate-300">Margin bersih ${curMargin}%</div>
           </div>
         </div>
+
+        <div class="rounded-2xl bg-slate-800/80 border border-emerald-400/20 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-extrabold text-emerald-200">
+            <span>A. Rincian Pendapatan</span>
+            <span class="tabular-nums">+Rp ${fmtRp(curRev)}</span>
+          </div>
+          <div class="space-y-1 pt-1 border-t border-white/10">
+            ${renderPnlRowList(revRows, { prefix: '+', colorClass: 'text-emerald-300', baseRev: curRev, emptyText: 'Belum ada pendapatan bulan ini.' })}
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-800/80 border border-rose-400/20 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-extrabold text-rose-200">
+            <span>B. Beban Operasional &amp; Pajak</span>
+            <span class="tabular-nums">-Rp ${fmtRp(curOpex)}</span>
+          </div>
+          <div class="space-y-1 pt-1 border-t border-white/10">
+            ${renderPnlRowList(opexRows, { prefix: '-', colorClass: 'text-rose-300', baseRev: curRev, emptyText: 'Belum ada beban operasional bulan ini.' })}
+          </div>
+          <div class="pt-1.5 mt-1 border-t border-white/10 flex justify-between text-[10px] text-amber-200/90">
+            <span>Estimasi pajak berjalan (0,5% omzet Rp ${fmtRp(state.monthlyTaxableRevenue)})</span>
+            <b class="tabular-nums">Rp ${fmtRp(estTax)}</b>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-800/80 border border-amber-400/20 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-extrabold text-amber-200">
+            <span>C. Belanja Modal (Capex / Aset)</span>
+            <span class="tabular-nums">-Rp ${fmtRp(curCapex)}</span>
+          </div>
+          <div class="space-y-1 pt-1 border-t border-white/10">
+            ${renderPnlRowList(capexRows, { prefix: '-', colorClass: 'text-amber-300', emptyText: 'Belum ada pembangunan/upgrade aset bulan ini.' })}
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-800/80 border border-white/10 p-3 space-y-1.5">
+          <div class="text-[11px] font-extrabold text-sky-200">D. Posisi Kas, Liabilitas &amp; Non-Laba</div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] pt-1 border-t border-white/10">
+            <span class="text-slate-300">Kas KosBank: <b class="text-emerald-300 tabular-nums">Rp ${fmtRp(state.money)}</b></span>
+            <span class="text-slate-300 text-right">Saldo Emas: <b class="text-amber-200 tabular-nums">${state.gold} gr</b></span>
+            <span class="text-slate-300">Hutang Aktif: <b class="text-rose-300 tabular-nums">Rp ${fmtRp(totalDebt)}</b></span>
+            <span class="text-slate-300 text-right">Cicilan/bln: <b class="text-rose-200 tabular-nums">Rp ${fmtRp(debtMonthly)}</b></span>
+            <span class="text-slate-300">Pajak Terutang: <b class="text-amber-200 tabular-nums">Rp ${fmtRp(totalTaxObligation)}</b></span>
+            <span class="text-slate-300 text-right">Pencairan Pinj: <b class="text-sky-200 tabular-nums">Rp ${fmtRp(cf.loanProceeds)}</b></span>
+            <span class="text-slate-300">Pokok Pinj Dibayar: <b class="text-slate-200 tabular-nums">Rp ${fmtRp(cf.loanPrincipalPaid)}</b></span>
+            <span class="text-slate-300 text-right">Emas Net: <b class="text-amber-200 tabular-nums">${cf.goldSell - cf.goldBuy >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(cf.goldSell - cf.goldBuy))}</b></span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-800/70 border border-white/10 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-200">
+            <span>E. Mutasi Terbaru Bulan Ini</span>
+            <span class="text-[9.5px] font-semibold text-slate-400">${recentTx.length} terakhir</span>
+          </div>
+          <div class="space-y-1 pt-1 border-t border-white/10 max-h-40 overflow-y-auto phone-scroll pr-1">
+            ${recentTx.length === 0
+              ? '<div class="text-[10px] text-slate-400 italic">Belum ada mutasi kas bulan ini.</div>'
+              : recentTx.map((tx) => `
+                <div class="flex items-center justify-between gap-2 text-[10px]">
+                  <span class="min-w-0 truncate text-slate-300"><span class="text-slate-500 mr-1">${escapeHtml(tx.time || '')}</span>${escapeHtml(tx.desc || '-')}</span>
+                  <span class="font-bold tabular-nums shrink-0 ${tx.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${tx.amount >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(tx.amount))}</span>
+                </div>`).join('')}
+          </div>
+        </div>
+
         <div class="space-y-2">
-          <div class="font-extrabold text-slate-200 text-[11px] uppercase tracking-wider">Riwayat Bulanan</div>
+          <div class="font-extrabold text-slate-200 text-[11px] uppercase tracking-wider">F. Riwayat Bulanan</div>
           ${state.pnlHistory.length === 0
             ? `<div class="text-slate-400 text-[11px] bg-slate-800/40 rounded-xl p-3 text-center">Belum ada rekap bulan selesai. Laporan otomatis terbuka setiap masuk Bulan Baru (Hari ke-1).</div>`
-            : state.pnlHistory.map((h) => `
-              <div class="rounded-xl bg-slate-800/60 border border-white/10 p-2.5 flex items-center justify-between">
-                <div>
-                  <div class="font-bold text-white">Bulan ${h.month} • ${h.occ}/${h.totalRooms} Kamar</div>
-                  <div class="text-[10px] text-slate-400">Rev Rp ${fmtRp(h.rev)} • Beban Rp ${fmtRp(h.opex + h.capex)}</div>
+            : state.pnlHistory.map((h) => {
+              const hOp = Number.isFinite(Number(h.operatingProfit)) ? Number(h.operatingProfit) : (Number(h.rev) || 0) - (Number(h.opex) || 0);
+              const hDetails = sanitizePnlDetails(h.details);
+              const hRevRows = buildPnlSectionRows('rev', hDetails.rev, h.rev);
+              const hOpexRows = buildPnlSectionRows('opex', hDetails.opex, h.opex);
+              const hCapexRows = buildPnlSectionRows('capex', hDetails.capex, h.capex);
+              return `
+              <details class="rounded-xl bg-slate-800/60 border border-white/10 p-2.5">
+                <summary class="flex items-center justify-between cursor-pointer list-none gap-2">
+                  <div>
+                    <div class="font-bold text-white">Bulan ${h.month} • ${h.occ}/${h.totalRooms} Kamar</div>
+                    <div class="text-[10px] text-slate-400">Rev Rp ${fmtRp(h.rev)} • Ops ${hOp >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(hOp))} • Capex Rp ${fmtRp(h.capex)}</div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-extrabold tabular-nums ${h.net >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${h.net >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(h.net))}</div>
+                    <div class="text-[9.5px] text-slate-400">Margin ${h.margin}% ▾</div>
+                  </div>
+                </summary>
+                <div class="mt-2 pt-2 border-t border-white/10 space-y-2 text-[10px]">
+                  <div>
+                    <div class="font-bold text-emerald-200 mb-0.5">Pendapatan</div>
+                    ${renderPnlRowList(hRevRows, { prefix: '+', colorClass: 'text-emerald-300', baseRev: h.rev })}
+                  </div>
+                  <div>
+                    <div class="font-bold text-rose-200 mb-0.5">Beban Operasional &amp; Pajak</div>
+                    ${renderPnlRowList(hOpexRows, { prefix: '-', colorClass: 'text-rose-300', baseRev: h.rev })}
+                  </div>
+                  <div>
+                    <div class="font-bold text-amber-200 mb-0.5">Belanja Modal (Capex)</div>
+                    ${renderPnlRowList(hCapexRows, { prefix: '-', colorClass: 'text-amber-300' })}
+                  </div>
                 </div>
-                <div class="text-right">
-                  <div class="font-extrabold tabular-nums ${h.net >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${h.net >= 0 ? '+' : '-'}Rp ${fmtRp(Math.abs(h.net))}</div>
-                  <div class="text-[10px] text-slate-400">Margin ${h.margin}%</div>
-                </div>
-              </div>`).join('')}
+              </details>`;
+            }).join('')}
         </div>`;
       const archivedHistories = Array.isArray(state.cachedSaveData?.accountHistory) ? state.cachedSaveData.accountHistory : [];
       if (archivedHistories.length > 0) {

@@ -3,6 +3,11 @@
      * ===================================================================== */
     let lastTime = performance.now();
     let hudTimer = 0;
+    let shadowTimer = 0;
+    const _camFwd = new THREE.Vector3();
+    const _camRight = new THREE.Vector3();
+    const _camMove = new THREE.Vector3();
+    const _camFollowTgt = new THREE.Vector3();
     let lastHouseholdActivityDay = -1;
     let lastHouseholdActivityHour = -1;
 
@@ -64,6 +69,7 @@
           }
           updateWeddingRentalClock();
           updateWeddingTentVisuals(realDt, tSec);
+          updateTrashPickupEvent(realDt);
           updateSecurityPostEffects(tSec);
           const householdHour = Math.floor(currentDayMinutes / 60);
           if (state.day !== lastHouseholdActivityDay || householdHour !== lastHouseholdActivityHour) {
@@ -155,6 +161,8 @@
               updateTenantRoutine(n, realDt);
               if (n.activity === 'shower' && previousActivity !== 'shower') ambience.shower();
               n._lastAmbientActivity = n.activity;
+            } else if (n.isTrashCrew) {
+              // Gerakan dan animasi tim sampah diatur di updateTrashPickupEvent.
             } else if (!n.isVillager && !n.isStaff && !n.isWeddingCrew && n.role !== 'Pengendara Jalan Raya' && n.role !== 'Pengendara Motor Kampung') {
               animateHuman(n, realDt);
             }
@@ -364,27 +372,26 @@
         // Pergerakan kamera: Mode Jalan WASD, Ikuti NPC, atau Glide Fokus Blok (exponential smoothing stabil di semua FPS)
         const camSmooth = 1 - Math.exp(-7.5 * realDt);
         if (state.mode === 'walk') {
-          const fwd = new THREE.Vector3();
-          camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-          const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+          camera.getWorldDirection(_camFwd); _camFwd.y = 0; _camFwd.normalize();
+          _camRight.crossVectors(_camFwd, THREE.Object3D.DEFAULT_UP).normalize();
           const spd = 7.5 * realDt;
-          const move = new THREE.Vector3();
-          if (keys.KeyW || keys.ArrowUp) move.add(fwd);
-          if (keys.KeyS || keys.ArrowDown) move.sub(fwd);
-          if (keys.KeyD || keys.ArrowRight) move.add(right);
-          if (keys.KeyA || keys.ArrowLeft) move.sub(right);
-          if (move.lengthSq() > 0) {
-            move.normalize().multiplyScalar(spd);
-            camera.position.add(move);
-            controls.target.add(move);
+          _camMove.set(0, 0, 0);
+          if (keys.KeyW || keys.ArrowUp) _camMove.add(_camFwd);
+          if (keys.KeyS || keys.ArrowDown) _camMove.sub(_camFwd);
+          if (keys.KeyD || keys.ArrowRight) _camMove.add(_camRight);
+          if (keys.KeyA || keys.ArrowLeft) _camMove.sub(_camRight);
+          if (_camMove.lengthSq() > 0) {
+            _camMove.normalize().multiplyScalar(spd);
+            camera.position.add(_camMove);
+            controls.target.add(_camMove);
           }
         } else if (state.followNpc) {
           const p = state.followNpc.motoGroup ? state.followNpc.motoGroup.position : state.followNpc.mesh.position;
-          const desiredTgt = new THREE.Vector3(p.x, p.y + 0.8, p.z);
+          _camFollowTgt.set(p.x, p.y + 0.8, p.z);
           const prevTargetX = controls.target.x;
           const prevTargetY = controls.target.y;
           const prevTargetZ = controls.target.z;
-          controls.target.lerp(desiredTgt, camSmooth);
+          controls.target.lerp(_camFollowTgt, camSmooth);
           camera.position.x += controls.target.x - prevTargetX;
           camera.position.y += controls.target.y - prevTargetY;
           camera.position.z += controls.target.z - prevTargetZ;
@@ -400,6 +407,11 @@
 
         controls.update();
         updateRainVisual(realDt);
+        shadowTimer += realDt;
+        if (shadowTimer >= 0.066) {
+          shadowTimer = 0;
+          renderer.shadowMap.needsUpdate = true;
+        }
         renderer.render(scene, camera);
 
         // Sinkronkan label kamar setiap frame agar tidak tertinggal/patah-patah saat kamera digeser.

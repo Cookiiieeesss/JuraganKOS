@@ -3,7 +3,7 @@ const CHAT_CATEGORIES = new Set(['operations', 'tenants', 'services', 'system'])
 export function getConversationCategory(chat = {}) {
   if (CHAT_CATEGORIES.has(chat.category)) return chat.category;
   if (chat.id === 'system-notifications' || chat.id === 'system') return 'system';
-  if (chat.isGroup || chat.id === 'developer-support') return 'operations';
+  if (chat.isGroup || chat.id === 'developer-support' || chat.id === 'trash-collector') return 'operations';
   if (/^(?:loan-|ojol-|service-)/.test(String(chat.id || ''))) return 'services';
   return 'tenants';
 }

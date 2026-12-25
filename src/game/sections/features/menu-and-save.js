@@ -294,17 +294,18 @@
     function applyGraphicsQuality(q) {
       const level = q || state.settings.graphicsQuality || 'ultra';
       const maxTextureSize = renderer.capabilities?.maxTextureSize || 2048;
-      const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 4);
-      const targetShadowSize = level === 'ultra'
-        ? Math.min(maxTextureSize, 4096)
-        : level === 'low'
-          ? 1024
-          : Math.min(maxTextureSize, 2048);
+      const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() || 4);
+      const targetShadowSize = level === 'low' || level === 'med'
+        ? 1024
+        : Math.min(maxTextureSize, 2048);
+      const dpr = window.devicePixelRatio || 1;
       const targetPixelRatio = level === 'low'
         ? 1
         : level === 'med'
-          ? Math.min(window.devicePixelRatio || 1, 1.5)
-          : Math.min(window.devicePixelRatio || 1, 2);
+          ? Math.min(dpr, 1.25)
+          : level === 'high'
+            ? Math.min(dpr, 1.5)
+            : Math.min(dpr, 1.75);
       const pixelRatioChanged = Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001;
       if (pixelRatioChanged) renderer.setPixelRatio(targetPixelRatio);
       if (sunLight.shadow.mapSize.x !== targetShadowSize || sunLight.shadow.mapSize.y !== targetShadowSize) {
@@ -313,9 +314,9 @@
           sunLight.shadow.map.dispose();
           sunLight.shadow.map = null;
         }
-        renderer.shadowMap.needsUpdate = true;
       }
-      const targetAniso = level === 'low' ? Math.min(2, maxAniso) : level === 'med' ? Math.min(8, maxAniso) : maxAniso;
+      renderer.shadowMap.needsUpdate = true;
+      const targetAniso = level === 'low' ? Math.min(2, maxAniso) : level === 'med' ? Math.min(4, maxAniso) : maxAniso;
       if (typeof ULTRA_TEX_LIST !== 'undefined') {
         for (const tex of ULTRA_TEX_LIST) {
           if (tex && tex.anisotropy !== targetAniso) {
@@ -333,14 +334,35 @@
     function syncRoofEyeButton() {
       const button = document.getElementById('btn-roof-mode');
       const label = document.getElementById('lbl-roof-mode');
-      const showingInterior = state.roofMode === 'hide';
-      if (label) label.textContent = showingInterior ? '👁️ Tutup Atap' : '👁️ Lihat Kos';
+      const showingAll = Boolean(state.showAllRoomHud);
+      if (label) label.textContent = showingAll ? '✓ Semua Kamar' : '👁️ Semua Kamar';
       if (!button) return;
-      button.setAttribute('aria-pressed', String(showingInterior));
-      button.title = showingInterior ? 'Atap terbuka; klik untuk menutup pandangan dalam kos' : 'Lihat bagian dalam kos';
-      button.classList.toggle('bg-indigo-500/30', showingInterior);
-      button.classList.toggle('text-white', showingInterior);
-      button.classList.toggle('text-indigo-100', !showingInterior);
+      button.setAttribute('aria-pressed', String(showingAll));
+      button.title = showingAll
+        ? 'Menampilkan status HUD semua kamar (Blok A–E); klik untuk kembali ke blok terpilih'
+        : 'Tampilkan status HUD semua kamar (Blok A–E) tanpa klik blok satu per satu';
+      button.classList.toggle('bg-emerald-500/30', showingAll);
+      button.classList.toggle('border', showingAll);
+      button.classList.toggle('border-emerald-400/50', showingAll);
+      button.classList.toggle('text-white', showingAll);
+      button.classList.toggle('text-indigo-100', !showingAll);
+    }
+
+    function syncHudMetricsToggle() {
+      const hidden = Boolean(state.hideHudMetrics);
+      const topEl = document.getElementById('hud-top');
+      const metricsEl = document.getElementById('hud-metrics');
+      const button = document.getElementById('btn-toggle-hud-metrics');
+      const icon = document.getElementById('lbl-hud-metrics-toggle');
+      if (topEl) topEl.classList.toggle('metrics-hidden', hidden);
+      if (metricsEl) metricsEl.classList.toggle('hidden', hidden);
+      if (icon) icon.textContent = hidden ? '▾' : '▴';
+      if (button) {
+        button.setAttribute('aria-expanded', String(!hidden));
+        button.title = hidden
+          ? 'Tampilkan HUD Emas sampai Map Kota'
+          : 'Sembunyikan HUD Emas sampai Map Kota';
+      }
     }
 
     function applySettings(applySpeedAndLight = true) {
@@ -388,8 +410,12 @@
       if (gSel) gSel.value = s.graphicsQuality || 'ultra';
 
       state.roofMode = s.roofMode || 'auto';
+      state.showAllRoomHud = Boolean(s.showAllRoomHud);
+      state.hideHudMetrics = Boolean(s.hideHudMetrics);
       if (state.roofMode !== 'hide') state.roofModeBeforeEye = state.roofMode;
       syncRoofEyeButton();
+      syncHudMetricsToggle();
+      syncHudSafeBounds();
 
       if (applySpeedAndLight) {
         setSpeed(10);
@@ -504,6 +530,7 @@
           wedding: { ...state.randomEvents.wedding },
           romance: { ...state.randomEvents.romance },
           preman: { ...state.randomEvents.preman },
+          trashPickup: { ...state.randomEvents.trashPickup },
           usedRomanceTenantIds: [...state.randomEvents.usedRomanceTenantIds]
         },
         savedAt: new Date(offlineAnchor || Date.now()).toISOString(),
@@ -526,6 +553,7 @@
           monthlyWorkRev: state.monthlyWorkRev,
           monthlyOpex: state.monthlyOpex,
           monthlyCapex: state.monthlyCapex,
+          monthlyDetails: sanitizePnlDetails(state.monthlyDetails),
           lastRentBillDay: state.lastRentBillDay,
         pendingRentBills: state.pendingRentBills,
           pnlHistory: state.pnlHistory,
@@ -578,7 +606,10 @@
             buildLeft: b.building ? Math.max(0, b.buildLeft) : 0,
             buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1,
             trashCenterPurchased: Boolean(b.trashCenterPurchased || b.trashCenter),
-            trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0))
+            trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0)),
+            trashCenterFull: Boolean(b.trashCenterFull),
+            trashCenterNextFullDay: Math.max(0, Math.floor(Number(b.trashCenterNextFullDay) || 0)),
+            trashCenterLastComplaintDay: Math.max(0, Math.floor(Number(b.trashCenterLastComplaintDay) || 0))
           };
         }),
         rooms: saveRooms,
@@ -852,6 +883,7 @@
           state.monthlyWorkRev = Number(e.monthlyWorkRev || 0);
           state.monthlyOpex = Number(e.monthlyOpex || 0);
           state.monthlyCapex = Number(e.monthlyCapex || 0);
+          state.monthlyDetails = sanitizePnlDetails(e.monthlyDetails);
           state.lastRentBillDay = Number(e.lastRentBillDay || 1);
           state.pendingRentBills = Array.isArray(e.pendingRentBills)
             ? e.pendingRentBills.map((bill) => {
@@ -958,6 +990,9 @@
             const b = state.blocks.find((x) => x.id === sb.id);
             if (!b) return;
             b.trashCenterCount = Math.max(0, Math.floor(Number(sb.trashCenterCount) || 0));
+            b.trashCenterFull = Boolean(sb.trashCenterFull);
+            b.trashCenterNextFullDay = Math.max(0, Math.floor(Number(sb.trashCenterNextFullDay) || 0));
+            b.trashCenterLastComplaintDay = Math.max(0, Math.floor(Number(sb.trashCenterLastComplaintDay) || 0));
             const trashCenterPurchaseRecorded = Array.isArray(save.economy?.transactions)
               && save.economy.transactions.some((transaction) => transaction?.desc === `Upgrade Tambahan: Trash Center Blok ${b.id}`);
             const legacyRoomCount = Number(sb.roomCount || (sb.built ? MAX_ROOMS_PER_BLOCK : 0));
@@ -1140,10 +1175,16 @@
             rm.seizedValue = Math.max(0, Number(sr.seizedValue) || 0);
             if (sr.upgrades) {
               Object.keys(UPGRADE_DEFS).forEach((k) => {
-                rm.upgrades[k] = Boolean(sr.upgrades[k]);
-                if (rm.upgradeMeshes[k]) rm.upgradeMeshes[k].visible = rm.upgrades[k];
+                rm.upgrades[k] = getRoomAssetLevel(sr.upgrades[k]);
               });
-              if (rm.upgrades.kasur && rm.tikarGroup) rm.tikarGroup.visible = false;
+              if (rm.upgradeMeshes?.applyLevels) {
+                rm.upgradeMeshes.applyLevels(rm.upgrades);
+              } else {
+                Object.keys(UPGRADE_DEFS).forEach((k) => {
+                  if (rm.upgradeMeshes[k]) rm.upgradeMeshes[k].visible = rm.upgrades[k] > 0;
+                });
+              }
+              if (rm.upgrades.kasur > 0 && rm.tikarGroup) rm.tikarGroup.visible = false;
             }
             if (sr.trashCount > 0) {
               const spots = [
@@ -1232,6 +1273,12 @@
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
               npc.rentDecisionPending = Boolean(st.rentDecisionPending);
               npc.isCohabitant = true;
+              npc.maritalStatus = 'married_cohabiting';
+              npc.spouseName = rm.tenant.name;
+              npc.role = 'Pasangan / Menikah';
+              rm.tenant.maritalStatus = 'married_cohabiting';
+              rm.tenant.spouseName = npc.name;
+              rm.tenant.role = 'Penghuni Kos (Menikah)';
               npc.motoState = 'resident';
               npc.mesh.position.copy(rm.insidePos);
               npc.mesh.position.x += 0.78;
@@ -1312,6 +1359,9 @@
 
         advanceOfflineGameClock(save.offlineSince || save.savedAt || state.lastSavedAt, Number(save.time?.timeSpeed) || 10);
 
+        removeTrashCrew();
+        removeTrashTruckMesh();
+        ensureTrashCollectorChat();
         syncWeddingTent();
         if (state.randomEvents.wedding.status === 'offered') {
           const weddingChat = state.chats.find((chat) => chat.id === 'wedding-rental');
