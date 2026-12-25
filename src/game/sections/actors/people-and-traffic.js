@@ -3237,8 +3237,11 @@
         if (courier.routineTimer <= 0) {
           courier.deliveryPhase = 'leaving';
           courier.currentActivityLabel = 'Pulang setelah menitipkan pesanan 🛵';
-          const returnRoute = buildOjolReturnRoute(courier.deliveryRoute, SPAWN_ROAD_WEST_X, 18.25);
-          courier.walkQueue = returnRoute.map((point) => new THREE.Vector3(point.x, 0.05, point.z));
+          // Courier keluar melalui rute yang sama dan selesai setelah mencapai jalan luar.
+          // Meneruskan motor sampai spawn jauh di ujung jalan membuat kurir tetap memenuhi
+          // daftar NPC dan terlihat menumpuk setelah transaksi pengantaran selesai.
+          const departureRoute = buildOjolDepartureRoute(courier.deliveryRoute);
+          courier.walkQueue = departureRoute.map((point) => new THREE.Vector3(point.x, 0.05, point.z));
         }
         return;
       }

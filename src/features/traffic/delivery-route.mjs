@@ -27,3 +27,8 @@ export function buildOjolReturnRoute(arrivalRoute, roadSpawnX, roadZ) {
     { x: roadSpawnX, z: roadZ }
   ];
 }
+
+export function buildOjolDepartureRoute(arrivalRoute) {
+  if (!Array.isArray(arrivalRoute) || arrivalRoute.length < 2) return [];
+  return arrivalRoute.slice(0, -1).reverse().map(({ x, z }) => ({ x, z }));
+}

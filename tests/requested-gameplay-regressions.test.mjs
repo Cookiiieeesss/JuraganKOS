@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildOjolReturnRoute, buildOjolSecurityRoute } from '../src/features/traffic/delivery-route.mjs';
+import { buildOjolDepartureRoute, buildOjolReturnRoute, buildOjolSecurityRoute } from '../src/features/traffic/delivery-route.mjs';
 import { pathCrossesGatePortal } from '../src/features/traffic/gate-navigation.mjs';
 import { createVehicleFootprint, vehicleFootprintIntersectsAabb } from '../src/features/traffic/vehicle-collision.mjs';
 import { getElapsedGameDays, getOfflineGameMinuteAdvance } from '../src/features/simulation/offline-clock.mjs';
@@ -29,6 +29,28 @@ test('Ojol route follows the road to the gate opening, turns to Pos Security, an
   assert.deepEqual(returnRoute[0], { x: 15, z: 8.55 });
   assert.equal(Math.abs(returnRoute[1].z - 11.4) < 1e-9, true);
   assert.deepEqual(returnRoute.slice(2), [{ x: 15, z: 18.25 }, { x: -48, z: 18.25 }]);
+});
+
+test('Ojol leaves through the exact arrival route and despawns at the outside road boundary', async () => {
+  const route = buildOjolSecurityRoute({
+    gateCenterX: 15,
+    portalZ: 9.7,
+    roadZ: 18.25,
+    deliveryX: 10.75,
+    deliveryZ: 8.55,
+    approachOffset: 1.7
+  });
+  const departure = buildOjolDepartureRoute(route);
+  assert.deepEqual(departure.map(({ x, z }) => [x, Number(z.toFixed(2))]), [
+    [15, 8.55],
+    [15, 11.4],
+    [15, 18.25]
+  ]);
+  assert.equal(pathCrossesGatePortal({ x: 10.75, z: 8.55 }, departure, 9.7, 15, 3.0), true);
+  assert.ok(Math.hypot(departure.at(-1).x - 10.75, departure.at(-1).z - 8.55) < 12);
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('const departureRoute = buildOjolDepartureRoute(courier.deliveryRoute);'));
+  assert.ok(source.includes('courier.walkQueue = departureRoute.map'));
 });
 
 test('Ojol clearance path keeps vehicle footprint inside the gate opening and clear of posts and security booth', () => {
@@ -62,6 +84,40 @@ test('Ojol clearance path keeps vehicle footprint inside the gate opening and cl
         assert.equal(vehicleFootprintIntersectsAabb(footprint, obstacle, 0.08), false);
       }
     }
+  }
+});
+
+test('Ojol departure fits through the gate and clears the Pos Security drop-off without clipping', () => {
+  const route = buildOjolSecurityRoute({
+    gateCenterX: 15,
+    portalZ: 9.7,
+    roadZ: 18.25,
+    deliveryX: 10.75,
+    deliveryZ: 8.55,
+    approachOffset: 1.7
+  });
+  const departure = buildOjolDepartureRoute(route);
+  const obstacles = [
+    { minX: 10.86, maxX: 11.54, minZ: 9.36, maxZ: 10.04 },
+    { minX: 18.46, maxX: 19.14, minZ: 9.36, maxZ: 10.04 },
+    { minX: -21.2, maxX: 11.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: 18.8, maxX: 23.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: 6.7, maxX: 9.3, minZ: 6.2, maxZ: 8.55 }
+  ];
+  let previous = { x: 10.75, z: 8.55 };
+  for (const target of departure) {
+    const dx = target.x - previous.x;
+    const dz = target.z - previous.z;
+    const yaw = Math.atan2(dx, dz);
+    const distance = Math.hypot(dx, dz);
+    for (let step = 0; step <= Math.ceil(distance / 0.12); step += 1) {
+      const t = distance ? Math.min(1, step * 0.12 / distance) : 1;
+      const footprint = createVehicleFootprint(previous.x + dx * t, previous.z + dz * t, yaw);
+      for (const obstacle of obstacles) {
+        assert.equal(vehicleFootprintIntersectsAabb(footprint, obstacle, 0.08), false);
+      }
+    }
+    previous = target;
   }
 });
 

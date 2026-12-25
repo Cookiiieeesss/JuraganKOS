@@ -35,8 +35,10 @@ test('front alun-alun crossing is clear of the two circled corner light poles', 
 
 test('the facing middle foundation columns between Blok B and C are omitted', () => {
   assert.match(kosBlocks, /const facesAdjacentBlock = \(blockDef\.id === 'B' && cz < 0\) \|\| \(blockDef\.id === 'C' && cz > 0\)/);
-  assert.match(kosBlocks, /const isMiddleColumn = Math\.abs\(worldX - blockDef\.xCenter\) < 0\.05/);
+  assert.match(kosBlocks, /const middleFoundationColumnIndex = MAX_ROOMS_PER_BLOCK \/ 2 - firstRoomIndex/);
+  assert.match(kosBlocks, /const isMiddleColumn = i === middleFoundationColumnIndex/);
   assert.match(kosBlocks, /if \(facesAdjacentBlock && isMiddleColumn\) return/);
+  assert.deepEqual([0, 1, 2, 3].map((firstRoomIndex) => 2 - firstRoomIndex), [2, 1, 0, -1]);
 });
 
 test('loan UI shows remaining tenor, payment count, and calendar maturity date', () => {

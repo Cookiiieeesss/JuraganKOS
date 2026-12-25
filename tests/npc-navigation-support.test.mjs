@@ -255,7 +255,7 @@ test('tenant motorcycles and food couriers use their own marked paths through th
   assert.match(source, /courier\.deliveryRoute = buildOjolSecurityRoute\(\{/);
   assert.match(source, /courier\.walkQueue = courier\.deliveryRoute\.map/);
   assert.match(source, /pickupMethod: state\.securityLevel === 0 \? 'meet-at-foundation' : 'meet-at-post'/);
-  assert.match(source, /buildOjolReturnRoute\(courier\.deliveryRoute, SPAWN_ROAD_WEST_X, 18\.25\)/);
+  assert.match(source, /buildOjolDepartureRoute\(courier\.deliveryRoute\)/);
   assert.match(source, /segmentCrossesGatePortal\(pos, target, PORTAL_Z, GATE_CENTER_X, 3\.5\)/);
 });
 
