@@ -7,6 +7,7 @@ const phone = await readFile(new URL('../src/game/sections/ui/hud-and-phone.js',
 const clock = await readFile(new URL('../src/game/sections/runtime/animation-loop.js', import.meta.url), 'utf8');
 const core = await readFile(new URL('../src/game/sections/core/01-errors-and-layout.js', import.meta.url), 'utf8');
 const environment = await readFile(new URL('../src/game/sections/world/environment.js', import.meta.url), 'utf8');
+const kosBlocks = await readFile(new URL('../src/game/sections/world/kos-blocks.js', import.meta.url), 'utf8');
 
 test('land rental is scheduled weekly and no longer depends on a low random offer roll', () => {
   assert.match(people, /wedding\.nextCheckDay = getNextLandRentalOfferDay\(state\.day\)/);
@@ -30,6 +31,12 @@ test('hired security patrol runs from 22:00 through 06:00 and sweeps block corne
 test('front alun-alun crossing is clear of the two circled corner light poles', () => {
   assert.match(environment, /\[\[-19\.1, minZ \+ 2\.8\], \[21\.1, minZ \+ 2\.8\]\]\.forEach\(\(\[x, z\]\)/);
   assert.doesNotMatch(environment, /\[-19\.1, maxZ - 2\.8\], \[21\.1, maxZ - 2\.8\]/);
+});
+
+test('the facing middle foundation columns between Blok B and C are omitted', () => {
+  assert.match(kosBlocks, /const facesAdjacentBlock = \(blockDef\.id === 'B' && cz < 0\) \|\| \(blockDef\.id === 'C' && cz > 0\)/);
+  assert.match(kosBlocks, /const isMiddleColumn = Math\.abs\(worldX - blockDef\.xCenter\) < 0\.05/);
+  assert.match(kosBlocks, /if \(facesAdjacentBlock && isMiddleColumn\) return/);
 });
 
 test('loan UI shows remaining tenor, payment count, and calendar maturity date', () => {
