@@ -33,12 +33,16 @@ test('front alun-alun crossing is clear of the two circled corner light poles', 
   assert.doesNotMatch(environment, /\[-19\.1, maxZ - 2\.8\], \[21\.1, maxZ - 2\.8\]/);
 });
 
-test('the facing middle foundation columns between Blok B and C are omitted', () => {
-  assert.match(kosBlocks, /const facesAdjacentBlock = \(blockDef\.id === 'B' && cz < 0\) \|\| \(blockDef\.id === 'C' && cz > 0\)/);
-  assert.match(kosBlocks, /const middleFoundationColumnIndex = MAX_ROOMS_PER_BLOCK \/ 2 - firstRoomIndex/);
-  assert.match(kosBlocks, /const isMiddleColumn = i === middleFoundationColumnIndex/);
-  assert.match(kosBlocks, /if \(facesAdjacentBlock && isMiddleColumn\) return/);
-  assert.deepEqual([0, 1, 2, 3].map((firstRoomIndex) => 2 - firstRoomIndex), [2, 1, 0, -1]);
+test('the two facing foundation columns in the center gap between Blok B and D are omitted', () => {
+  assert.match(kosBlocks, /for \(let i = 0; i <= remainingRoomCount; i\+\+\)/);
+  assert.match(kosBlocks, /const facesCenterGap = \(blockDef\.id === 'B' && i === remainingRoomCount\)[\s\S]{0,100}\(blockDef\.id === 'D' && i === 0\)/);
+  assert.match(kosBlocks, /if \(facesCenterGap && cz > 0\) return/);
+  assert.doesNotMatch(kosBlocks, /blockDef\.id === 'C' && cz > 0/);
+  for (const remainingRoomCount of [1, 2, 3, 4]) {
+    const columnIndices = Array.from({ length: remainingRoomCount + 1 }, (_, index) => index);
+    assert.equal(columnIndices.includes(remainingRoomCount), true);
+    assert.equal(columnIndices.includes(0), true);
+  }
 });
 
 test('loan UI shows remaining tenor, payment count, and calendar maturity date', () => {

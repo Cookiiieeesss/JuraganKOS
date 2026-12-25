@@ -8,7 +8,6 @@
       const w = ROOM_WIDTH * remainingRoomCount;
       const d = ROOM_DEPTH;
       const centerOffsetX = firstRoomIndex * ROOM_WIDTH / 2;
-      const middleFoundationColumnIndex = MAX_ROOMS_PER_BLOCK / 2 - firstRoomIndex;
       grp.position.set(blockDef.xCenter + centerOffsetX, 0, blockDef.zCenter);
 
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, d + 1.4), MAT.concrete);
@@ -18,12 +17,12 @@
       const backLeft = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.85, 0.20), MAT.wall));
       backLeft.position.set(-w * 0.27, 0.62, -d / 2 + 0.12); grp.add(backLeft);
 
-      for (let i = 0; i <= 4; i++) {
+      for (let i = 0; i <= remainingRoomCount; i++) {
         const cx = -w / 2 + i * ROOM_WIDTH;
         [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
-          const facesAdjacentBlock = (blockDef.id === 'B' && cz < 0) || (blockDef.id === 'C' && cz > 0);
-          const isMiddleColumn = i === middleFoundationColumnIndex;
-          if (facesAdjacentBlock && isMiddleColumn) return;
+          const facesCenterGap = (blockDef.id === 'B' && i === remainingRoomCount)
+            || (blockDef.id === 'D' && i === 0);
+          if (facesCenterGap && cz > 0) return;
           const col = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.24), MAT.concrete));
           col.position.set(cx, 0.92, cz); col.castShadow = true; grp.add(col);
           for (let r = 0; r < 2; r++) {
