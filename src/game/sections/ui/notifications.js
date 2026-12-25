@@ -8,13 +8,15 @@
         info: 'bg-slate-900/90 border-sky-400/50 text-sky-100',
         success: 'bg-emerald-950/95 border-emerald-400/60 text-emerald-100',
         warn: 'bg-amber-950/95 border-amber-400/60 text-amber-100',
-        danger: 'bg-rose-950/95 border-rose-400/60 text-rose-100'
+        danger: 'bg-rose-950/95 border-rose-400/60 text-rose-100',
+        error: 'bg-rose-950/95 border-rose-400/60 text-rose-100'
       };
       const el = document.createElement('div');
       el.className = `toast-anim px-3.5 py-2.5 rounded-2xl border shadow-xl text-xs font-semibold backdrop-blur-md text-center ${styles[kind] || styles.info}`;
       el.textContent = text;
       box.appendChild(el);
-      while (box.children.length > 4) box.firstChild.remove();
+      const maxVisibleToasts = window.innerWidth <= 640 ? 2 : 4;
+      while (box.children.length > maxVisibleToasts) box.firstChild.remove();
       setTimeout(() => {
         el.style.transition = 'opacity 0.25s ease';
         el.style.opacity = '0';

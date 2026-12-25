@@ -219,3 +219,36 @@ test('wedding land offer is a persisted priority chat and front fence meets the 
   assert.ok(source.includes('for (let px = -20.5; px <= 10.5; px += 4.5)'));
   assert.ok(source.includes('const POS_SECURITY_DELIVERY_X = 10.75;'));
 });
+
+test('Ojol courier rotates motoGroup cleanly on departure and has a stuck-exit watchdog', async () => {
+  const { combined: source } = await loadGameSource();
+  const courierFn = source.match(/function updateFoodDeliveryCourier\([\s\S]*?\n    \}/)?.[0] || '';
+  assert.ok(courierFn.length > 0);
+  assert.doesNotMatch(courierFn, /mover\.rotation\.y\s*=/);
+  assert.ok(courierFn.includes('courier.motoGroup.rotation.y = Math.atan2(dx, dz);'));
+  assert.ok(courierFn.includes('courier.motoGroup.rotation.y = Math.atan2(firstExit.x - mover.x, firstExit.z - mover.z);'));
+  assert.ok(courierFn.includes('courier.leavingStuckTime'));
+
+  // Verify the 180-degree turn-in-place bug that previously collided with the pillar/wall is avoided
+  // once aligned toward the first exit waypoint (+X toward gate center).
+  const obstacles = [
+    { minX: 10.86, maxX: 11.54, minZ: 9.36, maxZ: 10.04 },
+    { minX: -21.2, maxX: 11.2, minZ: 9.54, maxZ: 9.86 },
+    { minX: 6.7, maxX: 9.3, minZ: 6.2, maxZ: 8.55 }
+  ];
+  const unalignedMidSpin = createVehicleFootprint(10.75, 8.55, 0);
+  assert.equal(obstacles.some((box) => vehicleFootprintIntersectsAabb(unalignedMidSpin, box, 0.08)), true);
+  const alignedDeparture = createVehicleFootprint(10.75, 8.55, Math.PI / 2);
+  assert.equal(obstacles.some((box) => vehicleFootprintIntersectsAabb(alignedDeparture, box, 0.08)), false);
+});
+
+test('gate sidewalk removes the black RFID post, courier sends no Wassap chats, and camera panning avoids drag-resizing', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.doesNotMatch(source, /const rfid = new THREE\.Mesh/);
+  assert.doesNotMatch(source, /ensureRandomEventChat\(`ojol-/);
+  assert.doesNotMatch(source, /function enableCameraDragQuality\(/);
+  assert.doesNotMatch(source, /scheduleCameraDragQualityRestore/);
+  assert.match(source, /const camSmooth = 1 - Math\.exp\(-7\.5 \* realDt\);/);
+  assert.match(source, /if \(!state\.menuOpen\) updateRoomLabels\(\);/);
+  assert.match(source, /!sc\.id\.startsWith\('ojol-'\)/);
+});

@@ -30,7 +30,9 @@
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_CAM_TGT);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
+    controls.dampingFactor = 0.09;
+    controls.panSpeed = 1.0;
+    controls.rotateSpeed = 0.7;
     controls.enableRotate = false;
     controls.enableZoom = false;
     controls.enablePan = true;
@@ -100,49 +102,20 @@
       rainGeometry.attributes.position.needsUpdate = true;
     }
 
-    let cameraGestureActive = false;
-    let cameraDragQualityActive = false;
-    let cameraDragRestoreTimer = null;
-
-    function scheduleCameraDragQualityRestore() {
-      if (!cameraDragQualityActive) return;
-      if (cameraDragRestoreTimer !== null) clearTimeout(cameraDragRestoreTimer);
-      cameraDragRestoreTimer = window.setTimeout(() => {
-        cameraDragRestoreTimer = null;
-        if (cameraGestureActive) return;
-        cameraDragQualityActive = false;
-        renderer.shadowMap.autoUpdate = true;
-        renderer.shadowMap.needsUpdate = true;
-        applyGraphicsQuality(state.settings.graphicsQuality);
-      }, 500);
-    }
-
-    function enableCameraDragQuality() {
-      if (!cameraDragQualityActive) {
-        cameraDragQualityActive = true;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.85));
-        renderer.shadowMap.autoUpdate = false;
-      }
-    }
-
     controls.addEventListener('start', () => {
       state.camGoalPos = null;
       state.camGoalTarget = null;
-      cameraGestureActive = true;
-    });
-    controls.addEventListener('change', () => {
-      if (cameraGestureActive) enableCameraDragQuality();
-    });
-    controls.addEventListener('end', () => {
-      cameraGestureActive = false;
-      scheduleCameraDragQualityRestore();
+      if (state.mode !== 'walk') state.followNpc = null;
     });
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
       camera.updateProjectionMatrix();
-      controls.minDistance = getPinnedCameraDistance();
-      controls.maxDistance = getPinnedCameraDistance();
+      if (state.mode !== 'walk') {
+        const pinned = getPinnedCameraDistance();
+        controls.minDistance = pinned;
+        controls.maxDistance = pinned;
+      }
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -162,7 +135,8 @@
     sunLight.shadow.camera.right = 52;
     sunLight.shadow.camera.top = 52;
     sunLight.shadow.camera.bottom = -52;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.bias = -0.0003;
+    sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
 
     const KAMPUNG_ROAD_W = 4.0;
@@ -178,9 +152,20 @@
       x >= KAMPUNG_ALUN_ALUN.minX && x <= KAMPUNG_ALUN_ALUN.maxX &&
       z >= KAMPUNG_ALUN_ALUN.minZ && z <= KAMPUNG_ALUN_ALUN.maxZ;
     /* =====================================================================
-     * 8. TEKSTUR PROSEDURAL PBR & SHADER GLSL
+     * 8. TEKSTUR PROSEDURAL PBR ULTRA HIGH GRAPHIC & SHADER GLSL
      * ===================================================================== */
-    setStatus('Membuat Tekstur PBR & Shader GLSL...', 36);
+    setStatus('Membuat Tekstur PBR Ultra High Graphic & Shader GLSL...', 36);
+    const ULTRA_TEX_LIST = [];
+    const MAX_TEX_ANISO = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
+
+    function makeRng(seed = 1) {
+      let s = (seed >>> 0) || 1;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+
     function makeCanvasTex(w, h, drawFn, rx = 1, ry = 1, isColor = true) {
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
@@ -190,208 +175,648 @@
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(rx, ry);
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
       if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      tex.anisotropy = MAX_TEX_ANISO;
+      ULTRA_TEX_LIST.push(tex);
       return tex;
     }
 
-    const texWallMap = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#efe9dd'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 1800; i++) {
-        const v = 222 + Math.floor(Math.random() * 24);
-        g.fillStyle = `rgb(${v},${v - 5},${v - 14})`;
-        g.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+    // Dinding plester stucco realistis dengan sapuan kuas, pori mikro, dan variasi warna hangat
+    const texWallMap = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(101);
+      const base = g.createLinearGradient(0, 0, 0, h);
+      base.addColorStop(0, '#f3ede2');
+      base.addColorStop(0.55, '#ede6d8');
+      base.addColorStop(1, '#e3dac8');
+      g.fillStyle = base; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 420; i++) {
+        const x = rnd() * w, y = rnd() * h, rad = 28 + rnd() * 68;
+        const v = 224 + Math.floor(rnd() * 24);
+        const gr = g.createRadialGradient(x, y, 2, x, y, rad);
+        gr.addColorStop(0, `rgba(${v},${v - 5},${v - 14},0.18)`);
+        gr.addColorStop(1, 'rgba(235,228,214,0)');
+        g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+      for (let i = 0; i < 16000; i++) {
+        const v = 212 + Math.floor(rnd() * 34);
+        g.fillStyle = `rgba(${v},${v - 6},${v - 15},${0.22 + rnd() * 0.25})`;
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
+      }
+      for (let i = 0; i < 90; i++) {
+        const sx = rnd() * w, sy = rnd() * h * 0.3, len = 80 + rnd() * 280;
+        g.fillStyle = `rgba(120,108,92,${0.015 + rnd() * 0.025})`;
+        g.fillRect(sx, sy, 2 + rnd() * 5, len);
       }
     }, 2, 2, true);
-    const texWallBump = makeCanvasTex(256, 256, (g, w, h) => {
+    const texWallBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(102);
       g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2200; i++) {
-        const v = 100 + Math.floor(Math.random() * 55);
+      for (let i = 0; i < 480; i++) {
+        const v = 104 + Math.floor(rnd() * 48);
+        const x = rnd() * w, y = rnd() * h, r = 18 + rnd() * 45;
+        const gr = g.createRadialGradient(x, y, 1, x, y, r);
+        gr.addColorStop(0, `rgba(${v},${v},${v},0.22)`);
+        gr.addColorStop(1, 'rgba(128,128,128,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 20000; i++) {
+        const v = 90 + Math.floor(rnd() * 78);
         g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+      }
+    }, 2, 2, false);
+    const texWallRough = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(103);
+      g.fillStyle = '#dadada'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 6000; i++) {
+        const v = 200 + Math.floor(rnd() * 48);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 4, 2 + rnd() * 4);
       }
     }, 2, 2, false);
 
-    const texAccent = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#475569'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 8) {
-        g.fillStyle = y % 16 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
-        g.fillRect(0, y, w, 4);
+    // Panel aksen arsitektural bertekstur garis tegas dengan bevel
+    const texAccent = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(201);
+      g.fillStyle = '#3f4c5e'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 24) {
+        const gr = g.createLinearGradient(0, y, 0, y + 24);
+        gr.addColorStop(0, '#5a6a80');
+        gr.addColorStop(0.18, '#475569');
+        gr.addColorStop(0.82, '#3b485b');
+        gr.addColorStop(1, '#26303d');
+        g.fillStyle = gr;
+        g.fillRect(0, y, w, 24);
+      }
+      for (let i = 0; i < 4500; i++) {
+        const v = 60 + Math.floor(rnd() * 55);
+        g.fillStyle = `rgba(${v},${v + 8},${v + 16},0.12)`;
+        g.fillRect(rnd() * w, rnd() * h, 6 + rnd() * 18, 1);
       }
     }, 2, 2, true);
+    const texAccentBump = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 24) {
+        const gr = g.createLinearGradient(0, y, 0, y + 24);
+        gr.addColorStop(0, '#dcdcdc'); gr.addColorStop(0.2, '#b0b0b0');
+        gr.addColorStop(0.8, '#8a8a8a'); gr.addColorStop(1, '#282828');
+        g.fillStyle = gr; g.fillRect(0, y, w, 24);
+      }
+    }, 2, 2, false);
 
-    const texTile = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#cbd5e1'; g.fillRect(0, 0, w, h);
-      const s = 64;
+    // Keramik lantai granit/porcelain 1024px dengan urat marmer tipis, nat dalam, dan peta kekasaran
+    const texTile = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(301);
+      g.fillStyle = '#b4bfcc'; g.fillRect(0, 0, w, h);
+      const s = 256;
       for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
-        g.fillStyle = ((x + y) / s) % 2 === 0 ? '#f1f5f9' : '#e8edf3';
-        g.fillRect(x + 2, y + 2, s - 4, s - 4);
+        const baseL = ((x + y) / s) % 2 === 0 ? 242 : 233;
+        const jitter = Math.floor((rnd() - 0.5) * 6);
+        const gr = g.createLinearGradient(x, y, x + s, y + s);
+        gr.addColorStop(0, `rgb(${baseL + jitter},${baseL + 2 + jitter},${baseL + 6 + jitter})`);
+        gr.addColorStop(1, `rgb(${baseL - 8 + jitter},${baseL - 5 + jitter},${baseL + jitter})`);
+        g.fillStyle = gr;
+        g.fillRect(x + 5, y + 5, s - 10, s - 10);
+        // Urat marmer halus
+        g.save();
+        g.beginPath(); g.rect(x + 5, y + 5, s - 10, s - 10); g.clip();
+        for (let v = 0; v < 4; v++) {
+          g.beginPath();
+          let px = x + rnd() * s * 0.4, py = y + rnd() * s;
+          g.moveTo(px, py);
+          for (let step = 0; step < 5; step++) {
+            px += s * 0.22; py += (rnd() - 0.5) * 44;
+            g.lineTo(px, py);
+          }
+          g.strokeStyle = `rgba(148,163,184,${0.08 + rnd() * 0.08})`;
+          g.lineWidth = 1.5 + rnd() * 2.5;
+          g.stroke();
+        }
+        // Highlight bevel tipis tepi keramik
+        g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 2;
+        g.strokeRect(x + 6, y + 6, s - 12, s - 12);
+        g.restore();
+      }
+      for (let i = 0; i < 4000; i++) {
+        g.fillStyle = `rgba(100,116,139,${rnd() * 0.06})`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
       }
     }, 4, 4, true);
-    const texTileBump = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#404040'; g.fillRect(0, 0, w, h);
-      const s = 64;
-      g.fillStyle = '#e0e0e0';
-      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) g.fillRect(x + 2, y + 2, s - 4, s - 4);
+    const texTileBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+      g.fillStyle = '#303030'; g.fillRect(0, 0, w, h);
+      const s = 256;
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        g.fillStyle = '#d8d8d8'; g.fillRect(x + 5, y + 5, s - 10, s - 10);
+        g.fillStyle = '#efefef'; g.fillRect(x + 10, y + 10, s - 20, s - 20);
+      }
+    }, 4, 4, false);
+    const texTileRough = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, h); // nat matte
+      const s = 128;
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        g.fillStyle = '#484848'; g.fillRect(x + 3, y + 3, s - 6, s - 6); // permukaan keramik mengilap
+      }
     }, 4, 4, false);
 
-    const texBathFloor = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#64748b'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) {
-        g.fillStyle = ((x + y) / 32) % 2 === 0 ? '#94a3b8' : '#7f93a8';
-        g.fillRect(x + 2, y + 2, 28, 28);
-      }
-    }, 2, 2, true);
-    const texBathWall = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#cbd5e1'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 64) {
-        g.fillStyle = '#e0f2fe'; g.fillRect(x + 1, y + 1, 62, 30);
-      }
-    }, 2, 2, true);
-
-    const texRoof = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#9a3412'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        const off = (y / 32) % 2 === 0 ? 0 : 16;
-        for (let x = -16; x < w + 16; x += 32) {
-          const grad = g.createLinearGradient(x + off, y, x + off + 32, y);
-          grad.addColorStop(0, '#7c2d12');
-          grad.addColorStop(0.5, '#c2410c');
-          grad.addColorStop(1, '#7c2d12');
-          g.fillStyle = grad;
-          g.fillRect(x + off, y, 31, 30);
+    // Lantai & dinding kamar mandi dengan anti-slip motif & keramik subway glossy
+    const texBathFloor = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(401);
+      g.fillStyle = '#475569'; g.fillRect(0, 0, w, h);
+      const s = 128;
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        const even = ((x + y) / s) % 2 === 0;
+        g.fillStyle = even ? '#94a3b8' : '#7f93a8';
+        g.fillRect(x + 4, y + 4, s - 8, s - 8);
+        g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 2;
+        g.strokeRect(x + 6, y + 6, s - 12, s - 12);
+        for (let d = 0; d < 18; d++) {
+          g.fillStyle = `rgba(30,41,59,${0.08 + rnd() * 0.08})`;
+          g.fillRect(x + 12 + rnd() * (s - 24), y + 12 + rnd() * (s - 24), 4, 4);
         }
       }
-    }, 3, 2, true);
-    const texRoofBump = makeCanvasTex(256, 256, (g, w, h) => {
+    }, 2, 2, true);
+    const texBathFloorBump = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(402);
+      g.fillStyle = '#2c2c2c'; g.fillRect(0, 0, w, h);
+      const s = 128;
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        g.fillStyle = '#d4d4d4'; g.fillRect(x + 4, y + 4, s - 8, s - 8);
+        for (let d = 0; d < 22; d++) {
+          g.fillStyle = '#f2f2f2';
+          g.fillRect(x + 10 + rnd() * (s - 20), y + 10 + rnd() * (s - 20), 4, 4);
+        }
+      }
+    }, 2, 2, false);
+    const texBathWall = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#b6c4d4'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 64) {
+        const off = (y / 64) % 2 === 0 ? 0 : 64;
+        for (let x = -64; x < w + 64; x += 128) {
+          const gr = g.createLinearGradient(x + off, y, x + off, y + 64);
+          gr.addColorStop(0, '#f0f9ff'); gr.addColorStop(0.5, '#e0f2fe'); gr.addColorStop(1, '#cbe7f9');
+          g.fillStyle = gr; g.fillRect(x + off + 3, y + 3, 122, 58);
+        }
+      }
+    }, 2, 2, true);
+    const texBathWallBump = makeCanvasTex(512, 512, (g, w, h) => {
       g.fillStyle = '#303030'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        const off = (y / 32) % 2 === 0 ? 0 : 16;
-        for (let x = -16; x < w + 16; x += 32) {
-          const grad = g.createLinearGradient(x + off, y, x + off + 32, y);
-          grad.addColorStop(0, '#404040'); grad.addColorStop(0.5, '#f0f0f0'); grad.addColorStop(1, '#404040');
-          g.fillStyle = grad; g.fillRect(x + off, y, 31, 29);
+      for (let y = 0; y < h; y += 64) {
+        const off = (y / 64) % 2 === 0 ? 0 : 64;
+        for (let x = -64; x < w + 64; x += 128) {
+          g.fillStyle = '#e5e5e5'; g.fillRect(x + off + 3, y + 3, 122, 58);
+        }
+      }
+    }, 2, 2, false);
+
+    // Genteng terakota Indonesia 1024px dengan gelombang dalam, bayangan tumpang, & lumut halus
+    const texRoof = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(501);
+      g.fillStyle = '#6f240c'; g.fillRect(0, 0, w, h);
+      const tileW = 96, tileH = 112;
+      for (let row = 0; row * tileH < h + tileH; row++) {
+        const y = row * tileH;
+        const off = row % 2 === 0 ? 0 : tileW / 2;
+        for (let x = -tileW; x < w + tileW; x += tileW) {
+          const tone = Math.floor((rnd() - 0.5) * 26);
+          const grad = g.createLinearGradient(x + off, y, x + off + tileW, y);
+          grad.addColorStop(0, `rgb(${102 + tone},${36 + Math.floor(tone * 0.4)},14)`);
+          grad.addColorStop(0.45, `rgb(${198 + tone},${76 + Math.floor(tone * 0.6)},24)`);
+          grad.addColorStop(0.75, `rgb(${176 + tone},${62 + Math.floor(tone * 0.5)},18)`);
+          grad.addColorStop(1, `rgb(${96 + tone},${32 + Math.floor(tone * 0.4)},12)`);
+          g.fillStyle = grad;
+          g.fillRect(x + off + 1, y, tileW - 2, tileH - 6);
+          // Bayangan bawah genteng (lip overlap)
+          const lip = g.createLinearGradient(0, y + tileH - 22, 0, y + tileH);
+          lip.addColorStop(0, 'rgba(30,10,4,0)');
+          lip.addColorStop(1, 'rgba(24,8,4,0.58)');
+          g.fillStyle = lip; g.fillRect(x + off, y + tileH - 22, tileW, 22);
+          if (rnd() < 0.24) {
+            g.fillStyle = `rgba(60,72,42,${0.10 + rnd() * 0.14})`;
+            g.beginPath(); g.arc(x + off + rnd() * tileW, y + tileH - 18, 10 + rnd() * 14, 0, Math.PI * 2); g.fill();
+          }
+        }
+      }
+      for (let i = 0; i < 12000; i++) {
+        g.fillStyle = `rgba(40,14,6,${rnd() * 0.12})`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 3, 2, true);
+    const texRoofBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+      g.fillStyle = '#181818'; g.fillRect(0, 0, w, h);
+      const tileW = 96, tileH = 112;
+      for (let row = 0; row * tileH < h + tileH; row++) {
+        const y = row * tileH;
+        const off = row % 2 === 0 ? 0 : tileW / 2;
+        for (let x = -tileW; x < w + tileW; x += tileW) {
+          const grad = g.createLinearGradient(x + off, y, x + off + tileW, y);
+          grad.addColorStop(0, '#2a2a2a'); grad.addColorStop(0.45, '#f2f2f2'); grad.addColorStop(1, '#262626');
+          g.fillStyle = grad; g.fillRect(x + off + 1, y, tileW - 2, tileH - 6);
+          g.fillStyle = '#0f0f0f'; g.fillRect(x + off, y + tileH - 8, tileW, 8);
         }
       }
     }, 3, 2, false);
 
-    const texWood = makeCanvasTex(128, 256, (g, w, h) => {
-      g.fillStyle = '#7c4a21'; g.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 3) {
-        g.fillStyle = `rgba(40,20,8,${0.08 + Math.random() * 0.14})`;
-        g.fillRect(x, 0, 2, h);
+    // Kayu jati berurat halus dengan mata kayu & sambungan papan
+    const texWood = makeCanvasTex(512, 1024, (g, w, h) => {
+      const rnd = makeRng(601);
+      g.fillStyle = '#7c4820'; g.fillRect(0, 0, w, h);
+      const planks = 4, pw = w / planks;
+      for (let p = 0; p < planks; p++) {
+        const px = p * pw, shift = (rnd() - 0.5) * 18;
+        g.fillStyle = `rgb(${124 + shift},${72 + Math.floor(shift * 0.6)},${32 + Math.floor(shift * 0.4)})`;
+        g.fillRect(px, 0, pw - 2, h);
+        for (let i = 0; i < 42; i++) {
+          const bx = px + rnd() * pw;
+          g.beginPath();
+          for (let y = 0; y <= h; y += 32) {
+            const dx = Math.sin(y * 0.008 + i * 0.7) * 8;
+            if (y === 0) g.moveTo(bx + dx, y); else g.lineTo(bx + dx, y);
+          }
+          g.strokeStyle = `rgba(38,18,6,${0.09 + rnd() * 0.16})`;
+          g.lineWidth = 1 + rnd() * 2.5;
+          g.stroke();
+        }
+        // Mata kayu alami
+        const kx = px + pw * (0.3 + rnd() * 0.4), ky = rnd() * h;
+        for (let r = 18; r >= 4; r -= 4) {
+          g.beginPath(); g.ellipse(kx, ky, r * 0.55, r * 1.4, 0, 0, Math.PI * 2);
+          g.strokeStyle = 'rgba(42,20,8,0.28)'; g.lineWidth = 2; g.stroke();
+        }
+        g.fillStyle = 'rgba(32,14,6,0.65)'; g.fillRect(px + pw - 3, 0, 3, h);
       }
     }, 1, 1, true);
+    const texWoodBump = makeCanvasTex(512, 1024, (g, w, h) => {
+      const rnd = makeRng(602);
+      g.fillStyle = '#909090'; g.fillRect(0, 0, w, h);
+      for (let p = 0; p < 4; p++) {
+        const px = p * (w / 4);
+        for (let i = 0; i < 36; i++) {
+          const bx = px + rnd() * (w / 4);
+          g.strokeStyle = `rgba(${85 + Math.floor(rnd() * 65)},${85 + Math.floor(rnd() * 65)},${85 + Math.floor(rnd() * 65)},0.35)`;
+          g.lineWidth = 2;
+          g.beginPath();
+          for (let y = 0; y <= h; y += 32) {
+            const dx = Math.sin(y * 0.008 + i * 0.7) * 7;
+            if (y === 0) g.moveTo(bx + dx, y); else g.lineTo(bx + dx, y);
+          }
+          g.stroke();
+        }
+        g.fillStyle = '#202020'; g.fillRect(px + w / 4 - 3, 0, 3, h);
+      }
+    }, 1, 1, false);
 
-    const texConblock = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#64748b'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 16) {
-        const off = (y / 16) % 2 === 0 ? 0 : 16;
-        for (let x = -16; x < w + 16; x += 32) {
-          const c = 148 + Math.floor(Math.random() * 24);
-          g.fillStyle = `rgb(${c},${c + 2},${c + 6})`;
-          g.fillRect(x + off + 1, y + 1, 30, 14);
+    // Paving conblock 1024px dengan chamfer, pasir sela, agregat batu, dan noda pemakaian
+    const texConblock = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(701);
+      g.fillStyle = '#525b68'; g.fillRect(0, 0, w, h);
+      const bw = 128, bh = 64;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          const c = 136 + Math.floor(rnd() * 34);
+          const warm = Math.floor((rnd() - 0.5) * 10);
+          const gr = g.createLinearGradient(x + off, y, x + off + bw, y + bh);
+          gr.addColorStop(0, `rgb(${c + 12 + warm},${c + 13 + warm},${c + 16})`);
+          gr.addColorStop(1, `rgb(${c - 10 + warm},${c - 8 + warm},${c - 4})`);
+          g.fillStyle = gr;
+          g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
+          g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2;
+          g.strokeRect(x + off + 5, y + 5, bw - 10, bh - 10);
+          if (rnd() < 0.08) {
+            g.fillStyle = 'rgba(72,92,52,0.18)'; g.fillRect(x + off, y + bh - 6, bw, 6);
+          }
         }
       }
+      for (let i = 0; i < 18000; i++) {
+        const v = 90 + Math.floor(rnd() * 110);
+        g.fillStyle = `rgba(${v},${v},${v + 5},${0.16 + rnd() * 0.2})`;
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+      }
     }, 8, 8, true);
-    const texConblockBump = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#404040'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 16) {
-        const off = (y / 16) % 2 === 0 ? 0 : 16;
-        g.fillStyle = '#d8d8d8';
-        for (let x = -16; x < w + 16; x += 32) g.fillRect(x + off + 1, y + 1, 30, 14);
+    const texConblockBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(702);
+      g.fillStyle = '#262626'; g.fillRect(0, 0, w, h);
+      const bw = 128, bh = 64;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          g.fillStyle = '#bfbfbf'; g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
+          g.fillStyle = '#efefef'; g.fillRect(x + off + 8, y + 8, bw - 16, bh - 16);
+        }
+      }
+      for (let i = 0; i < 14000; i++) {
+        const v = 135 + Math.floor(rnd() * 110);
+        g.fillStyle = `rgba(${v},${v},${v},0.35)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
       }
     }, 8, 8, false);
 
-    const texKampungRoad = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#6b7280'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 900; i++) {
-        const v = 90 + Math.floor(Math.random() * 40);
-        g.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    // Jalan aspal kampung 512px dengan agregat batu & garis keausan ban
+    const texKampungRoad = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(801);
+      g.fillStyle = '#5c6470'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(30,36,44,0.18)';
+      g.fillRect(w * 0.22, 0, w * 0.14, h);
+      g.fillRect(w * 0.64, 0, w * 0.14, h);
+      for (let i = 0; i < 18000; i++) {
+        const v = 64 + Math.floor(rnd() * 78);
+        g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+      }
+      for (let i = 0; i < 6; i++) {
+        g.strokeStyle = 'rgba(28,32,38,0.45)'; g.lineWidth = 1.5;
+        g.beginPath();
+        let cx = rnd() * w, cy = rnd() * h;
+        g.moveTo(cx, cy);
+        for (let k = 0; k < 5; k++) { cx += (rnd() - 0.5) * 40; cy += 25 + rnd() * 35; g.lineTo(cx, cy); }
+        g.stroke();
       }
     }, 6, 12, true);
+    const texKampungRoadBump = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(802);
+      g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 20000; i++) {
+        const v = 70 + Math.floor(rnd() * 115);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 6, 12, false);
 
-    const texKampungBase = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#949ca8'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) {
-        const v = 132 + Math.floor(Math.random() * 24);
-        g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-        g.fillRect(x + 1, y + 1, 30, 30);
+    // Lantai beton halaman kampung 1024px dengan sambungan ekspansi & tekstur agregat
+    const texKampungBase = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(901);
+      g.fillStyle = '#7c8591'; g.fillRect(0, 0, w, h);
+      const s = 128;
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        const v = 132 + Math.floor(rnd() * 28);
+        g.fillStyle = `rgb(${v},${v + 3},${v + 6})`;
+        g.fillRect(x + 3, y + 3, s - 6, s - 6);
+        g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2;
+        g.strokeRect(x + 4, y + 4, s - 8, s - 8);
+      }
+      for (let i = 0; i < 16000; i++) {
+        const v = 96 + Math.floor(rnd() * 88);
+        g.fillStyle = `rgba(${v},${v + 2},${v + 4},0.18)`;
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3);
       }
     }, 24, 16, true);
 
-    const texStone = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#52525b'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 22) for (let x = 0; x < w; x += 30) {
-        const v = 88 + Math.floor(Math.random() * 38);
-        g.fillStyle = `rgb(${v},${v},${v + 4})`;
-        g.fillRect(x + 2, y + 2, 26, 18);
+    // Beton cor struktur (sloof, kolom, plat)
+    const texConcrete = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(951);
+      g.fillStyle = '#9aa1aa'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 240; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 18 + rnd() * 52;
+        const v = 130 + Math.floor(rnd() * 48);
+        const gr = g.createRadialGradient(x, y, 2, x, y, r);
+        gr.addColorStop(0, `rgba(${v},${v + 1},${v + 3},0.22)`);
+        gr.addColorStop(1, 'rgba(154,161,170,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
       }
-    }, 3, 1, true);
+      for (let i = 0; i < 11000; i++) {
+        const v = 100 + Math.floor(rnd() * 90);
+        g.fillStyle = `rgba(${v},${v},${v + 3},0.26)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+      // Lubang tie-rod bekisting
+      g.fillStyle = 'rgba(55,60,68,0.55)';
+      for (let y = 128; y < h; y += 256) for (let x = 128; x < w; x += 256) {
+        g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
+      }
+    }, 2, 2, true);
+    const texConcreteBump = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(952);
+      g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 14000; i++) {
+        const v = 86 + Math.floor(rnd() * 88);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 2, 2, false);
 
-    const texBrick = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#9ca3af'; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 16) {
-        const off = (y / 16) % 2 === 0 ? 0 : 16;
-        for (let x = -16; x < w + 16; x += 32) {
-          g.fillStyle = Math.random() < 0.5 ? '#b4532a' : '#9a3412';
-          g.fillRect(x + off + 1, y + 1, 30, 14);
+    // Batu kali / batu alam pondasi
+    const texStone = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1001);
+      g.fillStyle = '#3f4148'; g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 6; row++) {
+        const y = row * (h / 6), off = row % 2 === 0 ? 0 : 44;
+        for (let x = -64; x < w + 64; x += 108) {
+          const v = 78 + Math.floor(rnd() * 54);
+          const sw = 98 + (rnd() - 0.5) * 14, sh = h / 6 - 10;
+          const gr = g.createLinearGradient(x + off, y, x + off + sw, y + sh);
+          gr.addColorStop(0, `rgb(${v + 18},${v + 16},${v + 18})`);
+          gr.addColorStop(1, `rgb(${v - 16},${v - 16},${v - 12})`);
+          g.fillStyle = gr;
+          g.fillRect(x + off + 4, y + 5, sw, sh);
         }
       }
-    }, 4, 1, true);
+      for (let i = 0; i < 9000; i++) {
+        const v = 60 + Math.floor(rnd() * 90);
+        g.fillStyle = `rgba(${v},${v},${v + 4},0.22)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 3, 1, true);
+    const texStoneBump = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#1f1f1f'; g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 6; row++) {
+        const y = row * (h / 6), off = row % 2 === 0 ? 0 : 44;
+        for (let x = -64; x < w + 64; x += 108) {
+          g.fillStyle = '#dcdcdc'; g.fillRect(x + off + 6, y + 6, 94, h / 6 - 12);
+        }
+      }
+    }, 3, 1, false);
 
-    const texKanstin = makeCanvasTex(128, 32, (g, w, h) => {
-      g.fillStyle = '#1f2937'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w / 2, h);
-    }, 12, 1, true);
+    // Bata merah realistis 1024px dengan variasi pembakaran & spesi pasir
+    const texBrick = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(1101);
+      g.fillStyle = '#8b8f94'; g.fillRect(0, 0, w, h);
+      const bw = 128, bh = 56;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          const palette = ['#b85028', '#a33c19', '#c46032', '#953314', '#ac4922'];
+          g.fillStyle = palette[Math.floor(rnd() * palette.length)];
+          g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
+          g.fillStyle = 'rgba(255,215,180,0.12)'; g.fillRect(x + off + 4, y + 4, bw - 8, 5);
+          g.fillStyle = 'rgba(40,12,4,0.25)'; g.fillRect(x + off + 4, y + bh - 10, bw - 8, 6);
+        }
+      }
+      for (let i = 0; i < 16000; i++) {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(48,22,12,0.16)' : 'rgba(240,210,190,0.10)';
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 4, 2, true);
+    const texBrickBump = makeCanvasTex(1024, 1024, (g, w, h) => {
+      const rnd = makeRng(1102);
+      g.fillStyle = '#242424'; g.fillRect(0, 0, w, h);
+      const bw = 128, bh = 56;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          g.fillStyle = '#e0e0e0'; g.fillRect(x + off + 4, y + 4, bw - 8, bh - 8);
+        }
+      }
+      for (let i = 0; i < 10000; i++) {
+        const v = 130 + Math.floor(rnd() * 90);
+        g.fillStyle = `rgba(${v},${v},${v},0.3)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+    }, 4, 2, false);
 
-    const texThatch = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#785a2d'; g.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 4) {
-        g.fillStyle = Math.random() < 0.5 ? '#8b6a35' : '#614620';
-        g.fillRect(x, 0, 3, h);
+    // Bata ringan (Hebel / AAC) untuk variasi bangunan setengah jadi
+    const texHebel = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1151);
+      g.fillStyle = '#737982'; g.fillRect(0, 0, w, h);
+      const bw = 170, bh = 64;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          const v = 206 + Math.floor(rnd() * 20);
+          g.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+          g.fillRect(x + off + 3, y + 3, bw - 6, bh - 6);
+        }
+      }
+      for (let i = 0; i < 7000; i++) {
+        const v = 155 + Math.floor(rnd() * 60);
+        g.fillStyle = `rgba(${v},${v},${v},0.22)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
       }
     }, 3, 2, true);
+    const texHebelBump = makeCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#383838'; g.fillRect(0, 0, w, h);
+      const bw = 170, bh = 64;
+      for (let row = 0; row * bh < h + bh; row++) {
+        const y = row * bh, off = row % 2 === 0 ? 0 : bw / 2;
+        for (let x = -bw; x < w + bw; x += bw) {
+          g.fillStyle = '#e4e4e4'; g.fillRect(x + off + 3, y + 3, bw - 6, bh - 6);
+        }
+      }
+    }, 3, 2, false);
 
-    const texLiteFacade = makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#5c3419'; g.fillRect(24, 56, 26, 68);
-      g.fillStyle = '#334155'; g.fillRect(68, 48, 36, 36);
-      g.fillStyle = '#7dd3fc'; g.fillRect(72, 52, 28, 28);
+    // Tanah galian & terpal anyam untuk area pondasi
+    const texSoil = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1201);
+      g.fillStyle = '#4a3827'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 280; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 12 + rnd() * 38;
+        const dark = rnd() < 0.5 ? 'rgba(42,30,18,0.28)' : 'rgba(112,86,58,0.24)';
+        g.fillStyle = dark; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      for (let i = 0; i < 12000; i++) {
+        const v = rnd();
+        g.fillStyle = v < 0.15 ? '#8f8476' : v < 0.55 ? '#352618' : '#654c33';
+        g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3);
+      }
+    }, 3, 3, true);
+    const texSoilBump = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1202);
+      g.fillStyle = '#707070'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 12000; i++) {
+        const v = 50 + Math.floor(rnd() * 155);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 2 + rnd() * 3);
+      }
+    }, 3, 3, false);
+    const texTarp = makeCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#1d4ed8'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < w; i += 8) {
+        g.fillStyle = i % 16 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.12)';
+        g.fillRect(i, 0, 2, h);
+        g.fillRect(0, i, w, 2);
+      }
+    }, 2, 2, true);
+
+    const texKanstin = makeCanvasTex(512, 128, (g, w, h) => {
+      const rnd = makeRng(1301);
+      g.fillStyle = '#1f2937'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w / 2, h);
+      for (let i = 0; i < 3200; i++) {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.10)';
+        g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 2 + rnd() * 2);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(w / 2 - 2, 0, 4, h);
+    }, 12, 1, true);
+
+    const texThatch = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1401);
+      g.fillStyle = '#6f5126'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 4) {
+        g.fillStyle = rnd() < 0.45 ? '#8f6c37' : rnd() < 0.78 ? '#65481f' : '#a47d43';
+        g.fillRect(x, 0, 3, h);
+      }
+      for (let y = 0; y < h; y += 64) {
+        g.fillStyle = 'rgba(28,18,6,0.28)'; g.fillRect(0, y, w, 6);
+      }
+    }, 3, 2, true);
+    const texThatchBump = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1402);
+      g.fillStyle = '#666'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 4) {
+        const v = 90 + Math.floor(rnd() * 140);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(x, 0, 3, h);
+      }
+    }, 3, 2, false);
+
+    const texLiteFacade = makeCanvasTex(512, 512, (g, w, h) => {
+      const rnd = makeRng(1501);
+      g.fillStyle = '#e8e4dc'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4000; i++) {
+        const v = 210 + Math.floor(rnd() * 30);
+        g.fillStyle = `rgba(${v},${v - 4},${v - 8},0.22)`;
+        g.fillRect(rnd() * w, rnd() * h, 2, 2);
+      }
+      // Kusen & daun pintu kayu berpanel
+      g.fillStyle = '#3b200e'; g.fillRect(88, 212, 120, 292);
+      g.fillStyle = '#6b3a19'; g.fillRect(98, 224, 100, 272);
+      g.strokeStyle = '#3b200e'; g.lineWidth = 4;
+      g.strokeRect(112, 242, 72, 104); g.strokeRect(112, 366, 72, 108);
+      g.fillStyle = '#eab308'; g.beginPath(); g.arc(182, 360, 5, 0, Math.PI * 2); g.fill();
+      // Jendela kaca dua daun + gorden + kisi
+      g.fillStyle = '#334155'; g.fillRect(268, 190, 160, 152);
+      const wg = g.createLinearGradient(276, 198, 420, 334);
+      wg.addColorStop(0, '#bae6fd'); wg.addColorStop(1, '#38bdf8');
+      g.fillStyle = wg; g.fillRect(278, 200, 140, 132);
+      g.fillStyle = '#334155'; g.fillRect(346, 200, 6, 132);
+      g.fillStyle = 'rgba(254,243,199,0.55)'; g.fillRect(278, 200, 26, 132); g.fillRect(392, 200, 26, 132);
+      g.fillStyle = '#cbd5e1'; g.fillRect(260, 342, 176, 12);
     }, 1, 1, true);
 
     const MAT = {
-      wall: new THREE.MeshStandardMaterial({ map: texWallMap, bumpMap: texWallBump, bumpScale: 0.02, roughness: 0.86, metalness: 0.02 }),
-      wallInner: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.88 }),
-      accent: new THREE.MeshStandardMaterial({ map: texAccent, roughness: 0.8, metalness: 0.06 }),
-      trimWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65, metalness: 0.04 }),
-      tile: new THREE.MeshStandardMaterial({ map: texTile, bumpMap: texTileBump, bumpScale: 0.015, roughness: 0.34, metalness: 0.05 }),
-      bathFloor: new THREE.MeshStandardMaterial({ map: texBathFloor, roughness: 0.52, metalness: 0.06 }),
-      bathWall: new THREE.MeshStandardMaterial({ map: texBathWall, roughness: 0.25, metalness: 0.08 }),
-      roof: new THREE.MeshStandardMaterial({ map: texRoof, bumpMap: texRoofBump, bumpScale: 0.06, roughness: 0.62, metalness: 0.04 }),
-      wood: new THREE.MeshStandardMaterial({ map: texWood, roughness: 0.56, metalness: 0.06 }),
-      woodDark: new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.5, metalness: 0.05 }),
-      brass: new THREE.MeshStandardMaterial({ color: 0xd4a24c, roughness: 0.28, metalness: 0.86 }),
-      conblock: new THREE.MeshStandardMaterial({ map: texConblock, bumpMap: texConblockBump, bumpScale: 0.035, roughness: 0.9, metalness: 0.02 }),
-      kampungRoad: new THREE.MeshStandardMaterial({ map: texKampungRoad, roughness: 0.88, metalness: 0.04 }),
-      kampungBase: new THREE.MeshStandardMaterial({ map: texKampungBase, roughness: 0.94, metalness: 0.02 }),
-      concrete: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9, metalness: 0.03 }),
-      stone: new THREE.MeshStandardMaterial({ map: texStone, roughness: 0.92, metalness: 0.02 }),
-      brick: new THREE.MeshStandardMaterial({ map: texBrick, roughness: 0.88, metalness: 0.02 }),
-      rebar: new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.65, metalness: 0.72 }),
-      tarp: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5, metalness: 0.08 }),
-      steel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.78 }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.95 }),
-      copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.35, metalness: 0.85 }),
-      sidewalk: new THREE.MeshStandardMaterial({ color: 0xb0b5bc, roughness: 0.88, metalness: 0.02 }),
-      kanstin: new THREE.MeshStandardMaterial({ map: texKanstin, roughness: 0.82 }),
-      tactile: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.6 }),
-      soil: new THREE.MeshStandardMaterial({ color: 0x4b3b2b, roughness: 0.95 }),
-      bund: new THREE.MeshStandardMaterial({ color: 0x6b5b3e, roughness: 0.96 }),
-      thatch: new THREE.MeshStandardMaterial({ map: texThatch, roughness: 0.95 }),
-      bamboo: new THREE.MeshStandardMaterial({ color: 0xb59150, roughness: 0.68 }),
-      ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.16, metalness: 0.08 })
+      wall: new THREE.MeshStandardMaterial({ map: texWallMap, bumpMap: texWallBump, bumpScale: 0.028, roughnessMap: texWallRough, roughness: 1.0, metalness: 0.02 }),
+      wallInner: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, bumpMap: texWallBump, bumpScale: 0.015, roughness: 0.88 }),
+      accent: new THREE.MeshStandardMaterial({ map: texAccent, bumpMap: texAccentBump, bumpScale: 0.032, roughness: 0.72, metalness: 0.10 }),
+      trimWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.62, metalness: 0.04 }),
+      tile: new THREE.MeshStandardMaterial({ map: texTile, bumpMap: texTileBump, bumpScale: 0.022, roughnessMap: texTileRough, roughness: 1.0, metalness: 0.06 }),
+      bathFloor: new THREE.MeshStandardMaterial({ map: texBathFloor, bumpMap: texBathFloorBump, bumpScale: 0.028, roughness: 0.48, metalness: 0.06 }),
+      bathWall: new THREE.MeshStandardMaterial({ map: texBathWall, bumpMap: texBathWallBump, bumpScale: 0.022, roughness: 0.22, metalness: 0.08 }),
+      roof: new THREE.MeshStandardMaterial({ map: texRoof, bumpMap: texRoofBump, bumpScale: 0.085, roughness: 0.58, metalness: 0.05 }),
+      wood: new THREE.MeshStandardMaterial({ map: texWood, bumpMap: texWoodBump, bumpScale: 0.028, roughness: 0.50, metalness: 0.06 }),
+      woodDark: new THREE.MeshStandardMaterial({ color: 0x3b2314, bumpMap: texWoodBump, bumpScale: 0.02, roughness: 0.48, metalness: 0.05 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xd4a24c, roughness: 0.24, metalness: 0.90 }),
+      conblock: new THREE.MeshStandardMaterial({ map: texConblock, bumpMap: texConblockBump, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 }),
+      kampungRoad: new THREE.MeshStandardMaterial({ map: texKampungRoad, bumpMap: texKampungRoadBump, bumpScale: 0.035, roughness: 0.86, metalness: 0.04 }),
+      kampungBase: new THREE.MeshStandardMaterial({ map: texKampungBase, bumpMap: texConcreteBump, bumpScale: 0.025, roughness: 0.92, metalness: 0.02 }),
+      concrete: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.04, roughness: 0.88, metalness: 0.03 }),
+      stone: new THREE.MeshStandardMaterial({ map: texStone, bumpMap: texStoneBump, bumpScale: 0.06, roughness: 0.90, metalness: 0.02 }),
+      brick: new THREE.MeshStandardMaterial({ map: texBrick, bumpMap: texBrickBump, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 }),
+      hebel: new THREE.MeshStandardMaterial({ map: texHebel, bumpMap: texHebelBump, bumpScale: 0.042, roughness: 0.90, metalness: 0.02 }),
+      rebar: new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.58, metalness: 0.78 }),
+      tarp: new THREE.MeshStandardMaterial({ map: texTarp, roughness: 0.46, metalness: 0.08 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.82 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.96 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.30, metalness: 0.88 }),
+      sidewalk: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.02, color: 0xc2c7ce, roughness: 0.86, metalness: 0.02 }),
+      kanstin: new THREE.MeshStandardMaterial({ map: texKanstin, bumpMap: texConcreteBump, bumpScale: 0.02, roughness: 0.80 }),
+      tactile: new THREE.MeshStandardMaterial({ color: 0xeab308, bumpMap: texConblockBump, bumpScale: 0.02, roughness: 0.55 }),
+      soil: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.065, roughness: 0.96 }),
+      bund: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.05, color: 0x8f7a55, roughness: 0.96 }),
+      thatch: new THREE.MeshStandardMaterial({ map: texThatch, bumpMap: texThatchBump, bumpScale: 0.05, roughness: 0.94 }),
+      bamboo: new THREE.MeshStandardMaterial({ color: 0xb59150, bumpMap: texWoodBump, bumpScale: 0.02, roughness: 0.64 }),
+      ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.14, metalness: 0.08 })
     };
 
     // Custom GLSL: Langit dinamis + awan + bintang
@@ -467,7 +892,7 @@
         }
       `
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 20), skyMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 48, 28), skyMat);
     scene.add(skyDome);
 
     // Custom GLSL: Aspal jalan raya realistis + marka tengah kuning & tepi putih
@@ -482,8 +907,11 @@
         varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main(){
-          float grain = hash(floor(vUv * vec2(1200.0, 90.0))) * 0.05;
-          vec3 col = vec3(0.14, 0.16, 0.19) + vec3(grain);
+          float grain = hash(floor(vUv * vec2(2400.0, 180.0))) * 0.055;
+          float micro = hash(floor(vUv * vec2(4800.0, 360.0))) * 0.025;
+          float tireL = smoothstep(0.16, 0.24, vUv.y) * (1.0 - smoothstep(0.28, 0.36, vUv.y));
+          float tireR = smoothstep(0.64, 0.72, vUv.y) * (1.0 - smoothstep(0.76, 0.84, vUv.y));
+          vec3 col = vec3(0.135, 0.155, 0.185) + vec3(grain + micro) - vec3(0.022) * (tireL + tireR);
           float edgeL = step(0.03, vUv.y) * (1.0 - step(0.055, vUv.y));
           float edgeR = step(0.945, vUv.y) * (1.0 - step(0.97, vUv.y));
           float centerBand = step(0.486, vUv.y) * (1.0 - step(0.514, vUv.y));

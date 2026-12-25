@@ -62,6 +62,9 @@
             const cEl = document.getElementById('hud-clock');
             if (cEl) { cEl.classList.remove('clock-pulse'); void cEl.offsetWidth; cEl.classList.add('clock-pulse'); }
           }
+          updateWeddingRentalClock();
+          updateWeddingTentVisuals(realDt, tSec);
+          updateSecurityPostEffects(tSec);
           const householdHour = Math.floor(currentDayMinutes / 60);
           if (state.day !== lastHouseholdActivityDay || householdHour !== lastHouseholdActivityHour) {
             updateKampungHouseholdActivity();
@@ -152,7 +155,7 @@
               updateTenantRoutine(n, realDt);
               if (n.activity === 'shower' && previousActivity !== 'shower') ambience.shower();
               n._lastAmbientActivity = n.activity;
-            } else if (!n.isVillager && !n.isStaff && n.role !== 'Pengendara Jalan Raya' && n.role !== 'Pengendara Motor Kampung') {
+            } else if (!n.isVillager && !n.isStaff && !n.isWeddingCrew && n.role !== 'Pengendara Jalan Raya' && n.role !== 'Pengendara Motor Kampung') {
               animateHuman(n, realDt);
             }
           }
@@ -358,7 +361,8 @@
           if (w.group.visible) w.mat.color.setHex(Math.sin(tSec * 6 + i) > 0 ? 0x22c55e : 0x064e3b);
         }
 
-        // Pergerakan kamera: Mode Jalan WASD, Ikuti NPC, atau Glide Fokus Blok
+        // Pergerakan kamera: Mode Jalan WASD, Ikuti NPC, atau Glide Fokus Blok (exponential smoothing stabil di semua FPS)
+        const camSmooth = 1 - Math.exp(-7.5 * realDt);
         if (state.mode === 'walk') {
           const fwd = new THREE.Vector3();
           camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -377,13 +381,19 @@
         } else if (state.followNpc) {
           const p = state.followNpc.motoGroup ? state.followNpc.motoGroup.position : state.followNpc.mesh.position;
           const desiredTgt = new THREE.Vector3(p.x, p.y + 0.8, p.z);
-          const diff = desiredTgt.clone().sub(controls.target);
-          controls.target.lerp(desiredTgt, Math.min(1, realDt * 5));
-          camera.position.add(diff.multiplyScalar(Math.min(1, realDt * 5)));
+          const prevTargetX = controls.target.x;
+          const prevTargetY = controls.target.y;
+          const prevTargetZ = controls.target.z;
+          controls.target.lerp(desiredTgt, camSmooth);
+          camera.position.x += controls.target.x - prevTargetX;
+          camera.position.y += controls.target.y - prevTargetY;
+          camera.position.z += controls.target.z - prevTargetZ;
         } else if (state.camGoalPos && state.camGoalTarget) {
-          camera.position.lerp(state.camGoalPos, Math.min(1, realDt * 5));
-          controls.target.lerp(state.camGoalTarget, Math.min(1, realDt * 5));
-          if (camera.position.distanceTo(state.camGoalPos) < 0.15) {
+          camera.position.lerp(state.camGoalPos, camSmooth);
+          controls.target.lerp(state.camGoalTarget, camSmooth);
+          if (camera.position.distanceTo(state.camGoalPos) < 0.06 && controls.target.distanceTo(state.camGoalTarget) < 0.06) {
+            camera.position.copy(state.camGoalPos);
+            controls.target.copy(state.camGoalTarget);
             state.camGoalPos = null; state.camGoalTarget = null;
           }
         }
@@ -391,6 +401,9 @@
         controls.update();
         updateRainVisual(realDt);
         renderer.render(scene, camera);
+
+        // Sinkronkan label kamar setiap frame agar tidak tertinggal/patah-patah saat kamera digeser.
+        if (!state.menuOpen) updateRoomLabels();
 
         // Auto-save rutin tiap 20 detik saat bermain
         if (!state.menuOpen && state.hasSessionStarted && state.settings.autoSave) {
@@ -401,13 +414,12 @@
           }
         }
 
-        // Update HUD & label kamar dengan interval ringan
+        // Update HUD dengan interval ringan
         hudTimer += realDt;
         if (hudTimer >= 0.15) {
           hudTimer = 0;
           if (!state.menuOpen) {
             updateHUD();
-            updateRoomLabels();
           }
           if (state.blockCardOpen && state.selectedBlockId) {
             const b = state.blocks.find((x) => x.id === state.selectedBlockId);

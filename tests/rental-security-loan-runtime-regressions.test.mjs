@@ -68,3 +68,17 @@ test('loan UI shows remaining tenor, payment count, and calendar maturity date',
   assert.match(phone, /Pinjaman akan selesai pada Bulan ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityMonth\}, Hari ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityDayOfMonth\}/);
   assert.match(phone, /Angsuran pertama jatuh tempo 30 hari setelah pencairan/);
 });
+
+test('every Pos Security upgrade increases protection stats, blocks preman, and adds animated 3D gear', () => {
+  assert.match(people, /function getSecurityStats\(/);
+  assert.match(people, /const baseTheft = \[0\.05, 0\.25, 0\.50, 0\.75\]\[lv\];/);
+  assert.match(people, /const hiredTheftBonus = hired && lv > 0 \? \[0, 0\.25, 0\.25, 0\.21\]\[lv\] : 0;/);
+  assert.match(people, /const baseGuest = \[0, 0\.20, 0\.45, 0\.70\]\[lv\];/);
+  assert.match(people, /const basePreman = \[0, 0\.15, 0\.40, 0\.75\]\[lv\];/);
+  assert.match(people, /if \(Math\.random\(\) < getPremanBlockChance\(\)\)/);
+  assert.match(people, /renderSecurityPost\(\);\s*cacheNpcEnvironmentCollisionBoxes\(\);/);
+  assert.match(people, /Blokir maling:[\s\S]{0,160}Tolak tamu:[\s\S]{0,160}Tangkal preman:/);
+  assert.match(environment, /function updateSecurityPostEffects\(/);
+  assert.match(environment, /COMMAND CENTER • CCTV 24 JAM/);
+  assert.match(clock, /updateSecurityPostEffects\(tSec\);/);
+});

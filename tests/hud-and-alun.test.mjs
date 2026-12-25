@@ -48,6 +48,17 @@ test('top HUD groups finances, metrics, and controls into a responsive dashboard
   assert.match(indexHtml, /#hud-top \.hud-wallet-main \.tabular-nums \{ font-size: 10px; \}/);
   assert.match(indexHtml, /\.hud-clock-card/);
   assert.match(indexHtml, /\.hud-menu-button/);
+  assert.match(gameStyles, /grid-template-areas:\s*"day speed"\s*"clock speed"/);
+  assert.match(gameStyles, /#hud-bottom > div:last-child > button > span:nth-child\(2\)/);
+  assert.doesNotMatch(gameStyles, /#hud-bottom > div:last-child > button > span:last-child/);
+  assert.match(gameStyles, /#hp-badge \{ top: -6px; right: 2px;/);
+  assert.match(gameStyles, /\.hud-debt-summary \{[\s\S]{0,200}left: 0;[\s\S]{0,40}right: 0;[\s\S]{0,40}width: 100%;/);
+  assert.match(indexHtml, /error:\s*'bg-rose-950\/95 border-rose-400\/60 text-rose-100'/);
+  assert.match(indexHtml, /const maxVisibleToasts = window\.innerWidth <= 640 \? 2 : 4;/);
+  assert.doesNotMatch(indexHtml, /id="hud-weather"/);
+  assert.match(indexHtml, /<option value="ultra">Ultra High Graphic<\/option>/);
+  assert.match(indexHtml, /graphicsQuality:\s*'ultra'/);
+  assert.match(indexHtml, /const isHalfBuilt = blockDef\.id === 'B' \|\| blockDef\.id === 'E';/);
 });
 
 test('room labels stay over their own rooms and payment summaries sit below KosBank', () => {

@@ -425,9 +425,30 @@
     const TRASH_CENTER_INSTALL_COST = 3_600_000;
 
     const SECURITY_POST_UPGRADES = [
-      { name: 'Pos Tertutup', cost: 12_000_000, desc: 'Bangun dinding permanen, atap, jendela kaca, pintu, & meja jaga. Membuka hire security & portal.' },
-      { name: 'Pos Terpantau (CCTV)', cost: 20_000_000, desc: 'Tambahkan kamera CCTV ke gerbang & parkiran serta lampu sorot keamanan.' },
-      { name: 'Pos Keamanan Modern', cost: 35_000_000, desc: 'Kanopi modern, monitor kontrol CCTV, sirine/alarm & penerangan perimeter LED.' }
+      {
+        name: 'Pos Tertutup',
+        cost: 12_000_000,
+        repBonus: 0.10,
+        satBonus: 3,
+        theftCompDiscount: 0,
+        desc: 'Dinding permanen, jendela kaca, meja jaga & pintu. Membuka Pencari Kos, Promosi, Hire Security & Portal. Blokir maling 25% (50% dgn satpam), tolak tamu liar 20%, tangkal preman 15%.'
+      },
+      {
+        name: 'Pos Terpantau (CCTV)',
+        cost: 20_000_000,
+        repBonus: 0.15,
+        satBonus: 5,
+        theftCompDiscount: 0.25,
+        desc: '2 kamera CCTV aktif memindai gerbang & parkiran, lampu sorot, AC pos & monitor dalam. Blokir maling 50% (75% dgn satpam), tolak tamu liar 45%, tangkal preman 40%, klaim curanmor -25%.'
+      },
+      {
+        name: 'Pos Keamanan Modern',
+        cost: 35_000_000,
+        repBonus: 0.25,
+        satBonus: 8,
+        theftCompDiscount: 0.40,
+        desc: 'Kanopi LED 2 lapis, panel surya, menara antena, command center multi-monitor & sirine otomatis. Blokir maling 75% (96% dgn satpam), tolak tamu liar 70%, tangkal preman 75%, klaim curanmor -40%.'
+      }
     ];
 
     const PROMO_DEFS = {

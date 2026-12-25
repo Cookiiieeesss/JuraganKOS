@@ -481,36 +481,55 @@
 
     function renderSecurityPost() {
       if (!securityPostUpgradeGroup) return;
+      const oldBulbs = securityPostUpgradeGroup.userData.lampBulbs || [];
+      for (const oldMat of oldBulbs) {
+        const idx = streetLampBulbs.indexOf(oldMat);
+        if (idx !== -1) streetLampBulbs.splice(idx, 1);
+      }
       for (const child of [...securityPostUpgradeGroup.children]) {
         securityPostUpgradeGroup.remove(child);
-        if (child.traverse) {
-          child.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-        } else child.geometry?.dispose();
+        const disposeObject = (o) => {
+          o.geometry?.dispose?.();
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.filter((m) => m && !Object.values(MAT).includes(m)).forEach((m) => {
+            m.map?.dispose?.();
+            m.dispose?.();
+          });
+        };
+        if (child.traverse) child.traverse(disposeObject);
+        else disposeObject(child);
       }
       securityPostDoorPivot = null;
+      securityPostUpgradeGroup.userData.lampBulbs = [];
+      securityPostUpgradeGroup.userData.cctvHeads = [];
+      securityPostUpgradeGroup.userData.recLedMats = [];
+      securityPostUpgradeGroup.userData.sirenMat = null;
+      securityPostUpgradeGroup.userData.sirenLight = null;
+      securityPostUpgradeGroup.userData.ledTrimMats = [];
       securityRebarMeshes.forEach((mesh) => { mesh.visible = state.securityLevel === 0; });
       if (securitySandMesh) securitySandMesh.visible = state.securityLevel === 0;
 
-      const addMesh = (geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const addMesh = (geometry, material, x, y, z, rx = 0, ry = 0, rz = 0, parent = securityPostUpgradeGroup) => {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.set(x, y, z);
         if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        securityPostUpgradeGroup.add(mesh);
+        parent.add(mesh);
         return mesh;
       };
 
       if (state.securityLevel >= 1) {
-        // Dinding permanen, jendela kaca menghadap gerbang, pintu samping, meja jaga, atap & papan POS SECURITY
+        // Level 1: Dinding permanen, jendela kaca menghadap gerbang, pintu samping, meja jaga, atap & papan POS SECURITY
         const plasterMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 });
-        const roofColor = state.securityLevel >= 3 ? 0x0f766e : 0x1e3a8a;
-        const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.45, metalness: 0.25 });
-        const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.52, roughness: 0.1, metalness: 0.4 });
+        const roofColor = state.securityLevel >= 3 ? 0x0f766e : state.securityLevel === 2 ? 0x1e40af : 0x1e3a8a;
+        const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.42, metalness: 0.28 });
+        const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.48, roughness: 0.08, metalness: 0.45 });
+        const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4 });
         // Dinding belakang & kiri-kanan bawah
         addMesh(new THREE.BoxGeometry(2.45, 2.05, 0.14), plasterMat, 0, 1.15, -1.04);
         addMesh(new THREE.BoxGeometry(0.14, 2.05, 2.15), plasterMat, -1.16, 1.15, 0);
-        addMesh(new THREE.BoxGeometry(0.14, 1.0, 2.15), plasterMat, 1.16, 0.62, 0); // sisi menghadap gerbang berjendela lebar
+        addMesh(new THREE.BoxGeometry(0.14, 1.0, 2.15), plasterMat, 1.16, 0.62, 0);
         addMesh(new THREE.BoxGeometry(0.14, 0.35, 2.15), plasterMat, 1.16, 2.0, 0);
         addMesh(new THREE.BoxGeometry(0.06, 0.78, 1.85), winMat, 1.16, 1.48, 0);
         // Dinding depan dengan bukaan pintu kanan
@@ -533,39 +552,153 @@
         // Atap overhang modern
         addMesh(new THREE.BoxGeometry(3.25, 0.18, 2.95), roofMat, 0, 2.26, 0);
         addMesh(new THREE.BoxGeometry(3.32, 0.08, 3.02), MAT.trimWhite, 0, 2.38, 0);
-        // Papan nama POS SECURITY
-        const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64;
+        // Papan nama POS SECURITY resolusi tinggi
+        const pc = document.createElement('canvas'); pc.width = 512; pc.height = 128;
         const pg = pc.getContext('2d');
-        pg.fillStyle = '#0f172a'; pg.fillRect(0, 0, 256, 64);
-        pg.strokeStyle = '#10b981'; pg.lineWidth = 6; pg.strokeRect(4, 4, 248, 56);
-        pg.fillStyle = '#6ee7b7'; pg.font = '900 28px Inter, sans-serif'; pg.textAlign = 'center';
-        pg.fillText('POS SECURITY', 128, 42);
+        pg.fillStyle = state.securityLevel >= 3 ? '#022c22' : '#0f172a'; pg.fillRect(0, 0, 512, 128);
+        pg.strokeStyle = state.securityLevel >= 3 ? '#34d399' : state.securityLevel === 2 ? '#38bdf8' : '#10b981';
+        pg.lineWidth = 10; pg.strokeRect(6, 6, 500, 116);
+        pg.fillStyle = state.securityLevel >= 3 ? '#a7f3d0' : '#6ee7b7';
+        pg.font = '900 50px Inter, sans-serif'; pg.textAlign = 'center';
+        pg.fillText('POS SECURITY', 256, state.securityLevel >= 2 ? 68 : 80);
+        if (state.securityLevel >= 2) {
+          pg.fillStyle = state.securityLevel >= 3 ? '#fde047' : '#7dd3fc';
+          pg.font = '800 24px Inter, sans-serif';
+          pg.fillText(state.securityLevel >= 3 ? 'COMMAND CENTER • CCTV 24 JAM' : 'AREA DIAWASI CCTV 24 JAM', 256, 106);
+        }
         const pTex = new THREE.CanvasTexture(pc); pTex.colorSpace = THREE.SRGBColorSpace;
-        addMesh(new THREE.BoxGeometry(1.95, 0.46, 0.08), new THREE.MeshStandardMaterial({ map: pTex, emissive: 0x064e3b, emissiveIntensity: 0.25 }), 0, 2.66, 1.25);
+        if (typeof MAX_TEX_ANISO !== 'undefined') pTex.anisotropy = MAX_TEX_ANISO;
+        addMesh(
+          new THREE.BoxGeometry(2.15, 0.52, 0.08),
+          new THREE.MeshStandardMaterial({
+            map: pTex,
+            emissive: state.securityLevel >= 3 ? 0x059669 : 0x064e3b,
+            emissiveIntensity: state.securityLevel >= 3 ? 0.55 : 0.28
+          }),
+          0, 2.70, 1.28
+        );
+        // Lis plint gelap bagian bawah pos
+        addMesh(new THREE.BoxGeometry(2.56, 0.16, 2.26), trimDarkMat, 0, 0.16, 0);
         // Lampu teras pos
-        const lMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfef08a, emissiveIntensity: 0.4 });
-        addMesh(new THREE.SphereGeometry(0.11, 8, 8), lMat, 1.28, 2.15, 1.22);
+        const lMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfef08a, emissiveIntensity: 0.45 });
+        addMesh(new THREE.SphereGeometry(0.11, 10, 8), lMat, 1.28, 2.15, 1.22);
         streetLampBulbs.push(lMat);
+        securityPostUpgradeGroup.userData.lampBulbs.push(lMat);
       }
+
       if (state.securityLevel >= 2) {
-        // Kamera CCTV mengarah ke gerbang & parkiran + lampu sorot atas
+        // Level 2: 2 kamera CCTV aktif memindai + lampu indikator merah + lampu sorot parkiran + AC outdoor + layar CCTV + plakat
         const camMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.6 });
-        addMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8), MAT.steel, 1.48, 2.15, 1.15);
-        addMesh(new THREE.BoxGeometry(0.32, 0.14, 0.18), camMat, 1.62, 2.28, 1.25, 0.25, 0.55, 0);
-        addMesh(new THREE.BoxGeometry(0.30, 0.14, 0.16), camMat, -1.35, 2.28, 0.85, 0.2, -0.8, 0);
-        const spotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.7 });
-        addMesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), spotMat, 1.45, 2.42, 0.15);
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.35 });
+        addMesh(new THREE.BoxGeometry(3.38, 0.08, 0.08), stripeMat, 0, 2.34, 1.52);
+        addMesh(new THREE.BoxGeometry(0.08, 0.08, 3.06), stripeMat, 1.66, 2.34, 0);
+
+        // Kamera CCTV berartikulasi (bisa menoleh memindai gerbang & parkiran)
+        const mountCamera = (mx, my, mz, baseYaw) => {
+          addMesh(new THREE.CylinderGeometry(0.032, 0.038, 0.44, 8), MAT.steel, mx, my - 0.18, mz);
+          const head = new THREE.Group();
+          head.position.set(mx, my + 0.04, mz);
+          head.userData.baseYaw = baseYaw;
+          head.rotation.y = baseYaw;
+          const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.19), camMat);
+          body.position.set(0.12, 0, 0);
+          body.rotation.z = -0.22;
+          const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 }));
+          lens.rotation.z = Math.PI / 2; lens.position.set(0.30, -0.04, 0);
+          const ledMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.4 });
+          const recLed = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), ledMat);
+          recLed.position.set(0.28, 0.055, 0.08);
+          head.add(body, lens, recLed);
+          securityPostUpgradeGroup.add(head);
+          securityPostUpgradeGroup.userData.cctvHeads.push(head);
+          securityPostUpgradeGroup.userData.recLedMats.push(ledMat);
+        };
+        mountCamera(1.52, 2.34, 1.25, -0.45);
+        mountCamera(-1.38, 2.34, 0.85, -2.35);
+
+        // Lampu sorot keamanan mengarah ke area gerbang & parkiran
+        const spotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.9 });
+        addMesh(new THREE.BoxGeometry(0.52, 0.16, 0.24), spotMat, 1.48, 2.45, 0.05);
+        addMesh(new THREE.BoxGeometry(0.52, 0.16, 0.24), spotMat, -0.25, 2.45, -1.42);
         streetLampBulbs.push(spotMat);
+        securityPostUpgradeGroup.userData.lampBulbs.push(spotMat);
+
+        // Unit AC outdoor di dinding kiri pos
+        addMesh(new THREE.BoxGeometry(0.24, 0.44, 0.62), MAT.trimWhite, -1.34, 1.65, -0.25);
+        addMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 12), MAT.steel, -1.46, 1.65, -0.25, 0, 0, Math.PI / 2);
+
+        // Layar monitor CCTV tunggal di dalam pos
+        const monMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 0.72 });
+        addMesh(new THREE.BoxGeometry(0.08, 0.38, 0.56), monMat, 0.72, 1.18, -0.62);
       }
+
       if (state.securityLevel >= 3) {
-        // Monitor kontrol CCTV di dalam + sirine/beacon darurat + kanopi LED modern
-        const monMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 0.65 });
-        addMesh(new THREE.BoxGeometry(0.08, 0.42, 0.72), monMat, 0.82, 1.22, -0.25);
-        const ledTrim = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x34d399, emissiveIntensity: 0.85 });
-        addMesh(new THREE.BoxGeometry(3.38, 0.06, 0.08), ledTrim, 0, 2.26, 1.52);
-        addMesh(new THREE.BoxGeometry(0.08, 0.06, 3.06), ledTrim, 1.66, 2.26, 0);
-        const sirineMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.55 });
-        addMesh(new THREE.CylinderGeometry(0.09, 0.12, 0.18, 10), sirineMat, 1.35, 2.50, 1.28);
+        // Level 3: Kanopi 2 tingkat modern + LED perimeter emerald + Command Center multi-monitor + panel surya + menara antena + sirine darurat berputar
+        const canopyTopMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.55 });
+        const solarMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.18, metalness: 0.85, emissive: 0x0c4a6e, emissiveIntensity: 0.18 });
+        addMesh(new THREE.BoxGeometry(3.62, 0.14, 3.30), canopyTopMat, 0, 2.52, 0);
+        // Panel surya di atap
+        [-0.82, 0.82].forEach((sx) => {
+          addMesh(new THREE.BoxGeometry(1.22, 0.06, 1.55), solarMat, sx, 2.74, -0.15, -0.16, 0, 0);
+        });
+        // Strip LED emerald terang mengelilingi kanopi
+        const ledTrim = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x34d399, emissiveIntensity: 1.15 });
+        addMesh(new THREE.BoxGeometry(3.68, 0.08, 0.09), ledTrim, 0, 2.48, 1.66);
+        addMesh(new THREE.BoxGeometry(3.68, 0.08, 0.09), ledTrim, 0, 2.48, -1.66);
+        addMesh(new THREE.BoxGeometry(0.09, 0.08, 3.36), ledTrim, 1.84, 2.48, 0);
+        addMesh(new THREE.BoxGeometry(0.09, 0.08, 3.36), ledTrim, -1.84, 2.48, 0);
+        securityPostUpgradeGroup.userData.ledTrimMats.push(ledTrim);
+
+        // Multi-monitor Command Center di dalam pos
+        const cmdMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x38bdf8, emissiveIntensity: 0.95 });
+        addMesh(new THREE.BoxGeometry(0.08, 0.44, 0.86), cmdMat, 0.82, 1.24, -0.10);
+        addMesh(new THREE.BoxGeometry(0.08, 0.34, 0.44), cmdMat, 0.78, 1.66, -0.35);
+
+        // Dome CCTV PTZ di atas kanopi + tiang antena komunikasi keamanan
+        addMesh(new THREE.SphereGeometry(0.18, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.9 }), 1.52, 2.44, -1.32, Math.PI, 0, 0);
+        addMesh(new THREE.CylinderGeometry(0.025, 0.04, 1.65, 8), MAT.chrome, -1.48, 3.34, -1.25);
+        addMesh(new THREE.SphereGeometry(0.075, 8, 8), ledTrim, -1.48, 4.18, -1.25);
+
+        // Sirine / beacon darurat yang menyala & berkedip cepat saat ada maling
+        const sirineMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.65 });
+        addMesh(new THREE.CylinderGeometry(0.13, 0.16, 0.28, 12), sirineMat, 1.42, 2.72, 1.32);
+        const sirenLight = new THREE.PointLight(0xef4444, 0, 14, 1.8);
+        sirenLight.position.set(1.42, 2.95, 1.32);
+        securityPostUpgradeGroup.add(sirenLight);
+        securityPostUpgradeGroup.userData.sirenMat = sirineMat;
+        securityPostUpgradeGroup.userData.sirenLight = sirenLight;
+      }
+    }
+
+    function updateSecurityPostEffects(tSec = performance.now() * 0.001) {
+      if (!securityPostUpgradeGroup || state.securityLevel < 2) return;
+      const heads = securityPostUpgradeGroup.userData.cctvHeads || [];
+      heads.forEach((head, idx) => {
+        const base = Number(head.userData?.baseYaw) || 0;
+        head.rotation.y = base + Math.sin(tSec * 0.9 + idx * 1.9) * 0.42;
+      });
+      const recMats = securityPostUpgradeGroup.userData.recLedMats || [];
+      const blink = Math.sin(tSec * 4.2) > 0 ? 1.8 : 0.25;
+      recMats.forEach((m) => { m.emissiveIntensity = blink; });
+
+      const sirenMat = securityPostUpgradeGroup.userData.sirenMat;
+      const sirenLight = securityPostUpgradeGroup.userData.sirenLight;
+      const alert = Boolean(state.activeThief);
+      if (sirenMat) {
+        if (alert) {
+          const flash = Math.sin(tSec * 18) > 0;
+          sirenMat.color.setHex(flash ? 0xef4444 : 0x38bdf8);
+          sirenMat.emissive.setHex(flash ? 0xef4444 : 0x38bdf8);
+          sirenMat.emissiveIntensity = 2.8;
+        } else {
+          sirenMat.color.setHex(0xef4444);
+          sirenMat.emissive.setHex(0xef4444);
+          sirenMat.emissiveIntensity = 0.45 + Math.sin(tSec * 2.2) * 0.25;
+        }
+      }
+      if (sirenLight) {
+        sirenLight.intensity = alert ? (Math.sin(tSec * 18) > 0 ? 9 : 2.5) : 0;
+        sirenLight.color.setHex(Math.sin(tSec * 18) > 0 ? 0xef4444 : 0x38bdf8);
       }
     }
 
@@ -604,9 +737,7 @@
         portalLedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.1 });
         const led = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.52), portalLedMat);
         led.position.set(baseX, 1.05, baseZ); portalGroup.add(led);
-        // Kotak sensor RFID di depan & strip kuning stop
-        const rfid = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.92, 0.22), MAT.steel);
-        rfid.position.set(baseX - 0.15, 0.46, baseZ + 1.25); portalGroup.add(rfid);
+        // Strip kuning stop di depan gerbang (tanpa tiang hitam di trotoar).
         const stopLine = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 0.18), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
         stopLine.rotation.x = -Math.PI / 2; stopLine.position.set(GATE_CENTER_X, 0.052, baseZ + 0.95); portalGroup.add(stopLine);
       }

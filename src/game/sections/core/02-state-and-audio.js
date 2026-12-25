@@ -22,7 +22,7 @@
       dailyCheckInResult: null,
       progression: { xp: 0, missionDay: 0, boardVersion: 0, missions: [] },
       randomEvents: {
-        wedding: { status: 'idle', nextCheckDay: getNextLandRentalOfferDay(1), scheduleVersion: 2, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0 },
+        wedding: { status: 'idle', nextCheckDay: getNextLandRentalOfferDay(1), scheduleVersion: 2, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0, startGameMinutes: 0, endGameMinutes: 0 },
         romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },
         preman: { status: 'idle', nextCheckDay: 9, id: '', name: 'Preman Kampung', demandDay: 0, punishDay: 0, resumeSpeed: 10, lastOutcome: 'none' },
         usedRomanceTenantIds: []
@@ -53,7 +53,7 @@
         speedPresetVersion: 3,
         lightingMode: 'auto',
         roofMode: 'auto',
-        graphicsQuality: 'med',
+        graphicsQuality: 'ultra',
         autoSave: true
       },
       autoSaveTimer: 0,

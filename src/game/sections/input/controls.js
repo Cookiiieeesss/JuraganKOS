@@ -24,9 +24,14 @@
         if (state.mode === 'walk') {
           state.followNpc = null;
           state.camGoalPos = null; state.camGoalTarget = null;
+          controls.minDistance = 0.5;
+          controls.maxDistance = 120;
           camera.position.set(GATE_CENTER_X, 1.75, 11.5);
           controls.target.set(GATE_CENTER_X - 2.0, 1.65, 2.0);
         } else {
+          const pinned = getPinnedCameraDistance();
+          controls.minDistance = pinned;
+          controls.maxDistance = pinned;
           state.camGoalTarget = DEFAULT_CAM_TGT.clone();
           state.camGoalPos = DEFAULT_CAM_TGT.clone().add(getResponsiveCamOffset());
         }

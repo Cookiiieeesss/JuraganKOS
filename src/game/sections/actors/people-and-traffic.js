@@ -1583,10 +1583,53 @@
       return true;
     }
 
+    function getSecurityStats(level = state.securityLevel, hired = state.securityHired, portalLevel = state.portalLevel) {
+      const lv = Math.max(0, Math.min(3, Math.floor(Number(level) || 0)));
+      const pLv = Math.max(0, Math.min(2, Math.floor(Number(portalLevel) || 0)));
+      const baseTheft = [0.05, 0.25, 0.50, 0.75][lv];
+      const hiredTheftBonus = hired && lv > 0 ? [0, 0.25, 0.25, 0.21][lv] : 0;
+      const portalTheftBonus = pLv >= 2 ? 0.20 : pLv === 1 ? 0.10 : 0;
+      const baseGuest = [0, 0.20, 0.45, 0.70][lv];
+      const hiredGuestBonus = hired && lv > 0 ? 0.15 : 0;
+      const portalGuestBonus = pLv * 0.08;
+      const basePreman = [0, 0.15, 0.40, 0.75][lv];
+      const hiredPremanBonus = hired && lv > 0 ? 0.15 : 0;
+      const comfortBonus = [0, 8, 15, 22][lv] + (hired && lv > 0 ? 6 : 0) + (pLv > 0 ? 3 : 0);
+      const satisfactionBonus = [0, 2, 4, 6][lv] + (hired && lv > 0 ? 3 : 0);
+      const theftCompDiscount = [0, 0, 0.25, 0.40][lv];
+      return {
+        level: lv,
+        theftBlockChance: Math.min(1, +(baseTheft + hiredTheftBonus + portalTheftBonus).toFixed(2)),
+        guestBlockChance: Math.min(0.95, +(baseGuest + hiredGuestBonus + portalGuestBonus).toFixed(2)),
+        premanBlockChance: Math.min(0.95, +(basePreman + hiredPremanBonus).toFixed(2)),
+        comfortBonus,
+        satisfactionBonus,
+        theftCompDiscount
+      };
+    }
+
     function getTheftBlockChance() {
-      if (state.securityLevel === 0) return 0.08;
-      if (!state.securityHired) return 0.25 + (state.portalLevel >= 2 ? 0.20 : state.portalLevel === 1 ? 0.05 : 0);
-      return Math.min(1.0, state.securityLevel * 0.20 + state.portalLevel * 0.20);
+      return getSecurityStats().theftBlockChance;
+    }
+
+    function getGuestBlockChance() {
+      return getSecurityStats().guestBlockChance;
+    }
+
+    function getPremanBlockChance() {
+      return getSecurityStats().premanBlockChance;
+    }
+
+    function getSecurityComfortBonus() {
+      return getSecurityStats().comfortBonus;
+    }
+
+    function getSecuritySatisfactionBonus() {
+      return getSecurityStats().satisfactionBonus;
+    }
+
+    function getTheftCompensationAmount() {
+      return Math.round(MOTOR_THEFT_COMPENSATION * (1 - getSecurityStats().theftCompDiscount));
     }
 
     function spawnSecurityGuard() {
@@ -1699,7 +1742,12 @@
       guard.currentActivityLabel = 'Mengejar maling';
       if (guard.flashlightSpot) {
         const target = thief.motoGroup || thief.mesh;
-        guard.flashlightSpot.intensity = getDayMinutes(state.gameMinutes) >= 19 * 60 || getDayMinutes(state.gameMinutes) < 6 * 60 ? 14 : 0;
+        const hand = new THREE.Vector3();
+        if (guard.flashlight) guard.flashlight.getWorldPosition(hand);
+        else hand.copy(guard.mesh.position).add(new THREE.Vector3(0.2, 1.2, 0.1));
+        guard.flashlightSpot.position.copy(hand);
+        const dayMinutes = getDayMinutes(state.gameMinutes);
+        guard.flashlightSpot.intensity = dayMinutes >= 19 * 60 || dayMinutes < 6 * 60 ? 14 : 0;
         guard.flashlightSpot.target.position.set(target.position.x, 0.65, target.position.z);
       }
       animateHuman(guard, dt);
@@ -1724,18 +1772,24 @@
       const portalName = state.portalLevel === 0 ? 'Tanpa Portal' : PORTAL_UPGRADES[state.portalLevel - 1].name;
       const nextPostGold = nextPost ? calculateGoldCost(nextPost.cost, GOLD_PRICE_RATES_PERCENT.facility) : 0;
       const nextPortalGold = nextPortal ? calculateGoldCost(nextPortal.cost, GOLD_PRICE_RATES_PERCENT.facility) : 0;
-      const theftProtection = state.securityLevel > 0 || state.securityHired ? 'Ditingkatkan' : 'Dasar';
-      const guestProtection = state.portalLevel > 0 || state.securityHired ? 'Aktif' : 'Standar';
+      const currentStats = getSecurityStats();
+      const nextStats = nextPost ? getSecurityStats(state.securityLevel + 1) : null;
+      const pct = (value) => `${Math.round(value * 100)}%`;
+      const theftProtection = currentStats.theftBlockChance >= 0.9 ? 'Maksimal' : currentStats.theftBlockChance >= 0.5 ? 'Tinggi' : currentStats.theftBlockChance >= 0.25 ? 'Sedang' : 'Dasar';
+      const guestProtection = currentStats.guestBlockChance >= 0.65 ? 'Ketat' : currentStats.guestBlockChance >= 0.35 ? 'Aktif' : 'Standar';
 
       body.innerHTML = `
         <div class="rounded-xl bg-slate-900/75 border border-white/10 p-2.5 space-y-1">
           <div class="flex justify-between gap-2"><span class="text-slate-400">Pos Security (${state.securityLevel}/3)</span><span class="font-extrabold text-emerald-300">${currentName}</span></div>
           <div class="flex justify-between gap-2"><span class="text-slate-400">Petugas Security</span><span class="font-bold ${state.securityHired ? 'text-sky-300' : 'text-rose-300'}">${state.securityHired ? `${state.securityNpc?.name || 'Aktif'} ✓` : 'Belum Di-hire'}</span></div>
           <div class="flex justify-between gap-2"><span class="text-slate-400">Portal Masuk</span><span class="font-bold text-amber-200">${portalName}</span></div>
-          <div class="border-t border-white/10 pt-1 mt-1 flex justify-between text-[10px]">
-            <span class="text-slate-300">Perlindungan motor: <b class="text-emerald-300">${theftProtection}</b></span>
-            <span class="text-slate-300">Pemeriksaan tamu: <b class="text-sky-300">${guestProtection}</b></span>
+          <div class="border-t border-white/10 pt-1.5 mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
+            <span class="text-slate-300">Blokir maling: <b class="text-emerald-300">${pct(currentStats.theftBlockChance)}</b> (${theftProtection})</span>
+            <span class="text-slate-300">Tolak tamu: <b class="text-sky-300">${pct(currentStats.guestBlockChance)}</b> (${guestProtection})</span>
+            <span class="text-slate-300">Tangkal preman: <b class="text-amber-200">${pct(currentStats.premanBlockChance)}</b></span>
+            <span class="text-slate-300">Kenyamanan: <b class="text-cyan-200">+${currentStats.comfortBonus}</b> • Kepuasan <b class="text-emerald-200">+${currentStats.satisfactionBonus}%</b></span>
           </div>
+          ${currentStats.theftCompDiscount > 0 ? `<div class="text-[9.5px] text-sky-200">Perlindungan bukti CCTV: klaim kehilangan motor <b>-${pct(currentStats.theftCompDiscount)}</b> (Rp ${fmtRp(getTheftCompensationAmount())}).</div>` : ''}
           <div class="text-[9.5px] text-slate-400">Kasus motor hilang: <b>${state.theftCount}</b> • Digagalkan: <b>${state.theftPreventedCount}</b></div>
         </div>
         ${renderPaymentMethodSelector('facility')}
@@ -1744,12 +1798,18 @@
           <div class="rounded-xl bg-emerald-950/40 border border-emerald-400/25 p-2.5 space-y-1.5">
             <div class="font-extrabold text-white">🏗️ ${state.securityLevel === 0 ? 'Bangun' : 'Upgrade'} Pos: ${nextPost.name}</div>
             <div class="text-[10px] text-slate-300 leading-snug">${nextPost.desc}</div>
+            <div class="rounded-lg bg-slate-950/60 px-2 py-1.5 text-[9.5px] text-emerald-100 grid grid-cols-2 gap-1">
+              <span>Maling: <b>${pct(currentStats.theftBlockChance)} → ${pct(nextStats.theftBlockChance)}</b></span>
+              <span>Tamu: <b>${pct(currentStats.guestBlockChance)} → ${pct(nextStats.guestBlockChance)}</b></span>
+              <span>Preman: <b>${pct(currentStats.premanBlockChance)} → ${pct(nextStats.premanBlockChance)}</b></span>
+              <span>Nyaman: <b>+${currentStats.comfortBonus} → +${nextStats.comfortBonus}</b></span>
+            </div>
             <div class="font-bold text-amber-300 tabular-nums">Biaya: ${formatPaymentAmount(state.paymentMethods.facility, nextPost.cost, nextPostGold)}</div>
             <button id="security-upgrade-btn" class="game-btn w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">
               ${state.securityLevel === 0 ? 'Bangun Pos Security' : 'Upgrade Pos Security'}
             </button>
           </div>
-        ` : '<div class="rounded-xl bg-emerald-950/40 border border-emerald-400/30 p-2 text-center font-extrabold text-emerald-300">✓ Pos Security level maksimum</div>'}
+        ` : '<div class="rounded-xl bg-emerald-950/40 border border-emerald-400/30 p-2 text-center font-extrabold text-emerald-300">✓ Pos Security level maksimum (CCTV + Sirine Aktif)</div>'}
 
         <div class="rounded-xl bg-slate-800/80 border border-white/10 p-2.5 space-y-1.5">
           <div class="font-extrabold text-white">👮 Rekrut / Hire Security</div>
@@ -1791,17 +1851,32 @@
       const goldCost = calculateGoldCost(upgrade.cost, GOLD_PRICE_RATES_PERCENT.facility);
       if (!payWithCashOrGold(state.paymentMethods.facility, upgrade.cost, goldCost, `${state.securityLevel === 0 ? 'Bangun' : 'Upgrade'} Pos Security: ${upgrade.name}`)) return;
       state.securityLevel += 1;
+      state.reputation = Math.min(5.0, +(state.reputation + (Number(upgrade.repBonus) || 0.1)).toFixed(2));
+      if (upgrade.satBonus) {
+        state.rooms.forEach((room) => [room.tenant, room.coTenant].filter(Boolean).forEach((tenant) => {
+          tenant.satisfaction = Math.min(100, (Number(tenant.satisfaction) || 88) + upgrade.satBonus);
+        }));
+      }
       renderSecurityPost();
+      cacheNpcEnvironmentCollisionBoxes();
+      const stats = getSecurityStats();
       audio.cash();
       if (state.securityLevel === 1) generateApplicant(1.0);
       if (state.securityLevel === 1) {
-        addGroupMessage('Sistem', '🛡️ Pos Security sudah selesai dibangun! Segera Hire Security & pasang Portal Masuk di menu Pos Security.', 'system');
-        showToast('🛡️ Pos Security selesai dibangun! Sekarang kamu bisa Hire Security & pasang Portal.', 'success');
+        addGroupMessage('Sistem', `🛡️ Pos Security Level 1 (${upgrade.name}) selesai! Blokir maling ${Math.round(stats.theftBlockChance * 100)}%, Pencari Kos & Promosi terbuka. Segera Hire Security & pasang Portal.`, 'system');
+        showToast('🛡️ Pos Security selesai dibangun! Pencari Kos, Hire Security & Portal kini terbuka.', 'success');
       } else {
-        showToast(`🛡️ Pos Security naik ke level ${state.securityLevel} (${upgrade.name})!`, 'success');
+        addSecurityReportMessage(
+          state.securityNpc?.name || 'Pos Security',
+          `Pos Security naik ke Level ${state.securityLevel} (${upgrade.name}). Blokir maling ${Math.round(stats.theftBlockChance * 100)}%, tolak tamu liar ${Math.round(stats.guestBlockChance * 100)}%, tangkal preman ${Math.round(stats.premanBlockChance * 100)}%.`,
+          `security-upgrade:lv${state.securityLevel}`
+        );
+        showToast(`🛡️ Pos Security Lv ${state.securityLevel} (${upgrade.name}): blokir maling ${Math.round(stats.theftBlockChance * 100)}%, rating +${upgrade.repBonus.toFixed(2)}!`, 'success');
       }
       updateHUD();
+      updateRoomLabels();
       renderSecurityCard();
+      scheduleAutoSave();
     }
 
     function hireSecurityGuard() {
@@ -2294,6 +2369,7 @@
       const romanceStatuses = new Set(['idle', 'pending_choice', 'waiting', 'marriage_decision', 'cohabiting', 'married_separate', 'ignored', 'cancelled']);
       const premanStatuses = new Set(['idle', 'offered', 'refused']);
       const validDay = (item, fallback) => Number.isSafeInteger(Number(item)) ? Math.max(0, Math.min(1_000_000, Number(item))) : fallback;
+      const validGameMinute = (item) => Number.isSafeInteger(Number(item)) ? Math.max(0, Math.min(1_000_000_000_000, Number(item))) : 0;
       const validText = (item, max = 100) => typeof item === 'string' ? item.slice(0, max) : '';
       const weddingStatus = weddingStatuses.has(weddingSource.status) ? weddingSource.status : 'idle';
       const hasCurrentWeddingSchedule = Number(weddingSource.scheduleVersion) >= 2;
@@ -2312,7 +2388,9 @@
           offerDay: validDay(weddingSource.offerDay, 0),
           expiresDay: validDay(weddingSource.expiresDay, 0),
           startDay: validDay(weddingSource.startDay, 0),
-          endDay: validDay(weddingSource.endDay, 0)
+          endDay: validDay(weddingSource.endDay, 0),
+          startGameMinutes: validGameMinute(weddingSource.startGameMinutes),
+          endGameMinutes: validGameMinute(weddingSource.endGameMinutes)
         },
         romance: {
           status: romanceStatuses.has(romanceSource.status) ? romanceSource.status : 'idle',
@@ -2356,27 +2434,43 @@
       const tent = new THREE.Group();
       tent.position.set(WEDDING_PARKING_CENTER.x, 0, WEDDING_PARKING_CENTER.z);
       tent.userData.npcCollisionIgnore = true;
-      const red = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.88, side: THREE.DoubleSide });
-      const ivory = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.92, side: THREE.DoubleSide });
-      const gold = new THREE.MeshStandardMaterial({ color: 0xd6aa52, metalness: 0.36, roughness: 0.48 });
-      const steel = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.62, roughness: 0.34 });
-      const carpet = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.95 });
-      const chairFabric = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.94 });
+      const red = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.84, side: THREE.DoubleSide });
+      const ivory = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.90, side: THREE.DoubleSide });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xd6aa52, metalness: 0.45, roughness: 0.38 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.68, roughness: 0.30 });
+      const carpet = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.94 });
+      const chairFabric = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.92 });
+      const darkCabinet = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.72, metalness: 0.25 });
+      const speakerCone = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.45 });
+      const stageDeckMat = new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.62, metalness: 0.20 });
+      const stageSkirtMat = new THREE.MeshStandardMaterial({ color: 0x831843, roughness: 0.86 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c7a5, roughness: 0.62 });
+      const gownMat = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.36, metalness: 0.38, emissive: 0x831843, emissiveIntensity: 0.22 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.86 });
+      const keyShirtMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.65 });
+      const keyPantMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82 });
       const halfW = 4.8;
       const halfD = 3.25;
 
-      // Tenda hajatan terbuka dengan rangka pipa, atap pelana kain merah-putih, dan rumbai keliling.
+      const frameGroup = new THREE.Group();
+      const canopyGroup = new THREE.Group();
+      const decorGroup = new THREE.Group();
+      const dangdutGroup = new THREE.Group();
+      const performersGroup = new THREE.Group();
+      tent.add(frameGroup, canopyGroup, decorGroup, dangdutGroup);
+
+      // 1) Rangka pipa baja tenda (naik pertama saat jam 06:00).
       [-halfW, 0, halfW].forEach((x) => [-halfD, halfD].forEach((z) => {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 2.92, 8), steel);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 2.92, 10), steel);
         pole.position.set(x, 1.46, z);
         pole.castShadow = true;
-        tent.add(pole);
+        frameGroup.add(pole);
       }));
       const beam = (x, y, z, sx, sy, sz) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), steel);
         mesh.position.set(x, y, z);
         mesh.castShadow = true;
-        tent.add(mesh);
+        frameGroup.add(mesh);
       };
       beam(0, 2.80, -halfD, halfW * 2, 0.09, 0.09);
       beam(0, 2.80, halfD, halfW * 2, 0.09, 0.09);
@@ -2385,6 +2479,7 @@
       beam(0, 3.34, 0, halfW * 2, 0.08, 0.08);
       [-halfW, 0, halfW].forEach((x) => beam(x, 3.12, 0, 0.06, 0.06, halfD * 2));
 
+      // 2) Atap kain merah-putih & rumbai keliling (dipasang setelah rangka).
       for (let panel = 0; panel < 8; panel++) {
         const x0 = -halfW + (halfW * 2 * panel) / 8;
         const x1 = -halfW + (halfW * 2 * (panel + 1)) / 8;
@@ -2400,10 +2495,10 @@
           const panelMesh = new THREE.Mesh(geometry, material);
           panelMesh.castShadow = true;
           panelMesh.receiveShadow = true;
-          tent.add(panelMesh);
+          canopyGroup.add(panelMesh);
           const valance = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.42, 0.07), material);
           valance.position.set((x0 + x1) / 2, 2.63, side * (halfD - 0.02));
-          tent.add(valance);
+          canopyGroup.add(valance);
         }
       }
       for (const side of [-1, 1]) {
@@ -2412,14 +2507,15 @@
           const z1 = -halfD + (halfD * 2 * (panel + 1)) / 5;
           const trim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, z1 - z0), panel % 2 ? ivory : red);
           trim.position.set(side * (halfW - 0.02), 2.63, (z0 + z1) / 2);
-          tent.add(trim);
+          canopyGroup.add(trim);
         }
       }
 
+      // 3) Dekorasi pelaminan, karpet, kursi, dan gapura bunga.
       const carpetRunner = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.045, 5.65), carpet);
       carpetRunner.position.set(0, 0.035, -0.1);
       carpetRunner.receiveShadow = true;
-      tent.add(carpetRunner);
+      decorGroup.add(carpetRunner);
       const addChair = (x, z) => {
         const chair = new THREE.Group();
         const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.46), chairFabric);
@@ -2436,21 +2532,21 @@
         sash.position.set(0, 0.90, -0.12);
         chair.add(sash);
         chair.position.set(x, 0, z);
-        tent.add(chair);
+        decorGroup.add(chair);
       };
       [-2.9, -2.0, -1.1, 1.1, 2.0, 2.9].forEach((x) => [-1.75, -0.35, 1.05].forEach((z) => addChair(x, z)));
 
       const stage = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.95), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.82 }));
       stage.position.set(0, 0.14, -2.65);
       stage.castShadow = true;
-      tent.add(stage);
+      decorGroup.add(stage);
       const table = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.65), chairFabric);
       table.position.set(0, 1.02, -2.72);
-      tent.add(table);
+      decorGroup.add(table);
       [-1, 1].forEach((side) => {
-        const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.12, 0.38), new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.8 }));
+        const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.12, 0.38), darkCabinet);
         speaker.position.set(side * 4.05, 0.58, -2.62);
-        tent.add(speaker);
+        decorGroup.add(speaker);
       });
 
       const arch = new THREE.Group();
@@ -2467,10 +2563,276 @@
       const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.13, 0.12), gold);
       archTop.position.set(0, 2.25, 3.45);
       arch.add(archTop);
-      tent.add(arch);
+      decorGroup.add(arch);
+
+      // 4) Panggung Dangdut & Orgen Tunggal di sisi kanan tenda (terlihat jelas dari kamera isometrik).
+      dangdutGroup.position.set(8.0, 0, -0.4);
+      const stW = 4.6, stD = 2.7, deckH = 0.56;
+      const deckSkirt = new THREE.Mesh(new THREE.BoxGeometry(stW, deckH - 0.06, stD), stageSkirtMat);
+      deckSkirt.position.set(0, (deckH - 0.06) / 2, 0);
+      deckSkirt.castShadow = true; deckSkirt.receiveShadow = true;
+      dangdutGroup.add(deckSkirt);
+      const deckTop = new THREE.Mesh(new THREE.BoxGeometry(stW + 0.12, 0.08, stD + 0.12), stageDeckMat);
+      deckTop.position.set(0, deckH, 0);
+      deckTop.receiveShadow = true; deckTop.castShadow = true;
+      dangdutGroup.add(deckTop);
+      const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(stW + 0.14, 0.08, 0.05), gold);
+      frontTrim.position.set(0, deckH - 0.02, stD / 2 + 0.07);
+      dangdutGroup.add(frontTrim);
+      const stepDeck = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.26, 0.48), stageSkirtMat);
+      stepDeck.position.set(0, 0.13, stD / 2 + 0.26);
+      dangdutGroup.add(stepDeck);
+
+      // Rangka truss panggung + atap terpal hitam-ungu
+      [-stW / 2 + 0.14, stW / 2 - 0.14].forEach((tx) => [-stD / 2 + 0.14, stD / 2 - 0.14].forEach((tz) => {
+        const truss = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.75, 0.10), steel);
+        truss.position.set(tx, deckH + 1.375, tz);
+        truss.castShadow = true;
+        dangdutGroup.add(truss);
+      }));
+      const topBarF = new THREE.Mesh(new THREE.BoxGeometry(stW, 0.12, 0.12), steel);
+      topBarF.position.set(0, deckH + 2.72, stD / 2 - 0.14);
+      const topBarB = new THREE.Mesh(new THREE.BoxGeometry(stW, 0.12, 0.12), steel);
+      topBarB.position.set(0, deckH + 2.72, -stD / 2 + 0.14);
+      const roofDangdut = new THREE.Mesh(
+        new THREE.BoxGeometry(stW + 0.4, 0.10, stD + 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.78 })
+      );
+      roofDangdut.position.set(0, deckH + 2.84, 0);
+      roofDangdut.castShadow = true;
+      dangdutGroup.add(topBarF, topBarB, roofDangdut);
+
+      // Spanduk backdrop dangdut resolusi tinggi
+      const bannerCanvas = document.createElement('canvas');
+      bannerCanvas.width = 1024; bannerCanvas.height = 384;
+      const bg = bannerCanvas.getContext('2d');
+      const bGrad = bg.createLinearGradient(0, 0, 1024, 384);
+      bGrad.addColorStop(0, '#4c0519'); bGrad.addColorStop(0.5, '#701a75'); bGrad.addColorStop(1, '#1e1b4b');
+      bg.fillStyle = bGrad; bg.fillRect(0, 0, 1024, 384);
+      for (let i = 0; i < 24; i++) {
+        const barH = 35 + ((i * 53) % 140);
+        bg.fillStyle = i % 3 === 0 ? 'rgba(244,114,182,0.35)' : i % 3 === 1 ? 'rgba(250,204,21,0.35)' : 'rgba(56,189,248,0.35)';
+        bg.fillRect(28 + i * 41, 356 - barH, 28, barH);
+      }
+      bg.strokeStyle = '#fbbf24'; bg.lineWidth = 14; bg.strokeRect(12, 12, 1000, 360);
+      bg.fillStyle = '#fde047'; bg.textAlign = 'center'; bg.font = '900 84px Inter, sans-serif';
+      bg.fillText('PANGGUNG DANGDUT', 512, 146);
+      bg.fillStyle = '#f9a8d4'; bg.font = '800 44px Inter, sans-serif';
+      bg.fillText('LIVE ORGEN TUNGGAL & BIDUAN', 512, 218);
+      const bannerTex = new THREE.CanvasTexture(bannerCanvas);
+      bannerTex.colorSpace = THREE.SRGBColorSpace;
+      bannerTex.anisotropy = MAX_TEX_ANISO;
+      const backdrop = new THREE.Mesh(
+        new THREE.BoxGeometry(stW - 0.35, 2.25, 0.08),
+        new THREE.MeshStandardMaterial({ map: bannerTex, emissive: 0x3b0764, emissiveIntensity: 0.35, roughness: 0.72 })
+      );
+      backdrop.position.set(0, deckH + 1.25, -stD / 2 + 0.22);
+      dangdutGroup.add(backdrop);
+
+      // Lampu LED warna-warni di truss depan panggung
+      const stageBulbMats = [];
+      const bulbColors = [0xf43f5e, 0xfacc15, 0x22d3ee, 0xe879f9, 0x4ade80];
+      for (let i = 0; i < 7; i++) {
+        const lx = -stW / 2 + 0.55 + i * ((stW - 1.1) / 6);
+        const bulbMat = new THREE.MeshStandardMaterial({
+          color: bulbColors[i % bulbColors.length],
+          emissive: bulbColors[i % bulbColors.length],
+          emissiveIntensity: 0.0,
+          roughness: 0.25
+        });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bulbMat);
+        bulb.position.set(lx, deckH + 2.58, stD / 2 - 0.14);
+        dangdutGroup.add(bulb);
+        stageBulbMats.push(bulbMat);
+      }
+      const stageLight = new THREE.PointLight(0xf472b6, 0, 12, 1.8);
+      stageLight.position.set(0, deckH + 2.2, 0.45);
+      dangdutGroup.add(stageLight);
+
+      // Tower sound system kiri-kanan + subwoofer + monitor wedge
+      [-1, 1].forEach((side) => {
+        const towerX = side * (stW / 2 - 0.45);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.48, 0.50), darkCabinet);
+        cab.position.set(towerX, deckH + 0.74, stD / 2 - 0.55);
+        cab.castShadow = true;
+        dangdutGroup.add(cab);
+        [0.42, 1.04].forEach((wy) => {
+          const woofer = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.06, 12), speakerCone);
+          woofer.rotation.x = Math.PI / 2;
+          woofer.position.set(towerX, deckH + wy, stD / 2 - 0.29);
+          dangdutGroup.add(woofer);
+        });
+        const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.34), darkCabinet);
+        wedge.position.set(side * 1.15, deckH + 0.14, stD / 2 - 0.28);
+        wedge.rotation.x = -0.35;
+        dangdutGroup.add(wedge);
+      });
+
+      // Stand keyboard & orgen tunggal
+      const kbGroup = new THREE.Group();
+      kbGroup.position.set(-1.12, deckH, -0.32);
+      [-0.36, 0.36].forEach((lx) => {
+        const kbLeg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.82, 0.05), steel);
+        kbLeg.position.set(lx, 0.41, 0);
+        kbGroup.add(kbLeg);
+      });
+      const kbBody = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.12, 0.40), darkCabinet);
+      kbBody.position.set(0, 0.84, 0);
+      kbGroup.add(kbBody);
+      const kbKeys = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.04, 0.18), ivory);
+      kbKeys.position.set(0, 0.90, 0.10);
+      kbGroup.add(kbKeys);
+      dangdutGroup.add(kbGroup);
+
+      // Stand mikrofon biduan di tengah panggung
+      const micStand = new THREE.Group();
+      const micBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.04, 10), steel);
+      micBase.position.y = 0.02;
+      const micPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.28, 6), steel);
+      micPole.position.y = 0.66;
+      micStand.add(micBase, micPole);
+      micStand.position.set(0.35, deckH, 0.55);
+      dangdutGroup.add(micStand);
+
+      // 5) Biduan dangdut & pemain orgen tunggal (muncul & bergoyang saat acara mulai pukul 07:00).
+      const biduan = new THREE.Group();
+      biduan.position.set(0.35, deckH, 0.22);
+      const bSkirt = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.64, 14), gownMat);
+      bSkirt.position.y = 0.54; bSkirt.castShadow = true;
+      const bTorso = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.20), gownMat);
+      bTorso.position.y = 1.02; bTorso.castShadow = true;
+      const bSash = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.22), gold);
+      bSash.position.y = 0.86;
+      const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skinMat);
+      bHead.position.y = 1.44; bHead.castShadow = true;
+      const bHair = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.48, 12), hairMat);
+      bHair.position.set(0, 1.36, -0.05);
+      const bArmL = new THREE.Group(); bArmL.position.set(-0.24, 1.22, 0);
+      const bArmLM = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.10), skinMat); bArmLM.position.y = -0.20; bArmL.add(bArmLM);
+      const bArmR = new THREE.Group(); bArmR.position.set(0.24, 1.22, 0);
+      const bArmRM = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.10), skinMat); bArmRM.position.y = -0.20; bArmR.add(bArmRM);
+      const micHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.18, 6), steel);
+      micHandle.rotation.x = Math.PI / 2; micHandle.position.set(0, -0.36, 0.14);
+      const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), gold);
+      micHead.position.set(0, -0.36, 0.24);
+      bArmR.add(micHandle, micHead);
+      bArmR.rotation.x = -1.15;
+      biduan.add(bSkirt, bTorso, bSash, bHead, bHair, bArmL, bArmR);
+      performersGroup.add(biduan);
+
+      const keyboardist = new THREE.Group();
+      keyboardist.position.set(-1.12, deckH, -0.78);
+      const kLegs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.20), keyPantMat);
+      kLegs.position.y = 0.36;
+      const kTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.22), keyShirtMat);
+      kTorso.position.y = 0.98; kTorso.castShadow = true;
+      const kHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skinMat);
+      kHead.position.y = 1.42; kHead.castShadow = true;
+      const kHair = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+      kHair.position.y = 1.44;
+      const kArmL = new THREE.Group(); kArmL.position.set(-0.24, 1.18, 0);
+      const kArmLM = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.42, 0.10), keyShirtMat); kArmLM.position.y = -0.18; kArmL.add(kArmLM);
+      const kArmR = new THREE.Group(); kArmR.position.set(0.24, 1.18, 0);
+      const kArmRM = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.42, 0.10), keyShirtMat); kArmRM.position.y = -0.18; kArmR.add(kArmRM);
+      kArmL.rotation.x = -1.1; kArmR.rotation.x = -1.1;
+      keyboardist.add(kLegs, kTorso, kHead, kHair, kArmL, kArmR);
+      performersGroup.add(keyboardist);
+
+      dangdutGroup.add(performersGroup);
+
+      tent.userData.setupGroups = { frameGroup, canopyGroup, decorGroup, dangdutGroup, performersGroup };
+      tent.userData.stageRefs = { biduan, bArmL, bArmR, keyboardist, kArmL, kArmR, stageBulbMats, stageLight, bulbColors };
+      tent.userData.phase = 'active';
+      tent.userData.setupProgress = 1;
       scene.add(tent);
       state.weddingTentMesh = tent;
       return tent;
+    }
+
+    function applyWeddingSetupProgress(tent, progress, phase) {
+      const groups = tent?.userData?.setupGroups;
+      if (!groups) return;
+      const clamp01 = (v) => Math.max(0.001, Math.min(1, v));
+      const band = (p, a, b) => Math.max(0, Math.min(1, (p - a) / Math.max(0.001, b - a)));
+      const p = phase === 'active' ? 1 : Math.max(0, Math.min(1, Number(progress) || 0));
+
+      const f = phase === 'active' ? 1 : band(p, 0.0, 0.32);
+      groups.frameGroup.visible = f > 0.01;
+      groups.frameGroup.scale.set(1, clamp01(f), 1);
+
+      const c = phase === 'active' ? 1 : band(p, 0.25, 0.62);
+      groups.canopyGroup.visible = c > 0.01;
+      groups.canopyGroup.scale.set(clamp01(c), 1, clamp01(c));
+
+      const d = phase === 'active' ? 1 : band(p, 0.50, 0.86);
+      groups.decorGroup.visible = d > 0.01;
+      groups.decorGroup.scale.set(1, clamp01(d), 1);
+
+      const s = phase === 'active' ? 1 : band(p, 0.55, 0.96);
+      groups.dangdutGroup.visible = s > 0.01;
+      groups.dangdutGroup.scale.set(1, clamp01(s), 1);
+
+      groups.performersGroup.visible = phase === 'active';
+      tent.userData.phase = phase;
+      tent.userData.setupProgress = p;
+    }
+
+    function updateWeddingTentVisuals(realDt, tSec = performance.now() * 0.001) {
+      const tent = state.weddingTentMesh;
+      if (!tent) return;
+      const refs = tent.userData?.stageRefs;
+      const wedding = state.randomEvents?.wedding;
+      const phase = getWeddingPhaseForState(wedding);
+      if (phase === 'setup') {
+        const progress = getWeddingSetupProgress(state.gameMinutes, wedding.startGameMinutes);
+        applyWeddingSetupProgress(tent, progress, 'setup');
+      } else if (phase === 'active' && tent.userData.phase !== 'active') {
+        applyWeddingSetupProgress(tent, 1, 'active');
+      }
+      if (!refs) return;
+
+      const isActive = phase === 'active';
+      refs.stageBulbMats.forEach((mat, i) => {
+        if (!isActive) {
+          mat.emissiveIntensity = 0;
+          return;
+        }
+        const wave = Math.sin(tSec * 6.5 + i * 1.15);
+        mat.emissiveIntensity = wave > 0.15 ? 2.4 : 0.35;
+      });
+      if (refs.stageLight) {
+        if (isActive) {
+          refs.stageLight.intensity = 6 + Math.sin(tSec * 7.2) * 2.5;
+          refs.stageLight.color.setHex(refs.bulbColors[Math.floor(tSec * 2.2) % refs.bulbColors.length]);
+        } else {
+          refs.stageLight.intensity = 0;
+        }
+      }
+      if (isActive) {
+        // Gerakan goyang & bernyanyi biduan dangdut + pemain orgen tunggal.
+        refs.biduan.position.x = 0.35 + Math.sin(tSec * 2.6) * 0.32;
+        refs.biduan.position.y = 0.56 + Math.abs(Math.sin(tSec * 5.2)) * 0.05;
+        refs.biduan.rotation.y = Math.sin(tSec * 1.8) * 0.36;
+        refs.biduan.rotation.z = Math.sin(tSec * 5.2) * 0.06;
+        refs.bArmL.rotation.x = -0.75 + Math.sin(tSec * 4.4) * 0.55;
+        refs.bArmL.rotation.z = -0.35 - Math.abs(Math.sin(tSec * 3.1)) * 0.45;
+        refs.bArmR.rotation.x = -1.15 + Math.sin(tSec * 5.2) * 0.16;
+
+        refs.keyboardist.position.y = 0.56 + Math.abs(Math.sin(tSec * 4.8)) * 0.025;
+        refs.kArmL.rotation.x = -1.08 + Math.sin(tSec * 9.0) * 0.10;
+        refs.kArmR.rotation.x = -1.08 + Math.cos(tSec * 9.5) * 0.10;
+      }
+
+      // Animasi tukang pemasang tenda saat jam 06:00–06:59.
+      if (phase === 'setup') {
+        state.npcs.filter((npc) => npc.isWeddingCrew).forEach((worker, idx) => {
+          worker.activity = 'work';
+          worker.animPhase += realDt * 4.5;
+          worker.mesh.rotation.y += Math.sin(tSec * 1.4 + idx) * realDt * 0.6;
+          worker.armL.rotation.x = -0.8 + Math.sin(tSec * 5 + idx) * 0.35;
+          worker.armR.rotation.x = -1.1 + Math.cos(tSec * 6 + idx) * 0.42;
+        });
+      }
     }
 
     function removeWeddingTentMesh() {
@@ -2479,20 +2841,112 @@
       state.weddingTentMesh.traverse((item) => {
         item.geometry?.dispose?.();
         const materials = Array.isArray(item.material) ? item.material : [item.material];
-        materials.filter(Boolean).forEach((material) => material.dispose?.());
+        materials.filter(Boolean).forEach((material) => {
+          material.map?.dispose?.();
+          material.dispose?.();
+        });
       });
       state.weddingTentMesh = null;
     }
 
+    function getWeddingPhaseForState(wedding) {
+      if (wedding?.status !== 'active') return 'idle';
+      const hasMinuteWindow = Number(wedding.endGameMinutes) > Number(wedding.startGameMinutes);
+      return hasMinuteWindow
+        ? getWeddingRentalPhase(state.gameMinutes, wedding.startGameMinutes, wedding.endGameMinutes)
+        : (state.day >= wedding.startDay && state.day < wedding.endDay ? 'active' : 'idle');
+    }
+
+    function isWeddingRentalActive(wedding) {
+      return getWeddingPhaseForState(wedding) === 'active';
+    }
+
+    function removeWeddingCrew() {
+      state.npcs.filter((npc) => npc.isWeddingCrew).forEach(removeNpcCleanly);
+    }
+
+    function syncWeddingCrew(eventId) {
+      const spots = [
+        [-3.6, 3.0], [3.6, 3.0], [8.0, 1.55]
+      ];
+      const current = state.npcs.filter((npc) => npc.isWeddingCrew);
+      if (current.length === spots.length && current.every((npc) => npc.weddingEventId === eventId)) return;
+      removeWeddingCrew();
+      spots.forEach(([ox, oz], index) => {
+        const crew = createRealisticHuman({
+          name: `Kru Tenda ${index + 1}`,
+          role: 'Kru Tenda & Panggung',
+          job: 'Memasang tenda & panggung dangdut',
+          gender: 'M',
+          shirt: index === 2 ? '#7c3aed' : '#ea580c',
+          skin: ['#d9a47c', '#c89068', '#e7b892'][index % 3],
+          cap: true,
+          capColor: index === 2 ? 0x1e1b4b : 0xfacc15,
+          activity: 'work'
+        });
+        crew.isWeddingCrew = true;
+        crew.weddingEventId = eventId;
+        crew.mesh.position.set(WEDDING_PARKING_CENTER.x + ox, 0.08, WEDDING_PARKING_CENTER.z + oz);
+        crew.mesh.rotation.y = index === 2 ? Math.PI : (index === 0 ? 0.6 : -0.6);
+        scene.add(crew.mesh);
+        state.npcs.push(crew);
+      });
+    }
+
     function syncWeddingTent() {
       const wedding = state.randomEvents?.wedding;
-      if (wedding?.status === 'active' && state.day >= wedding.startDay && state.day < wedding.endDay) {
-        createWeddingTentMesh();
+      const phase = getWeddingPhaseForState(wedding);
+      if (phase === 'setup') {
+        const tent = createWeddingTentMesh();
+        const progress = getWeddingSetupProgress(state.gameMinutes, wedding.startGameMinutes);
+        applyWeddingSetupProgress(tent, progress, 'setup');
+        if (state.npcs.some((npc) => npc.isWeddingGuest)) removeWeddingGuests();
+        syncWeddingCrew(wedding.id);
+        const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
+        addChatMessage(
+          chat,
+          wedding.renterName || 'Penyewa Hajatan',
+          'Assalamu\'alaikum Pak/Bu, tim kami mulai memasang tenda & panggung dangdut pukul 06.00. Acara dimulai tepat pukul 07.00.',
+          'them',
+          `${wedding.id}:setup`
+        );
+      } else if (phase === 'active') {
+        const tent = createWeddingTentMesh();
+        applyWeddingSetupProgress(tent, 1, 'active');
+        if (state.npcs.some((npc) => npc.isWeddingCrew)) removeWeddingCrew();
         syncWeddingGuests(wedding.id);
       } else {
-        removeWeddingTentMesh();
-        removeWeddingGuests();
+        if (state.weddingTentMesh) removeWeddingTentMesh();
+        if (state.npcs.some((npc) => npc.isWeddingCrew)) removeWeddingCrew();
+        if (state.npcs.some((npc) => npc.isWeddingGuest)) removeWeddingGuests();
       }
+    }
+
+    function finishWeddingRental(wedding, day = state.day) {
+      if (!wedding || wedding.status !== 'active') return false;
+      wedding.status = 'complete';
+      removeWeddingTentMesh();
+      removeWeddingCrew();
+      removeWeddingGuests();
+      const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`);
+      addChatMessage(chat, wedding.renterName || 'Penyewa Hajatan', 'Acara sudah selesai. Halaman parkir sudah kami bersihkan dan kosongkan. Terima kasih, Pak/Bu.');
+      wedding.nextCheckDay = getNextLandRentalOfferDay(day);
+      return true;
+    }
+
+    function updateWeddingRentalClock({ persist = true } = {}) {
+      const wedding = state.randomEvents?.wedding;
+      if (wedding?.status === 'active'
+        && Number(wedding.endGameMinutes) > Number(wedding.startGameMinutes)
+        && state.gameMinutes >= Number(wedding.endGameMinutes)) {
+        finishWeddingRental(wedding, state.day);
+        if (persist) {
+          updateHUD();
+          renderPhoneIfOpen();
+          scheduleAutoSave();
+        }
+      }
+      syncWeddingTent();
     }
 
     function removeWeddingGuests() {
@@ -2503,7 +2957,8 @@
       const guestPositions = [
         [-4.0, -2.25], [-4.0, -1.10], [-4.0, 0.05], [-4.0, 1.20], [-4.0, 2.30],
         [4.0, -2.25], [4.0, -1.10], [4.0, 0.05], [4.0, 1.20], [4.0, 2.30],
-        [-3.45, 2.45], [-2.20, 2.45], [-1.0, 2.45], [1.0, 2.45], [2.20, 2.45], [3.45, 2.45]
+        [-3.45, 2.45], [-2.20, 2.45], [-1.0, 2.45], [1.0, 2.45], [2.20, 2.45], [3.45, 2.45],
+        [6.6, 2.25], [7.55, 2.35], [8.55, 2.35], [9.45, 2.20]
       ];
       const currentGuests = state.npcs.filter((npc) => npc.isWeddingGuest);
       if (currentGuests.length === guestPositions.length && currentGuests.every((npc) => npc.weddingEventId === eventId)) return;
@@ -2600,7 +3055,9 @@
         offerDay: state.day,
         expiresDay: state.day + 2,
         startDay: 0,
-        endDay: 0
+        endDay: 0,
+        startGameMinutes: 0,
+        endGameMinutes: 0
       });
       wedding.nextCheckDay = getNextLandRentalOfferDay(state.day);
       const chat = ensureRandomEventChat('wedding-rental', `${renterName} · Sewa Hajatan`);
@@ -2623,14 +3080,17 @@
       chat.priority = false;
       if (choice === 'accept') {
         wedding.status = 'active';
-        wedding.startDay = state.day;
-        wedding.endDay = state.day + 2;
+        const rentalWindow = getWeddingRentalWindow(state.gameMinutes, 2);
+        wedding.startGameMinutes = rentalWindow.startGameMinutes;
+        wedding.endGameMinutes = rentalWindow.endGameMinutes;
+        wedding.startDay = getGameDay(wedding.startGameMinutes);
+        wedding.endDay = getGameDay(wedding.endGameMinutes);
         addChatMessage(chat, 'Juragan', 'Baik, halaman parkir bisa disewa untuk hajatan dengan biaya Rp 20.000.000.', 'me');
         recordTransaction(20_000_000, 'Sewa halaman parkir untuk hajatan pernikahan', 'income', 'rev');
         addChatMessage(chat, wedding.renterName, 'Alhamdulillah, terima kasih banyak, Pak/Bu. Kami akan menjaga kebersihan dan mengembalikan halaman setelah acara.');
         syncWeddingTent();
         audio.cash();
-        showToast('Sewa hajatan diterima: Rp 20.000.000 masuk ke KosBank.', 'success');
+        showToast(`Sewa hajatan diterima: Rp 20.000.000 masuk. Tenda & panggung dangdut mulai dipasang ${wedding.startDay > state.day ? 'besok ' : ''}pukul 06.00 (acara 07.00).`, 'success');
       } else {
         wedding.status = 'declined';
         wedding.nextCheckDay = getNextLandRentalOfferDay(state.day);
@@ -2761,11 +3221,10 @@
       const day = Math.max(1, Math.floor(Number(state.day) || 1));
       let changed = false;
       const wedding = events.wedding;
-      if (wedding.status === 'active' && day >= wedding.endDay) {
-        wedding.status = 'complete';
-        removeWeddingTentMesh();
-        addChatMessage(ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} · Sewa Hajatan`), wedding.renterName || 'Penyewa Hajatan', 'Acara sudah selesai. Halaman parkir sudah kami bersihkan dan kosongkan. Terima kasih, Pak/Bu.');
-        wedding.nextCheckDay = getNextLandRentalOfferDay(day);
+      const hasWeddingMinuteWindow = Number(wedding.endGameMinutes) > Number(wedding.startGameMinutes);
+      if (wedding.status === 'active'
+        && (hasWeddingMinuteWindow ? state.gameMinutes >= Number(wedding.endGameMinutes) : day >= wedding.endDay)) {
+        finishWeddingRental(wedding, day);
         changed = true;
       } else if (wedding.status === 'offered' && day > wedding.expiresDay) {
         wedding.status = 'expired';
@@ -2821,13 +3280,23 @@
       } else if (preman.status === 'idle' && day >= preman.nextCheckDay) {
         preman.nextCheckDay = day + Math.floor(rand(5, 10));
         if (Math.random() < 0.24) {
-          preman.status = 'offered';
-          preman.id = `preman-${day}-${Math.floor(Math.random() * 1_000_000)}`;
-          preman.name = pick(['Preman Kampung', 'Ormas Setempat', 'Perwakilan Keamanan']);
-          preman.demandDay = day;
-          preman.punishDay = 0;
-          preman.resumeSpeed = state.timeSpeed > 0 ? state.timeSpeed : 10;
-          showPremanDemandModal();
+          if (Math.random() < getPremanBlockChance()) {
+            state.reputation = Math.min(5.0, +(state.reputation + 0.03).toFixed(2));
+            addSecurityReportMessage(
+              state.securityNpc?.name || 'Pos Security',
+              `Preman / ormas sempat datang meminta uang keamanan, tetapi mundur melihat Pos Security Level ${state.securityLevel}${state.securityHired ? ' dan petugas berjaga' : ''}.`,
+              `preman-blocked:${day}`
+            );
+            showToast(`🛡️ Pos Security Lv ${state.securityLevel} berhasil menangkal preman!`, 'success');
+          } else {
+            preman.status = 'offered';
+            preman.id = `preman-${day}-${Math.floor(Math.random() * 1_000_000)}`;
+            preman.name = pick(['Preman Kampung', 'Ormas Setempat', 'Perwakilan Keamanan']);
+            preman.demandDay = day;
+            preman.punishDay = 0;
+            preman.resumeSpeed = state.timeSpeed > 0 ? state.timeSpeed : 10;
+            showPremanDemandModal();
+          }
         }
         changed = true;
       } else if (preman.status === 'offered') {
@@ -3225,9 +3694,9 @@
         state.simSeconds >= (r.guestCooldownUntilSec || 0)
       );
       if (candidates.length === 0) return;
-      const blockedChance = Math.min(0.75, state.securityLevel * 0.12 + (state.securityHired ? 0.12 : 0) + state.portalLevel * 0.10);
+      const blockedChance = getGuestBlockChance();
       if (Math.random() < blockedChance) {
-        showToast('🛡️ Pos Security mencegah tamu tak terdaftar.', 'success');
+        showToast(`🛡️ Pos Security Lv ${state.securityLevel} mencegah tamu tak terdaftar.`, 'success');
         return;
       }
       const prefer = candidates.filter((r) => r.tenant.habit?.id === 'pasangan');
@@ -3298,10 +3767,6 @@
     function cancelActiveFoodDelivery() {
       const delivery = state.activeFoodDelivery;
       if (!delivery) return;
-      const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
-      if (courierChat) {
-        addChatMessage(courierChat, delivery.courierName || courierChat.name, 'Pengantaran dibatalkan karena penerima tidak lagi berada di kos.', 'them', `${delivery.orderId}:cancelled`);
-      }
       removeFoodParcel(delivery);
       if (delivery.courierNpc) removeNpcCleanly(delivery.courierNpc);
       state.activeFoodDelivery = null;
@@ -3357,7 +3822,6 @@
         tenantId: tenant.id,
         tenantName: tenant.name,
         courierName: courier.name,
-        courierChatId: `ojol-${orderId}`,
         foodName,
         pickupMethod: state.securityLevel === 0 ? 'meet-at-foundation' : 'meet-at-post',
         phase: 'courier',
@@ -3366,9 +3830,6 @@
         packageMesh: null
       };
       ensurePrivateChat(tenant);
-      const courierChat = ensureRandomEventChat(`ojol-${orderId}`, `${courier.name} · Kurir Ojol`, 'services');
-      courierChat.contactId = courier.id;
-      addChatMessage(courierChat, courier.name, `Saya ditugaskan mengantar ${foodName} untuk ${tenant.name} (${room.label}). Saya berangkat ke Pos Security.`, 'them', `${orderId}:driver-assigned`);
       showToast(`🍜 ${tenant.name} (${room.label}) memesan ${foodName} lewat ojek online.`, 'info');
     }
 
@@ -3377,6 +3838,7 @@
         finishFoodCourierDeparture(courier);
         return;
       }
+      const mover = courier.motoGroup.position;
       if (courier.deliveryPhase === 'dropping') {
         courier.routineTimer -= dt;
         animateHuman(courier, dt);
@@ -3388,11 +3850,27 @@
           // daftar NPC dan terlihat menumpuk setelah transaksi pengantaran selesai.
           const departureRoute = buildOjolDepartureRoute(courier.deliveryRoute);
           courier.walkQueue = departureRoute.map((point) => new THREE.Vector3(point.x, 0.05, point.z));
+          courier.npcObstacleDetour = null;
+          courier.pathBlockedTime = 0;
+          courier.leavingStuckTime = 0;
+          courier.portalWaitTime = 0;
+          if (courier.walkQueue.length === 0) {
+            finishFoodCourierDeparture(courier);
+            return;
+          }
+          // Selaraskan posisi tepat di titik drop-off dan arahkan motor ke jalur keluar
+          // agar putaran 180° di tempat tidak menyapu kotak kolisi pagar / pilar gerbang.
+          const dropPoint = getFoodDeliveryBoundaryPoint(0.05);
+          if (Math.hypot(mover.x - dropPoint.x, mover.z - dropPoint.z) < 0.65) {
+            mover.x = dropPoint.x;
+            mover.z = dropPoint.z;
+          }
+          const firstExit = courier.walkQueue[0];
+          courier.motoGroup.rotation.y = Math.atan2(firstExit.x - mover.x, firstExit.z - mover.z);
         }
         return;
       }
 
-      const mover = courier.motoGroup.position;
       if (courier.walkQueue.length === 0) {
         if (courier.deliveryPhase === 'arriving') {
           const delivery = state.activeFoodDelivery;
@@ -3400,6 +3878,9 @@
             removeNpcCleanly(courier);
             return;
           }
+          const dropPoint = getFoodDeliveryBoundaryPoint(0.05);
+          mover.x = dropPoint.x;
+          mover.z = dropPoint.z;
           delivery.phase = 'waiting';
           delivery.pickupDelay = 5;
           delivery.packageMesh = createFoodParcelMesh(getFoodDeliveryBoundaryPoint(0.25));
@@ -3414,8 +3895,6 @@
             `${delivery.orderId}:security-announced`
           );
           const room = state.rooms.find((candidate) => candidate.label === delivery.roomLabel);
-          const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
-          if (courierChat) addChatMessage(courierChat, delivery.courierName, `Saya sudah sampai di Pos Security dan menitipkan ${delivery.foodName} untuk ${delivery.tenantName}.`, 'them', `${delivery.orderId}:dropped-at-security`);
           if (room?.tenant?.id === delivery.tenantId) {
             addGroupMessage(room.tenant.name, `Makasih infonya, Pak. Saya segera turun mengambil ${delivery.foodName} di Pos Security.`, 'them', `${delivery.orderId}:tenant-acknowledged`);
           }
@@ -3430,16 +3909,41 @@
       const dx = target.x - mover.x, dz = target.z - mover.z;
       const dist = Math.hypot(dx, dz);
       if (shouldYieldForPortal(courier, mover, target)) {
-        mover.rotation.y = Math.atan2(dx, dz);
+        courier.motoGroup.rotation.y = Math.atan2(dx, dz);
+        courier.portalWaitTime = (courier.portalWaitTime || 0) + dt;
         courier.currentActivityLabel = 'Menunggu portal untuk mengantar pesanan 🚧';
         courier.activity = 'ride';
         animateHuman(courier, dt);
         return;
       }
+      courier.portalWaitTime = 0;
       if (dist < 0.3) {
         courier.walkQueue.shift();
+        courier.leavingStuckTime = 0;
       } else {
+        const prevX = mover.x, prevZ = mover.z;
         moveNpcTowardPoint(courier, target, dt, courier.speed, null, courier.motoGroup);
+        if (courier.deliveryPhase === 'leaving') {
+          const moved = Math.hypot(mover.x - prevX, mover.z - prevZ);
+          if (moved < 0.02) {
+            courier.leavingStuckTime = (courier.leavingStuckTime || 0) + dt;
+            if (courier.leavingStuckTime >= 1.5) {
+              if (mover.z >= PORTAL_Z + 1.2) {
+                finishFoodCourierDeparture(courier);
+                return;
+              }
+              courier.motoGroup.rotation.y = Math.atan2(dx, dz);
+              mover.x = target.x;
+              mover.z = target.z;
+              courier.walkQueue.shift();
+              courier.npcObstacleDetour = null;
+              courier.pathBlockedTime = 0;
+              courier.leavingStuckTime = 0;
+            }
+          } else {
+            courier.leavingStuckTime = 0;
+          }
+        }
       }
       if (courier.deliveryPhase === 'arriving') courier.currentActivityLabel = 'Mengantar pesanan ke Pos Security 🛵';
       courier.activity = 'ride';
@@ -3515,8 +4019,6 @@
           tenant.routineTimer = 0;
           tenant.currentActivityLabel = 'Kembali ke kamar membawa pesanan 🍜';
           if (delivery?.tenantId === tenant.id) {
-            const courierChat = state.chats.find((chat) => chat.id === delivery.courierChatId);
-            if (courierChat) addChatMessage(courierChat, delivery.courierName, `Penerima sudah mengambil ${foodName} dari Pos Security. Pengantaran selesai.`, 'them', `${delivery.orderId}:completed`);
             delivery.tenantCollected = true;
             delivery.phase = 'tenant_complete';
             finishFoodDeliveryIfResolved(delivery);
@@ -3677,14 +4179,15 @@
             thief.stolenPhase = 'escape';
             state.theftCount += 1;
             const victim = rm.tenant?.name || `Kamar ${rm.label}`;
+            const compensationAmount = getTheftCompensationAmount();
             rm.motorTheftPending = Boolean(rm.tenant);
-            rm.motorTheftCompensation = rm.motorTheftPending ? MOTOR_THEFT_COMPENSATION : 0;
+            rm.motorTheftCompensation = rm.motorTheftPending ? compensationAmount : 0;
             const report = state.securityLevel > 0
-              ? `Laporan keamanan: motor ${victim} di kamar ${rm.label} dibawa kabur pelaku. Mohon cek dan catat kehilangan ini.`
+              ? `Laporan keamanan: motor ${victim} di kamar ${rm.label} dibawa kabur pelaku. Mohon cek dan catat kehilangan ini.${compensationAmount < MOTOR_THEFT_COMPENSATION ? ` Bukti CCTV menekan estimasi ganti rugi menjadi Rp ${fmtRp(compensationAmount)}.` : ''}`
               : `Laporan motor hilang: motor penghuni ${victim} (${rm.label}) dibawa kabur maling. Bangun Pos Security dan rekrut satpam agar risiko pencurian berkurang.`;
             addSecurityReportMessage(state.securityNpc?.name || 'Pak Slamet (Penjaga)', report, `theft:${state.day}:${rm.label}:stolen:${state.theftCount}`);
             if (rm.tenant) {
-              addPrivateMessage(rm.tenant, `Pak/Bu Juragan, motor saya hilang dicuri 😭 Mohon ganti rugi Rp ${fmtRp(MOTOR_THEFT_COMPENSATION)}. Saya akan menunggu keputusan Bapak/Ibu di Wassap.`);
+              addPrivateMessage(rm.tenant, `Pak/Bu Juragan, motor saya hilang dicuri 😭 Mohon ganti rugi Rp ${fmtRp(compensationAmount)}. Saya akan menunggu keputusan Bapak/Ibu di Wassap.`);
             }
             showToast(`🚨 Motor ${victim} (${rm.label}) hilang dicuri maling!`, 'danger');
             audio.warn();
@@ -3692,6 +4195,11 @@
           } else {
             removeNpcCleanly(thief);
             state.activeThief = null;
+            if (state.securityNpc) {
+              state.securityNpc.securityChaseRouteId = null;
+              state.securityNpc.securityChaseRoute = [];
+              state.securityNpc.securityChaseRouteIndex = 0;
+            }
           }
         }
       } else if (thief.stolenPhase === 'escape') {
@@ -3708,6 +4216,11 @@
         } else {
           removeNpcCleanly(thief);
           state.activeThief = null;
+          if (state.securityNpc) {
+            state.securityNpc.securityChaseRouteId = null;
+            state.securityNpc.securityChaseRoute = [];
+            state.securityNpc.securityChaseRouteIndex = 0;
+          }
         }
       }
     }

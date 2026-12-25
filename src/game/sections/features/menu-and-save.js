@@ -283,23 +283,51 @@
     function migrateSettings() {
       state.settings.defaultSpeed = 10;
       state.settings.speedPresetVersion = 3;
+      if (state.settings.gfxPresetVersion !== 2) {
+        state.settings.graphicsQuality = 'ultra';
+        state.settings.gfxPresetVersion = 2;
+      }
       state.settings.ambienceOn = state.settings.ambienceOn !== false;
       delete state.settings.musicOn;
     }
 
     function applyGraphicsQuality(q) {
-      const level = q || state.settings.graphicsQuality || 'med';
-      if (level === 'low') {
-        renderer.setPixelRatio(1);
-        sunLight.shadow.mapSize.set(1024, 1024);
-      } else if (level === 'high') {
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        sunLight.shadow.mapSize.set(2048, 2048);
-      } else {
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-        sunLight.shadow.mapSize.set(2048, 2048);
+      const level = q || state.settings.graphicsQuality || 'ultra';
+      const maxTextureSize = renderer.capabilities?.maxTextureSize || 2048;
+      const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 4);
+      const targetShadowSize = level === 'ultra'
+        ? Math.min(maxTextureSize, 4096)
+        : level === 'low'
+          ? 1024
+          : Math.min(maxTextureSize, 2048);
+      const targetPixelRatio = level === 'low'
+        ? 1
+        : level === 'med'
+          ? Math.min(window.devicePixelRatio || 1, 1.5)
+          : Math.min(window.devicePixelRatio || 1, 2);
+      const pixelRatioChanged = Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001;
+      if (pixelRatioChanged) renderer.setPixelRatio(targetPixelRatio);
+      if (sunLight.shadow.mapSize.x !== targetShadowSize || sunLight.shadow.mapSize.y !== targetShadowSize) {
+        sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+        if (sunLight.shadow.map) {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+        renderer.shadowMap.needsUpdate = true;
       }
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      const targetAniso = level === 'low' ? Math.min(2, maxAniso) : level === 'med' ? Math.min(8, maxAniso) : maxAniso;
+      if (typeof ULTRA_TEX_LIST !== 'undefined') {
+        for (const tex of ULTRA_TEX_LIST) {
+          if (tex && tex.anisotropy !== targetAniso) {
+            tex.anisotropy = targetAniso;
+            tex.needsUpdate = true;
+          }
+        }
+      }
+      const canvasSize = renderer.getSize(new THREE.Vector2());
+      if (pixelRatioChanged || canvasSize.x !== window.innerWidth || canvasSize.y !== window.innerHeight) {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
     }
 
     function syncRoofEyeButton() {
@@ -357,7 +385,7 @@
       const rSel = document.getElementById('set-roof-select');
       if (rSel) rSel.value = s.roofMode || 'auto';
       const gSel = document.getElementById('set-gfx-select');
-      if (gSel) gSel.value = s.graphicsQuality || 'med';
+      if (gSel) gSel.value = s.graphicsQuality || 'ultra';
 
       state.roofMode = s.roofMode || 'auto';
       if (state.roofMode !== 'hide') state.roofModeBeforeEye = state.roofMode;
@@ -729,6 +757,7 @@
       state.gameMinutes = targetGameMinutes;
       state.day = getGameDay(targetGameMinutes);
       state.dayOfMonth = ((state.day - 1) % DAYS_PER_MONTH) + 1;
+      updateWeddingRentalClock({ persist: false });
       state.lightingTime = getDayMinutes(targetGameMinutes) / 60;
       updateWeather(0);
       updateLighting(state.lightingTime, 0);
@@ -1245,7 +1274,7 @@
                 grp.contactId = 'group';
                 grp.priority = Boolean(sc.priority);
               }
-            } else if (typeof sc.id === 'string' && Array.isArray(sc.messages)) {
+            } else if (typeof sc.id === 'string' && !sc.id.startsWith('ojol-') && Array.isArray(sc.messages)) {
               const existing = state.chats.find((c) => c.id === sc.id);
               if (existing) {
                 existing.messages = sc.messages;

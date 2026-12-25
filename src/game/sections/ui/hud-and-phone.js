@@ -10,11 +10,19 @@
       const phoneInputFocused = state.phoneOpen && phoneShell?.contains(activeElement)
         && (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement);
       if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
+      const debtSummaryEl = document.getElementById('hud-debt-summary');
+      const collectAllRentEl = document.getElementById('hud-collect-all-rent');
+      if (debtSummaryEl && collectAllRentEl && topEl && !topEl.classList.contains('hidden')) {
+        const debtRect = debtSummaryEl.getBoundingClientRect();
+        if (debtRect.height > 0) {
+          collectAllRentEl.style.top = `${Math.ceil(debtSummaryEl.offsetTop + debtRect.height + 6)}px`;
+        }
+      }
       const topH = topEl && !topEl.classList.contains('hidden')
         ? Math.ceil(Math.max(
           topEl.getBoundingClientRect().bottom,
-          document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
-          document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
+          debtSummaryEl?.getBoundingClientRect().bottom || 0,
+          collectAllRentEl?.getBoundingClientRect().bottom || 0
         ) + 8)
         : 76;
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
@@ -22,6 +30,15 @@
       const botSafe = Math.max(54, Math.min(200, botH));
       document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
       document.documentElement.style.setProperty('--hud-bottom-safe', `${botSafe}px`);
+      const constructionHud = document.getElementById('construction-hud');
+      const toastContainer = document.getElementById('toast-container');
+      const walkHint = document.getElementById('walk-hint');
+      const constructionBottom = constructionHud && !constructionHud.classList.contains('hidden')
+        ? Math.ceil(constructionHud.getBoundingClientRect().bottom)
+        : 0;
+      const floatingTop = constructionBottom > 0 ? `${constructionBottom + 6}px` : '';
+      if (toastContainer) toastContainer.style.top = floatingTop;
+      if (walkHint) walkHint.style.top = floatingTop;
 
       const availH = Math.max(120, viewportHeight - topSafe - botSafe - 12);
       const ph = phoneShell;
@@ -48,10 +65,12 @@
           hud.classList.add('hidden');
           hud.replaceChildren();
           hud.dataset.signature = '';
+          syncHudSafeBounds();
         }
         return;
       }
 
+      const wasHidden = hud.classList.contains('hidden');
       const signature = activeBlocks
         .map((block) => `${block.id}:${block.buildRoomCount}:${formatConstructionTime(block.buildLeft)}`)
         .join('|');
@@ -80,6 +99,7 @@
             </div>
           </div>`;
       }).join('');
+      if (wasHidden) syncHudSafeBounds();
     }
 
     function updateHUD() {
@@ -126,9 +146,12 @@
       const collectAllRentButton = document.getElementById('hud-collect-all-rent');
       const pendingRentCount = state.pendingRentBills.length;
       const pendingRentTotal = getPendingRentTotal();
+      let safeBoundsDirty = false;
       if (collectAllRentButton) {
+        const wasHidden = collectAllRentButton.classList.contains('hidden');
         collectAllRentButton.classList.toggle('hidden', pendingRentCount === 0);
         collectAllRentButton.disabled = pendingRentCount === 0;
+        safeBoundsDirty = wasHidden !== (pendingRentCount === 0);
         collectAllRentButton.setAttribute(
           'aria-label',
           `Kolek semua ${pendingRentCount} tagihan kos, total Rp ${fmtRp(pendingRentTotal)}`
@@ -143,12 +166,6 @@
       const cEl = document.getElementById('hud-clock');
       const clockStr = fmtDayClock(state.gameMinutes);
       if (cEl) cEl.textContent = clockStr;
-      const weatherEl = document.getElementById('hud-weather');
-      if (weatherEl) {
-        const profile = RAIN_WEATHER_PROFILES.find((candidate) => candidate.id === state.weather.rainType);
-        weatherEl.textContent = state.weather.raining ? `🌧️ ${profile?.label || 'Hujan'}` : '';
-        weatherEl.classList.toggle('hidden', !state.weather.raining);
-      }
       const phClock = document.getElementById('ph-status-time');
       if (phClock) phClock.textContent = `H${state.day} • ${clockStr}`;
       const bar = document.getElementById('hud-sec-bar');
@@ -174,6 +191,7 @@
             : 'w-1.5 h-1.5 rounded-full bg-amber-400';
       });
       updateConstructionHUD();
+      if (safeBoundsDirty) syncHudSafeBounds();
     }
 
     function updateBadge() {
@@ -189,8 +207,9 @@
       if (!room?.tenant) return 0;
       const assetPoints = Object.entries({ kasur: 8, meja: 4, ac: 10, tv: 4, wifi: 8, kompor: 6 })
         .reduce((sum, [key, points]) => sum + (room.upgrades?.[key] ? points : 0), 0);
-      const securityLevel = Math.max(0, Math.min(3, Number(state.securityLevel) || 0));
-      const securityPoints = [0, 8, 13, 17][securityLevel] + (state.securityHired ? 5 : 0) + (state.portalLevel > 0 ? 2 : 0);
+      const securityPoints = typeof getSecurityComfortBonus === 'function'
+        ? getSecurityComfortBonus()
+        : [0, 8, 15, 22][Math.max(0, Math.min(3, Number(state.securityLevel) || 0))] + (state.securityHired ? 6 : 0) + (state.portalLevel > 0 ? 3 : 0);
       const block = state.blocks.find((item) => item.id === room.blockId);
       const cleanlinessPoints = Math.max(0, 10 - (room.trashPiles?.length || 0) * 4) + (block?.trashCenterPurchased ? 3 : 0);
       const privacyPoints = room.guestViolation ? 0 : 10;
@@ -206,7 +225,9 @@
         .reduce((sum, [key, bonus]) => sum + (room.upgrades?.[key] ? bonus : 0), 0);
       const trashPenalty = Math.min(30, (room.trashPiles?.length || 0) * 10);
       const issuePenalty = (room.guestViolation ? 18 : 0) + (tenant.rentArrears > 0 ? 10 : 0);
-      const securityBonus = state.securityHired ? 4 : state.securityLevel > 0 ? 2 : 0;
+      const securityBonus = typeof getSecuritySatisfactionBonus === 'function'
+        ? getSecuritySatisfactionBonus()
+        : (state.securityHired ? 4 : state.securityLevel > 0 ? 2 : 0);
       return Math.max(0, Math.min(100, Math.round(base + upgradeBonus + securityBonus - trashPenalty - issuePenalty)));
     }
 

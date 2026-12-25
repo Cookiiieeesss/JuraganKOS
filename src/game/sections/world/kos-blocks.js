@@ -10,53 +10,286 @@
       const centerOffsetX = firstRoomIndex * ROOM_WIDTH / 2;
       grp.position.set(blockDef.xCenter + centerOffsetX, 0, blockDef.zCenter);
 
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.24, d + 1.4), MAT.concrete);
-      slab.position.set(0, 0.12, 0.65); slab.receiveShadow = true; grp.add(slab);
-      const backBrick = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.22), MAT.brick));
-      backBrick.position.set(0, 0.72, -d / 2 + 0.12); backBrick.castShadow = true; grp.add(backBrick);
-      const backLeft = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.85, 0.20), MAT.wall));
-      backLeft.position.set(-w * 0.27, 0.62, -d / 2 + 0.12); grp.add(backLeft);
+      // Pola selang-seling (checkerboard): B & E setengah jadi, C & D baru mulai pondasi.
+      const isHalfBuilt = blockDef.id === 'B' || blockDef.id === 'E';
+      const useHebel = blockDef.id === 'E';
+      const masonryMat = useHebel ? (MAT.hebel || MAT.concrete) : MAT.brick;
+      const mortarMat = MAT.concrete;
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd2bf93, roughness: 0.96 });
+      const gravMat = new THREE.MeshStandardMaterial({ color: 0x6f7580, roughness: 0.96 });
+      const plankMat = new THREE.MeshStandardMaterial({ color: 0x9a6d3a, roughness: 0.88 });
+      const stringMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const cementBagMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.95 });
+      const cementInkMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.9 });
+      const mixerOrangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.48, metalness: 0.35 });
 
-      for (let i = 0; i <= remainingRoomCount; i++) {
-        const cx = -w / 2 + i * ROOM_WIDTH;
-        [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
-          const facesCenterGap = (blockDef.id === 'B' && i === remainingRoomCount)
-            || (blockDef.id === 'D' && i === 0);
-          if (facesCenterGap && cz > 0) return;
-          const col = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.24), MAT.concrete));
-          col.position.set(cx, 0.92, cz); col.castShadow = true; grp.add(col);
-          for (let r = 0; r < 2; r++) {
-            const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 5), MAT.rebar);
-            rb.position.set(cx + (r - 0.5) * 0.09, 2.02, cz); grp.add(rb);
+      const addRebarCage = (cx, cz, baseY, height, count = 4, addStirrups = true) => {
+        const offsets = count === 4 ? [[-0.06, -0.06], [0.06, -0.06], [0.06, 0.06], [-0.06, 0.06]] : [[-0.05, 0], [0.05, 0]];
+        offsets.forEach(([ox, oz]) => {
+          const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, height, 6), MAT.rebar);
+          rb.position.set(cx + ox, baseY + height / 2, cz + oz);
+          rb.castShadow = true;
+          grp.add(rb);
+        });
+        if (addStirrups) {
+          for (let sy = baseY + 0.16; sy < baseY + height - 0.08; sy += 0.24) {
+            const ring = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.15), MAT.rebar);
+            ring.position.set(cx, sy, cz);
+            grp.add(ring);
+          }
+        }
+      };
+
+      const addBrickPallet = (x, y, z, mat = MAT.brick) => {
+        const pallet = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.56), plankMat);
+        pallet.position.set(x, y + 0.03, z); grp.add(pallet);
+        const stack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.48), mat);
+        stack.position.set(x, y + 0.28, z); stack.castShadow = true; grp.add(stack);
+      };
+
+      const addCementBags = (x, y, z) => {
+        for (let b = 0; b < 3; b++) {
+          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.26), b % 2 ? cementBagMat : mortarMat);
+          bag.position.set(x + (b % 2) * 0.04, y + 0.055 + b * 0.11, z);
+          bag.rotation.y = (b - 1) * 0.12;
+          bag.castShadow = true;
+          grp.add(bag);
+        }
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.03, 0.12), cementInkMat);
+        stripe.position.set(x, y + 0.34, z); grp.add(stripe);
+      };
+
+      const addWheelbarrow = (x, y, z, rotY = 0.4) => {
+        const wb = new THREE.Group();
+        const tub = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.38), MAT.steel);
+        tub.position.set(0, 0.34, 0); tub.castShadow = true; wb.add(tub);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 }));
+        wheel.rotation.x = Math.PI / 2; wheel.position.set(0.32, 0.14, 0); wb.add(wheel);
+        [-0.14, 0.14].forEach((hz) => {
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.035, 0.035), MAT.rebar);
+          handle.position.set(-0.34, 0.34, hz); wb.add(handle);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.03), MAT.steel);
+          leg.position.set(-0.18, 0.11, hz); wb.add(leg);
+        });
+        wb.position.set(x, y, z); wb.rotation.y = rotY;
+        grp.add(wb);
+      };
+
+      if (isHalfBuilt) {
+        // ========== BANGUNAN SETENGAH JADI (dinding naik bertahap, kolom tinggi, bekisting & perancah) ==========
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.42, 0.30, d + 1.55), MAT.stone);
+        slab.position.set(0, 0.15, 0.65); slab.receiveShadow = true; slab.castShadow = true; grp.add(slab);
+        const floorBed = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.06, d + 0.1), mortarMat);
+        floorBed.position.set(0, 0.32, 0); floorBed.receiveShadow = true; grp.add(floorBed);
+
+        // Dinding belakang bertingkat (sebagian tinggi penuh, sebagian masih pasangan bata/hebel bertangga)
+        for (let i = 0; i < remainingRoomCount; i++) {
+          const rx = (i - (remainingRoomCount - 1) / 2) * ROOM_WIDTH;
+          const backH = useHebel ? [2.65, 2.30, 1.95, 2.45][i % 4] : [2.45, 2.05, 1.68, 2.25][i % 4];
+          const bw = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH - 0.12, backH, 0.18), masonryMat));
+          bw.position.set(rx, 0.30 + backH / 2, -d / 2 + 0.10); bw.castShadow = true; bw.receiveShadow = true; grp.add(bw);
+          // Sebagian area sudah diplester / acian abu-abu
+          if (i % 2 === (useHebel ? 0 : 1)) {
+            const plasterH = Math.max(0.8, backH - 0.45);
+            const plaster = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH * 0.55, plasterH, 0.21), useHebel ? MAT.wall : mortarMat);
+            plaster.position.set(rx - 0.45, 0.30 + plasterH / 2, -d / 2 + 0.10); grp.add(plaster);
+          }
+          // Sekat dalam antar kamar (tinggi bertahap)
+          if (i < remainingRoomCount - 1) {
+            const partH = [2.20, 1.72, 1.38][i % 3];
+            const part = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.16, partH, d - 0.4), masonryMat));
+            part.position.set(rx + ROOM_WIDTH / 2, 0.30 + partH / 2, -0.05); part.castShadow = true; grp.add(part);
+          }
+          // Dinding depan dengan bukaan pintu & jendela yang masih mentah + balok lintel
+          const frontZ = d / 2 - 0.10;
+          const fLeftH = i === remainingRoomCount - 1 ? 1.15 : 2.15;
+          const fLeft = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.92, fLeftH, 0.16), masonryMat));
+          fLeft.position.set(rx - 1.42, 0.30 + fLeftH / 2, frontZ); fLeft.castShadow = true; grp.add(fLeft);
+          const fMidH = i % 2 === 0 ? 1.85 : 1.05;
+          const fMid = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.46, fMidH, 0.16), masonryMat));
+          fMid.position.set(rx + 0.08, 0.30 + fMidH / 2, frontZ); fMid.castShadow = true; grp.add(fMid);
+          const fWinBot = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.92, 0.16), masonryMat));
+          fWinBot.position.set(rx + 0.90, 0.76, frontZ); fWinBot.castShadow = true; grp.add(fWinBot);
+          const fRightH = i === 0 ? 2.30 : 1.45;
+          const fRight = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.42, fRightH, 0.16), masonryMat));
+          fRight.position.set(rx + 1.67, 0.30 + fRightH / 2, frontZ); fRight.castShadow = true; grp.add(fRight);
+          if (i % 2 === 0) {
+            // Lintel beton/kayu di atas bukaan pintu & jendela
+            const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.20), mortarMat);
+            lintel.position.set(rx - 0.55, 2.36, frontZ); lintel.castShadow = true; grp.add(lintel);
+          }
+          // Step susunan bata belum rata di bagian atas
+          const stepBrick = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH * 0.42, 0.34, 0.18), masonryMat);
+          stepBrick.position.set(rx + 0.55, 0.30 + backH + 0.17, -d / 2 + 0.10); grp.add(stepBrick);
+        }
+
+        // Dinding samping luar naik setengah jadi
+        [-w / 2 + 0.08, w / 2 - 0.08].forEach((sx, sideIdx) => {
+          const sh = sideIdx === 0 ? 2.45 : 1.65;
+          const sw = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.18, sh, d - 0.2), masonryMat));
+          sw.position.set(sx, 0.30 + sh / 2, 0); sw.castShadow = true; grp.add(sw);
+        });
+
+        // Balok ring atas parsial dengan papan bekisting kayu
+        const ringBeam = new THREE.Mesh(new THREE.BoxGeometry(w * 0.58, 0.24, 0.24), mortarMat);
+        ringBeam.position.set(-w * 0.20, 3.05, -d / 2 + 0.10); ringBeam.castShadow = true; grp.add(ringBeam);
+        const formwork = new THREE.Mesh(new THREE.BoxGeometry(w * 0.58, 0.28, 0.04), plankMat);
+        formwork.position.set(-w * 0.20, 3.05, -d / 2 + 0.24); grp.add(formwork);
+
+        // Kolom beton bertulang tinggi penuh dengan besi stek mencuat di atas
+        for (let i = 0; i <= remainingRoomCount; i++) {
+          const cx = -w / 2 + i * ROOM_WIDTH;
+          [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
+            const facesCenterGap = (blockDef.id === 'B' && i === remainingRoomCount)
+              || (blockDef.id === 'D' && i === 0);
+            if (facesCenterGap && cz > 0) return;
+            const colH = cz < 0 ? 2.85 : 2.55;
+            const col = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.24, colH, 0.24), mortarMat));
+            col.position.set(cx, 0.30 + colH / 2, cz); col.castShadow = true; grp.add(col);
+            addRebarCage(cx, cz, 0.30 + colH, 0.85, 4, true);
+          });
+        }
+
+        // Perancah bambu di depan bangunan & papan pijakan tukang
+        const scafZ = d / 2 + 0.58;
+        const scafEnd = Math.min(w / 2 - 0.3, w * 0.35);
+        for (let sx = -w / 2 + 0.3; sx <= scafEnd; sx += 2.6) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 2.75, 6), MAT.bamboo);
+          post.position.set(sx, 1.55, scafZ); post.castShadow = true; grp.add(post);
+          const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 5), MAT.bamboo);
+          brace.rotation.x = Math.PI / 2; brace.position.set(sx, 1.68, scafZ - 0.38); grp.add(brace);
+        }
+        const catwalkW = Math.max(2.6, scafEnd - (-w / 2 + 0.3));
+        const catwalk = new THREE.Mesh(new THREE.BoxGeometry(catwalkW, 0.06, 0.42), plankMat);
+        catwalk.position.set((-w / 2 + 0.3 + scafEnd) / 2, 1.72, scafZ - 0.12); catwalk.castShadow = true; grp.add(catwalk);
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, catwalkW, 6), MAT.bamboo);
+        rail.rotation.z = Math.PI / 2; rail.position.set((-w / 2 + 0.3 + scafEnd) / 2, 2.38, scafZ + 0.02); grp.add(rail);
+
+        // Tangga kayu bersandar
+        const ladder = new THREE.Group();
+        [-0.18, 0.18].forEach((lx) => {
+          const side = new THREE.Mesh(new THREE.BoxGeometry(0.045, 2.6, 0.06), plankMat);
+          side.position.x = lx; ladder.add(side);
+        });
+        for (let ry = -0.95; ry <= 0.95; ry += 0.32) {
+          const rung = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.04), plankMat);
+          rung.position.y = ry; ladder.add(rung);
+        }
+        ladder.position.set(w * 0.18, 1.32, d / 2 + 0.35); ladder.rotation.x = -0.26; grp.add(ladder);
+
+        // Molen cor mini, tumpukan material & terpal biru
+        const mixer = new THREE.Group();
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.56, 12), mixerOrangeMat);
+        drum.position.set(0, 0.58, 0); drum.rotation.z = 0.58; drum.castShadow = true; mixer.add(drum);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.42), MAT.steel);
+        frame.position.set(0, 0.22, 0); mixer.add(frame);
+        [-0.24, 0.24].forEach((wz) => {
+          const mw = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 }));
+          mw.rotation.x = Math.PI / 2; mw.position.set(-0.18, 0.14, wz); mixer.add(mw);
+        });
+        mixer.position.set(-w / 2 + 1.5, 0.30, d / 2 + 0.42); mixer.rotation.y = 0.6; grp.add(mixer);
+
+        addBrickPallet(w / 2 - 1.35, 0.30, 0.65, masonryMat);
+        addCementBags(w / 2 - 2.35, 0.30, 0.72);
+        addWheelbarrow(0.35, 0.30, 0.55, -0.5);
+        const tarpPile = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.78), MAT.tarp);
+        tarpPile.position.set(-w / 2 + 3.4, 0.47, 0.78); tarpPile.castShadow = true; grp.add(tarpPile);
+      } else {
+        // ========== BARU MULAI PONDASI (galian tanah, batu kali, sloof beton, bekisting, besi cakar ayam & bowplank) ==========
+        const soilBed = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.08, d + 2.0), MAT.soil);
+        soilBed.position.set(0, 0.04, 0.55); soilBed.receiveShadow = true; grp.add(soilBed);
+
+        // Gundukan tanah galian di sisi luar
+        for (let m = 0; m < remainingRoomCount; m++) {
+          const rx = (m - (remainingRoomCount - 1) / 2) * ROOM_WIDTH;
+          const mound = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.32, 10), MAT.soil);
+          mound.position.set(rx + (m % 2 ? 0.55 : -0.55), 0.20, -d / 2 - 0.55); mound.scale.set(1.5, 1, 0.85); grp.add(mound);
+        }
+
+        // Jalur pondasi batu kali & sebagian sloof beton dicor
+        [-d / 2 + 0.12, d / 2 - 0.10].forEach((sz, idx) => {
+          const trench = new THREE.Mesh(new THREE.BoxGeometry(w + 0.26, 0.20, 0.62), MAT.stone);
+          trench.position.set(0, 0.14, sz); trench.receiveShadow = true; trench.castShadow = true; grp.add(trench);
+          if (idx === 0) {
+            // Sebagian sloof belakang sudah cor beton + papan bekisting
+            const sloofLen = w * 0.68;
+            const sloof = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(sloofLen, 0.32, 0.32), mortarMat));
+            sloof.position.set(-w * 0.14, 0.34, sz); sloof.castShadow = true; grp.add(sloof);
+            const boardF = new THREE.Mesh(new THREE.BoxGeometry(sloofLen, 0.26, 0.04), plankMat);
+            boardF.position.set(-w * 0.14, 0.34, sz + 0.18); grp.add(boardF);
+            const boardB = new THREE.Mesh(new THREE.BoxGeometry(sloofLen, 0.26, 0.04), plankMat);
+            boardB.position.set(-w * 0.14, 0.34, sz - 0.18); grp.add(boardB);
+            // Besi memanjang sloof untuk sisi yang belum dicor
+            for (let b = -1; b <= 1; b += 2) {
+              const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, w * 0.34, 5), MAT.rebar);
+              bar.rotation.z = Math.PI / 2; bar.position.set(w * 0.33, 0.36 + b * 0.05, sz); grp.add(bar);
+            }
           }
         });
+
+        // Jalur galian melintang + batu kali antar kamar
+        for (let i = 0; i <= remainingRoomCount; i++) {
+          const cx = -w / 2 + i * ROOM_WIDTH;
+          const crossStone = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.18, d - 0.2), MAT.stone);
+          crossStone.position.set(cx, 0.13, 0); crossStone.receiveShadow = true; grp.add(crossStone);
+          [-d / 2 + 0.12, d / 2 - 0.1].forEach((cz) => {
+            const facesCenterGap = (blockDef.id === 'B' && i === remainingRoomCount)
+              || (blockDef.id === 'D' && i === 0);
+            if (facesCenterGap && cz > 0) return;
+            // Tapak cakar ayam + stek besi beton pendek
+            const footing = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.68), mortarMat));
+            footing.position.set(cx, 0.21, cz); footing.castShadow = true; grp.add(footing);
+            addRebarCage(cx, cz, 0.34, 0.92, 4, true);
+          });
+        }
+
+        // Bowplank (patok kayu & benang ukur oranye di sekeliling pondasi)
+        const bx = w / 2 + 0.45, bzN = -d / 2 - 0.35, bzS = d / 2 + 0.35;
+        [[-bx, bzN], [bx, bzN], [-bx, bzS], [bx, bzS]].forEach(([px, pz]) => {
+          const stake = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), plankMat);
+          stake.position.set(px, 0.42, pz); grp.add(stake);
+        });
+        [[0, bzN, bx * 2, 0.02], [0, bzS, bx * 2, 0.02], [-bx, 0, 0.02, bzS - bzN], [bx, 0, 0.02, bzS - bzN]].forEach(([sx, sz, sw, sd]) => {
+          const line = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.02, sd), stringMat);
+          line.position.set(sx, 0.68, sz); grp.add(line);
+        });
+
+        // Material baru diturunkan: pasir, kerikil, bata merah, semen, gerobak & terpal
+        for (let i = 0; i < remainingRoomCount; i++) {
+          const rx = (i - (remainingRoomCount - 1) / 2) * ROOM_WIDTH;
+          if (i % 2 === 0) {
+            const sand = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.52, 14), sandMat);
+            sand.position.set(rx - 0.25, 0.34, 0.35); sand.castShadow = true; grp.add(sand);
+          } else {
+            const grav = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.36, 12), gravMat);
+            grav.position.set(rx + 0.35, 0.26, -0.25); grav.castShadow = true; grp.add(grav);
+          }
+          if (i === 0) addBrickPallet(rx + 0.85, 0.08, 0.92, MAT.brick);
+          if (i === remainingRoomCount - 1) {
+            addCementBags(rx - 0.55, 0.08, 0.88);
+            const tarp = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.26, 0.62), MAT.tarp);
+            tarp.position.set(rx + 0.45, 0.21, 0.72); tarp.castShadow = true; grp.add(tarp);
+          }
+        }
+        addWheelbarrow(-0.2, 0.08, 0.95, 0.35);
       }
 
-      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd0be96, roughness: 0.96 });
-      const gravMat = new THREE.MeshStandardMaterial({ color: 0x737882, roughness: 0.96 });
-      for (let i = 0; i < remainingRoomCount; i++) {
-        const rx = (i - (remainingRoomCount - 1) / 2) * ROOM_WIDTH;
-        const sand = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.48, 12), sandMat); sand.position.set(rx - 0.4, 0.46, 0.35); grp.add(sand);
-        const grav = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.28, 10), gravMat); grav.position.set(rx + 0.9, 0.36, -0.35); grp.add(grav);
-        const tarp = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.55), MAT.tarp); tarp.position.set(rx + 0.55, 0.35, 0.85); grp.add(tarp);
-        const bricks = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 0.46), MAT.brick); bricks.position.set(rx - 0.7, 0.42, -1.05); grp.add(bricks);
-      }
-
-      const pc = document.createElement('canvas'); pc.width = 256; pc.height = 96;
+      // Papan proyek resolusi tinggi
+      const pc = document.createElement('canvas'); pc.width = 512; pc.height = 192;
       const pg = pc.getContext('2d');
-      pg.fillStyle = '#0f172a'; pg.fillRect(0, 0, 256, 96);
-      pg.strokeStyle = '#f59e0b'; pg.lineWidth = 6; pg.strokeRect(4, 4, 248, 88);
-      pg.fillStyle = '#fde047'; pg.font = 'bold 34px Inter, sans-serif'; pg.textAlign = 'center';
-      pg.fillText(blockDef.name.toUpperCase(), 128, 44);
-      pg.fillStyle = '#e2e8f0'; pg.font = '600 18px Inter, sans-serif';
-      pg.fillText('Siap Bangun', 128, 74);
-      const pTex = new THREE.CanvasTexture(pc); pTex.colorSpace = THREE.SRGBColorSpace;
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.65, 0.08), new THREE.MeshStandardMaterial({ map: pTex }));
-      sign.position.set(0, 1.35, d / 2 + 1.0); grp.add(sign);
+      pg.fillStyle = '#0f172a'; pg.fillRect(0, 0, 512, 192);
+      pg.strokeStyle = isHalfBuilt ? '#f59e0b' : '#38bdf8'; pg.lineWidth = 10; pg.strokeRect(8, 8, 496, 176);
+      pg.fillStyle = isHalfBuilt ? '#fde047' : '#7dd3fc'; pg.font = 'bold 64px Inter, sans-serif'; pg.textAlign = 'center';
+      pg.fillText(blockDef.name.toUpperCase(), 256, 86);
+      pg.fillStyle = '#e2e8f0'; pg.font = '600 34px Inter, sans-serif';
+      pg.fillText(isHalfBuilt ? 'Setengah Jadi' : 'Mulai Pondasi', 256, 144);
+      const pTex = new THREE.CanvasTexture(pc); pTex.colorSpace = THREE.SRGBColorSpace; pTex.anisotropy = MAX_TEX_ANISO;
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.70, 0.08), new THREE.MeshStandardMaterial({ map: pTex }));
+      sign.position.set(0, 1.38, d / 2 + 1.05); sign.castShadow = true; grp.add(sign);
 
       if (includeHitbox) {
-        const hitBlock = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH * MAX_ROOMS_PER_BLOCK + 0.8, 2.2, d + 1.8), new THREE.MeshBasicMaterial({ visible: false }));
-        hitBlock.position.set(-centerOffsetX, 1.1, 0.5);
+        const hitBlock = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH * MAX_ROOMS_PER_BLOCK + 0.8, 2.8, d + 1.9), new THREE.MeshBasicMaterial({ visible: false }));
+        hitBlock.position.set(-centerOffsetX, 1.4, 0.5);
         hitBlock.userData.blockId = blockDef.id;
         grp.add(hitBlock); grp.userData.hitMesh = hitBlock; blockClickables.push(hitBlock);
       }
