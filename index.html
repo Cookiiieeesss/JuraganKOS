@@ -33,17 +33,30 @@
 <body>
   <!-- Kanvas 3D WebGL -->
   <canvas id="game-canvas"></canvas>
-  <!-- Splash Screen Motion Graphic (Ruang Studio) sebelum Loading Screen -->
+  <!-- Splash Screen Motion Graphic (Ruang Studio - Logo Creation & Text Writing) -->
   <div id="splash-screen" class="fixed inset-0 z-[80] flex flex-col items-center justify-center p-6 text-center select-none cursor-pointer" role="status" aria-label="Ruang Studio">
-    <div class="splash-glow"></div>
-    <div class="splash-ring"></div>
+    <div class="splash-grid" aria-hidden="true"></div>
+    <div class="splash-glow" aria-hidden="true"></div>
     <div class="splash-stage">
-      <div class="splash-kicker">PRESENTS</div>
-      <div class="splash-logo-wrap">
-        <img src="./assets/ruang-studio-logo.jpg" alt="Ruang Studio - Kreativitas Tanpa Batas" class="splash-logo-img" />
-        <div class="splash-sheen"></div>
+      <div class="splash-icon-stage" aria-hidden="true">
+        <svg class="splash-draft-svg" viewBox="0 0 370 397" fill="none">
+          <line x1="0" y1="198" x2="370" y2="198" class="splash-guide-line" />
+          <line x1="185" y1="0" x2="185" y2="397" class="splash-guide-line" />
+          <rect x="10" y="10" width="350" height="377" rx="18" class="splash-guide-box" />
+          <path d="M 18 380 L 18 195 C 18 75 95 16 218 16 L 352 16 C 344 76 300 108 228 112 L 195 114 C 155 118 136 144 136 196 L 136 286 C 136 346 98 380 18 380 Z" class="splash-draw-stroke" />
+          <path d="M 18 226 C 64 114 146 66 258 58 C 296 56 322 50 344 36" class="splash-draw-accent" />
+          <circle cx="272" cy="285" r="82" class="splash-draw-dot" />
+        </svg>
+        <img src="./assets/ruang-studio-icon.png" alt="" class="splash-icon-img" />
       </div>
-      <div class="splash-bar"><span class="splash-bar-fill"></span></div>
+      <div class="splash-wordmark-wrap">
+        <img src="./assets/ruang-studio-wordmark.png" alt="Ruang Studio" class="splash-wordmark-img" />
+        <span class="splash-pen-cursor splash-pen-main" aria-hidden="true"></span>
+      </div>
+      <div class="splash-tagline-wrap">
+        <img src="./assets/ruang-studio-tagline.png" alt="Kreativitas Tanpa Batas" class="splash-tagline-img" />
+        <span class="splash-pen-cursor splash-pen-sub" aria-hidden="true"></span>
+      </div>
     </div>
   </div>
   <!-- Layar Loading Awal dengan Logo Juragan Kos -->

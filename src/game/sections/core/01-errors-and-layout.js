@@ -436,14 +436,15 @@
       { id: 'D', name: 'Blok D', col: 'Kanan Tengah',   xCenter: 11.5, zCenter: -12.0, built: false },
       { id: 'E', name: 'Blok E', col: 'Kanan Belakang', xCenter: 11.5, zCenter: -25.0, built: false }
     ];
-    // Parkiran motor per blok: masing-masing blok punya slot sesuai jumlah kamar (maks. 4 slot per blok).
+    // Parkiran motor per blok: masing-masing blok punya slot rapi berdampingan sesuai jumlah kamar (maks. 4 slot per blok).
+    const MOTO_SLOT_SPACING = 1.50;
     const BLOCK_PARKING_Z_BY_ID = { A: 6.20, B: -5.90, C: -18.85, D: -5.90, E: -18.85 };
     const MOTO_SLOTS = [];
     BLOCK_DEFS.forEach((bDef) => {
       const slotZ = BLOCK_PARKING_Z_BY_ID[bDef.id] ?? (bDef.zCenter + 6.10);
       const laneZ = bDef.id === 'A' ? BLUE_PATH_PARKING_Z : bDef.zCenter + ROOM_DEPTH / 2 + 1.85;
       for (let i = 0; i < MAX_ROOMS_PER_BLOCK; i++) {
-        const slotX = bDef.xCenter + (i - (MAX_ROOMS_PER_BLOCK - 1) / 2) * ROOM_WIDTH;
+        const slotX = bDef.xCenter + (i - (MAX_ROOMS_PER_BLOCK - 1) / 2) * MOTO_SLOT_SPACING;
         MOTO_SLOTS.push({ x: slotX, z: slotZ, laneZ, blockId: bDef.id, roomIdx: i });
       }
     });

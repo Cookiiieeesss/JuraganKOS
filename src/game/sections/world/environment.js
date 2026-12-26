@@ -1015,39 +1015,43 @@
           emissiveIntensity: 0.42,
           roughness: 0.48
         });
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(9.0, 4.5, 0.34), frameMat);
-        frame.position.set(0, 5.2, 0);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(8.4, 4.2, 0.34), frameMat);
+        frame.position.set(0, 5.6, 0);
         frame.castShadow = true;
         adGroup.add(frame);
 
-        const faceFront = new THREE.Mesh(new THREE.PlaneGeometry(8.65, 4.15), faceMat);
-        faceFront.position.set(0, 5.2, 0.19);
+        const faceFront = new THREE.Mesh(new THREE.PlaneGeometry(8.05, 3.85), faceMat);
+        faceFront.position.set(0, 5.6, 0.19);
         adGroup.add(faceFront);
 
-        const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(8.65, 4.15), faceMat);
-        faceBack.position.set(0, 5.2, -0.19);
+        const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(8.05, 3.85), faceMat);
+        faceBack.position.set(0, 5.6, -0.19);
         faceBack.rotation.y = Math.PI;
         adGroup.add(faceBack);
 
-        [-3.2, 3.2].forEach((px) => {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.2, 0.34), postMat);
-          post.position.set(px, 1.6, 0);
-          post.castShadow = true;
-          adGroup.add(post);
-          const base = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.20, 0.50), frameMat);
-          base.position.set(px, 0.10, 0);
-          adGroup.add(base);
-        });
-        [-2.8, 0, 2.8].forEach((lx) => {
+        // Tiang monopole tunggal kokoh agar saat disorong menghadap kamera tidak pernah menyentuh pagar atau parkiran
+        const monopole = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.33, 3.6, 12), postMat);
+        monopole.position.set(0, 1.8, 0);
+        monopole.castShadow = true;
+        adGroup.add(monopole);
+        const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 12), frameMat);
+        flange.position.set(0, 3.55, 0);
+        adGroup.add(flange);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.72), frameMat);
+        base.position.set(0, 0.11, 0);
+        adGroup.add(base);
+
+        [-2.5, 0, 2.5].forEach((lx) => {
           const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.85), postMat);
-          arm.position.set(lx, 7.45, 0.45);
+          arm.position.set(lx, 7.72, 0.44);
           adGroup.add(arm);
-          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.26), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
-          lamp.position.set(lx, 7.40, 0.82);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.24), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+          lamp.position.set(lx, 7.67, 0.80);
           adGroup.add(lamp);
         });
-        // Diposisikan di dalam halaman depan (z = 8.45), terpisah jelas dari pagar depan (z = 9.7) dan parkiran Blok A (z = 6.2)
+        // Diposisikan di dalam halaman depan (z = 8.45) dan diputar serong ke kiri menghadap tegak lurus kamera player (+30°)
         adGroup.position.set(-8.5, 0.02, 8.45);
+        adGroup.rotation.y = 0.52;
         scene.add(adGroup);
       })();
 

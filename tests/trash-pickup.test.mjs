@@ -71,9 +71,11 @@ test('full Trash Center shows clickable Full HUD badge that opens Pak Darto Wass
   assert.match(source, /el\.textContent = '🗑️ Full';/);
 });
 
-test('billboard clears fence, blocks get own parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
+test('billboard clears fence, faces camera angled left, blocks get neat parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
   const { combined: source, html } = await loadGameSource();
   assert.match(source, /adGroup\.position\.set\(-8\.5, 0\.02, 8\.45\);/);
+  assert.match(source, /adGroup\.rotation\.y = 0\.52;/);
+  assert.match(source, /const MOTO_SLOT_SPACING = 1\.50;/);
   assert.match(source, /const BLOCK_PARKING_Z_BY_ID = \{ A: 6\.20, B: -5\.90, C: -18\.85, D: -5\.90, E: -18\.85 \};/);
   assert.match(source, /function getRoomMotoSlotIndex\(rm\)/);
   assert.match(source, /const blockAreaLights = \[\];/);
@@ -82,6 +84,10 @@ test('billboard clears fence, blocks get own parking and night lighting, NPCs re
   assert.doesNotMatch(source, /position\.set\((tgt|target|nextTrashWaypoint|returnWaypoint|pile\.position)\./);
   assert.doesNotMatch(source, /mover\.x = target\.x;\s*mover\.z = target\.z;/);
   assert.match(html, /id="splash-screen"/);
-  assert.match(html, /src="\.\/assets\/ruang-studio-logo\.jpg"/);
+  assert.match(html, /src="\.\/assets\/ruang-studio-icon\.png"/);
+  assert.match(html, /src="\.\/assets\/ruang-studio-wordmark\.png"/);
+  assert.match(html, /src="\.\/assets\/ruang-studio-tagline\.png"/);
+  assert.match(source, /splashWriteText/);
+  assert.match(source, /splashStrokeDraw/);
   assert.match(source, /dismissSplash\(\);/);
 });

@@ -16,7 +16,7 @@
       if (splashEl) {
         splashEl.addEventListener('click', dismissSplash, { once: true });
       }
-      const splashMinMs = 2500;
+      const splashMinMs = 4200;
       const waitSplash = () => {
         if (splashDismissed) return Promise.resolve();
         const remaining = Math.max(0, splashMinMs - (performance.now() - splashStartedAt));
