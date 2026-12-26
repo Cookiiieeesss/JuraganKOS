@@ -3,13 +3,23 @@ import assert from 'node:assert/strict';
 import {
   XP_PER_LEVEL,
   applyMissionEvent,
+  calculateLevelUpRewardTotal,
   createDailyMissionBoard,
   getLevelProgress,
+  getLevelUpRewardAmount,
   getPlayerLevel,
   getUnlockedBusinessSlots,
   sanitizeProgression,
   updateMissionProgress
 } from '../src/features/progression/progression-system.mjs';
+
+test('level-up rewards start at Rp 2 million and grow by 30 percent for each new level', () => {
+  assert.equal(getLevelUpRewardAmount(2), 2_000_000);
+  assert.equal(getLevelUpRewardAmount(3), 2_600_000);
+  assert.equal(getLevelUpRewardAmount(4), 3_380_000);
+  assert.equal(calculateLevelUpRewardTotal(1, 3), 4_600_000);
+  assert.equal(calculateLevelUpRewardTotal(3, 3), 0);
+});
 
 test('XP advances levels and opens one future business slot every five levels', () => {
   assert.equal(XP_PER_LEVEL, 500);
@@ -82,9 +92,14 @@ test('saved progression is bounded and invalid missions are ignored', () => {
     ]
   });
   assert.equal(save.xp, 750);
+  assert.equal(save.rewardedLevel, 2);
   assert.equal(save.missionDay, 3);
   assert.equal(save.missions.length, 1);
   assert.equal(save.missions[0].completed, true);
   assert.equal(save.missions[0].reward, 1_000_000);
   assert.equal(save.missions[0].claimed, false);
+});
+
+test('legacy progression save starts level rewards at its current level without a retroactive payout', () => {
+  assert.equal(sanitizeProgression({ xp: 2_500 }).rewardedLevel, 6);
 });

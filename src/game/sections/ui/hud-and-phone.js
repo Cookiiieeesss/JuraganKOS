@@ -17,6 +17,7 @@
       const debtSummaryEl = document.getElementById('hud-debt-summary');
       const monthlyDebtCardEl = document.getElementById('hud-monthly-debt-card');
       const collectAllRentEl = document.getElementById('hud-collect-all-rent');
+      const missionHudEl = document.getElementById('hud-missions-panel');
       if (debtSummaryEl && collectAllRentEl && topEl && !topEl.classList.contains('hidden')) {
         const debtRect = debtSummaryEl.getBoundingClientRect();
         if (debtRect.height > 0) {
@@ -40,9 +41,19 @@
         const tickerRect = tickerEl.getBoundingClientRect();
         if (tickerRect.height > 0) topH = Math.ceil(tickerRect.bottom + 8);
       }
+      if (missionHudEl && state.missionHudOpen) {
+        const missionAnchorBottom = Math.max(
+          debtSummaryEl?.getBoundingClientRect().bottom || 0,
+          collectAllRentEl && !collectAllRentEl.classList.contains('hidden') ? collectAllRentEl.getBoundingClientRect().bottom : 0,
+          tickerEl && !tickerEl.classList.contains('hidden') ? tickerEl.getBoundingClientRect().bottom : 0
+        );
+        missionHudEl.style.top = `${Math.ceil(missionAnchorBottom + 8)}px`;
+        topH = Math.max(topH, Math.ceil(missionHudEl.getBoundingClientRect().bottom + 8));
+      }
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
-      const topSafe = Math.max(54, Math.min(360, topH));
       const botSafe = Math.max(54, Math.min(200, botH));
+      const maxTopSafe = Math.max(54, viewportHeight - botSafe - 48);
+      const topSafe = Math.max(54, Math.min(maxTopSafe, topH));
       _hudLabelMinY = topSafe + 2;
       _hudLabelMaxY = viewportHeight - botSafe;
       document.documentElement.style.setProperty('--hud-top-safe', `${topSafe}px`);
@@ -505,7 +516,8 @@
         minY = Math.max(
           topEl ? topEl.getBoundingClientRect().bottom : 60,
           document.getElementById('hud-debt-summary')?.getBoundingClientRect().bottom || 0,
-          document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0
+          document.getElementById('hud-collect-all-rent')?.getBoundingClientRect().bottom || 0,
+          state.missionHudOpen ? document.getElementById('hud-missions-panel')?.getBoundingClientRect().bottom || 0 : 0
         ) + 10;
         maxY = (botEl ? botEl.getBoundingClientRect().top : window.innerHeight - 60) - 8;
         _hudLabelMinY = minY;
@@ -946,6 +958,69 @@
       return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
     }
 
+    function renderMissionHud() {
+      const panel = document.getElementById('hud-missions-panel');
+      const toggle = document.getElementById('btn-open-missions-hud');
+      if (!panel) return;
+      panel.classList.toggle('hidden', !state.missionHudOpen);
+      toggle?.setAttribute('aria-expanded', String(Boolean(state.missionHudOpen)));
+      if (!state.missionHudOpen) {
+        syncHudSafeBounds();
+        return;
+      }
+
+      ensureDailyMissionBoard();
+      updateDailyMissionProgress({ notify: false, persist: false, render: false });
+      const level = getPlayerLevel(state.progression.xp);
+      const xpProgress = getLevelProgress(state.progression.xp);
+      const nextLevelReward = getLevelUpRewardAmount(level + 1);
+      const missionRows = state.progression.missions.map((item) => {
+        const target = Math.max(1, Number(item.target) || 1);
+        const progress = Math.min(target, Math.max(0, Number(item.progress) || 0));
+        const pct = Math.min(100, progress / target * 100);
+        const progressLabel = item.kind === 'cash'
+          ? `Rp ${fmtRp(progress)} / Rp ${fmtRp(target)}`
+          : item.kind === 'rooms'
+            ? `${progress}/${target} kamar`
+            : `${progress}/${target}`;
+        const action = item.claimed
+          ? '<span class="shrink-0 rounded-lg bg-slate-700 px-2 py-1 text-[9px] font-bold text-slate-300">Diklaim</span>'
+          : item.completed
+            ? `<button type="button" data-claim-mission="${escapeHtml(item.id)}" class="game-btn shrink-0 rounded-lg bg-emerald-400 px-2 py-1.5 text-[9px] font-black text-slate-950">Klaim Rp ${fmtRp(item.reward)}</button>`
+            : `<span class="shrink-0 text-[9px] font-bold text-slate-400">Rp ${fmtRp(item.reward)}</span>`;
+        return `<article class="hud-mission-row p-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-[10px] font-extrabold text-white">${escapeHtml(item.title)}</div>
+              <div class="mt-0.5 truncate text-[9px] text-slate-400">${progressLabel} | +${item.xpReward} XP</div>
+            </div>
+            ${action}
+          </div>
+          <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-cyan-300'}" style="width:${pct}%"></div></div>
+        </article>`;
+      }).join('');
+      const slots = getUnlockedBusinessSlots(level);
+      panel.innerHTML = `<header class="flex shrink-0 items-center gap-2 border-b border-sky-300/20 bg-gradient-to-r from-[#214e69] to-[#276c7b] px-3 py-2.5 text-white">
+        <img src="./assets/mission-level-logo.svg" alt="" class="h-8 w-8 shrink-0 rounded-lg border border-cyan-100/25" />
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] font-black">Misi Harian - Level ${level}</div>
+          <div class="text-[9px] font-semibold text-cyan-100">Hari game ${state.day} | ${xpProgress}/${XP_PER_LEVEL} XP | Hadiah level berikut Rp ${fmtRp(nextLevelReward)}</div>
+          <div class="mt-1 h-1 overflow-hidden rounded-full bg-slate-950/40"><div class="h-full rounded-full bg-cyan-200" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
+        </div>
+        <button type="button" id="hud-missions-close" class="game-btn grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-950/25 text-sm font-black text-white" aria-label="Tutup HUD misi">x</button>
+      </header>
+      <div class="hud-mission-list space-y-1.5 p-2">${missionRows}</div>
+      <footer class="shrink-0 border-t border-white/10 px-3 py-1.5 text-[9px] text-sky-100/80">Usaha cabang: ${slots} slot terbuka | reward level bertambah 30% setiap level.</footer>`;
+      panel.querySelector('#hud-missions-close')?.addEventListener('click', () => {
+        state.missionHudOpen = false;
+        renderMissionHud();
+      });
+      panel.querySelectorAll('[data-claim-mission]').forEach((button) => {
+        button.addEventListener('click', () => claimDailyMission(button.dataset.claimMission));
+      });
+      syncHudSafeBounds();
+    }
+
     let _rankingPollTimer = null;
     function stopRankingAutoRefresh() {
       if (_rankingPollTimer !== null) {
@@ -1051,6 +1126,7 @@
       const root = document.getElementById('phone-content');
       if (!root) return;
       const isBank = provider === 'bank';
+      const bankLoanAccess = getBankLoanAccessStatus();
       const appLoans = state.loans.contracts.filter((loan) => loan.provider === provider);
       const bankAmountChoices = Array.from({ length: 20 }, (_, index) => (index + 1) * 10_000_000);
       const pinjolAmountChoices = [10, 15, 20, 25, 30, 35, 40, 45, 50].map((millions) => millions * 1_000_000);
@@ -1114,8 +1190,8 @@
                 Angsuran pertama jatuh tempo 30 hari setelah pencairan (${fmtDateFromGameDay(state.day + DAYS_PER_MONTH)}). Estimasi lunas: <b class="text-sky-200">${fmtShortDate(bankPreviewSchedule.maturityMonth, bankPreviewSchedule.maturityDayOfMonth)}</b> (Bulan ke-${bankPreviewSchedule.maturityMonth}, Hari ke-${bankPreviewSchedule.maturityDayOfMonth}; ${bankMonths} kali pembayaran).<br>
                 ${secured ? `Agunan tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}; kebutuhan agunan Rp ${fmtRp(Math.ceil(amount * 1.25))}.` : 'Pinjaman tanpa agunan.'}
               </div>
-              <button id="bank-loan-apply" class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
-              <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat Wassap mulai H-7.</div>
+              <button id="bank-loan-apply" ${bankLoanAccess.unlocked ? '' : 'disabled'} class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950 disabled:cursor-not-allowed disabled:opacity-50">Ajukan dan cairkan</button>
+              <div class="text-[9px] leading-relaxed ${bankLoanAccess.unlocked ? 'text-slate-400' : 'text-amber-200'}">${bankLoanAccess.unlocked ? 'Pengingat pembayaran simulasi muncul lewat Wassap mulai H-7.' : `Pengajuan terkunci. Perlu 2 blok dan 8 kamar aktif (${bankLoanAccess.activeBlockCount}/2 blok, ${bankLoanAccess.activeRoomCount}/8 kamar).`}</div>
             </section>` : `
             <section class="rounded-2xl border border-rose-300/25 bg-slate-900/90 p-3 space-y-2.5">
               <div class="font-extrabold text-white">Ajukan pinjaman Dana Kilat</div>
@@ -1163,6 +1239,8 @@
     function renderPhone() {
       const root = document.getElementById('phone-content');
       if (!root) return;
+      const bankLoanAccess = getBankLoanAccessStatus();
+      const hasBankLoanHistory = state.loans.contracts.some((loan) => loan.provider === 'bank');
 
       // Ranking belongs to a persistent Google account. Keep Guest sessions
       // away from cached leaderboard data and direct navigation to the screen.
@@ -1173,6 +1251,11 @@
         state.rankingLoading = false;
       }
 
+      if (state.phoneApp === 'loan-bank' && !bankLoanAccess.unlocked && !hasBankLoanHistory) {
+        state.phoneApp = 'home';
+        showToast(`Pinjaman Bank terbuka setelah 2 blok dan 8 kamar aktif. Saat ini ${bankLoanAccess.activeBlockCount}/2 blok, ${bankLoanAccess.activeRoomCount}/8 kamar.`, 'warn');
+      }
+
       if (state.phoneApp === 'loan-bank' || state.phoneApp === 'loan-pinjol') {
         renderLoanApp(state.phoneApp === 'loan-bank' ? 'bank' : 'pinjol');
         return;
@@ -1181,6 +1264,16 @@
       if (state.phoneApp === 'home') {
         const unreadWA = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
         const appN = Math.max(0, Number(state.applicantsUnread) || 0);
+        const bankLoanTile = bankLoanAccess.unlocked || hasBankLoanHistory
+          ? `<button data-app="loan-bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-5 9 5M4 10h16M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18" /></svg></div>
+                <span class="text-xs font-bold text-white">${bankLoanAccess.unlocked ? 'Pinjaman Bank' : 'Riwayat Pinjaman Bank'}</span>
+              </button>`
+          : `<div class="rounded-3xl border border-white/10 bg-slate-900/70 p-3 flex flex-col items-center justify-center gap-1.5 text-center opacity-75" aria-label="Pinjaman Bank terkunci">
+                <div class="grid h-11 w-11 place-items-center rounded-2xl bg-slate-800 text-sky-200" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-5 9 5M4 10h16M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18" /></svg></div>
+                <span class="text-xs font-bold text-white">Pinjaman Bank</span>
+                <span class="text-[9px] leading-relaxed text-slate-400">Perlu 2 blok dan 8 kamar aktif<br>${bankLoanAccess.activeBlockCount}/2 blok | ${bankLoanAccess.activeRoomCount}/8 kamar</span>
+              </div>`;
         root.innerHTML = `
           <div class="flex-1 min-h-0 overflow-y-auto phone-scroll bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 flex flex-col justify-start gap-6">
             <div class="text-center pt-3 shrink-0">
@@ -1202,10 +1295,7 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-2xl shadow-lg">🏦</div>
                 <span class="text-xs font-bold text-white">KosBank</span>
               </button>
-              <button data-app="loan-bank" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-5 9 5M4 10h16M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18" /></svg></div>
-                <span class="text-xs font-bold text-white">Pinjaman Bank</span>
-              </button>
+              ${bankLoanTile}
               <button data-app="loan-pinjol" class="ph-app rounded-3xl bg-white/10 hover:bg-white/20 border border-white/15 p-4 flex flex-col items-center gap-2 transition">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-600 flex items-center justify-center shadow-lg" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.2" /><circle cx="12" cy="11" r="3.2" /><path d="M12 9.2v3.6m1.2-2.7c-.3-.4-.7-.6-1.2-.6-.7 0-1.2.4-1.2 1s.5.8 1.2 1c.7.2 1.2.5 1.2 1s-.5 1-1.2 1c-.5 0-.9-.2-1.2-.6M10 18h4" /></svg></div>
                 <span class="text-xs font-bold text-white">Dana Kilat</span>
@@ -1218,11 +1308,6 @@
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🏆</div>
                 <span class="text-xs font-bold text-white">Ranking</span>
               </button>` : ''}
-              <button data-app="missions" class="ph-app relative rounded-3xl bg-cyan-950/35 hover:bg-cyan-900/55 border border-cyan-300/30 p-4 flex flex-col items-center gap-2 transition">
-                <img src="./assets/mission-level-logo.svg" alt="" class="h-12 w-12 rounded-2xl border border-cyan-200/30 shadow-lg" />
-                <span class="text-xs font-bold text-white">Misi &amp; Level</span>
-                ${state.progression.missions.some((item) => item.completed && !item.claimed) ? '<span class="absolute top-2 right-2 min-w-[20px] h-5 px-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center">!</span>' : ''}
-              </button>
             </div>
             <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-3 text-[11px] text-slate-300 flex items-center justify-between shrink-0">
               <span>Kas Tersedia</span>
@@ -1241,47 +1326,6 @@
             renderPhone();
             if (state.phoneApp === 'ranking') loadPlayerRankings();
           };
-        });
-        return;
-      }
-
-      if (state.phoneApp === 'missions') {
-        ensureDailyMissionBoard();
-        updateDailyMissionProgress({ notify: false, persist: false, render: false });
-        const level = getPlayerLevel(state.progression.xp);
-        const xpProgress = getLevelProgress(state.progression.xp);
-        const slots = getUnlockedBusinessSlots(level);
-        const cards = state.progression.missions.map((item) => {
-          const target = Math.max(1, Number(item.target) || 1);
-          const progress = Math.min(target, Math.max(0, Number(item.progress) || 0));
-          const pct = Math.min(100, progress / target * 100);
-          const progressLabel = item.kind === 'cash'
-            ? `Rp ${fmtRp(progress)} / Rp ${fmtRp(target)}`
-            : item.kind === 'rooms'
-              ? `${progress}/${target} kamar terisi`
-              : `${progress}/${target}`;
-          const action = item.claimed
-            ? '<span class="rounded-lg bg-slate-700 px-2 py-1 text-[9px] font-bold text-slate-300">Sudah diklaim</span>'
-            : item.completed
-              ? `<button data-claim-mission="${escapeHtml(item.id)}" class="game-btn rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[9px] font-black text-slate-950 hover:bg-emerald-300">Klaim Rp ${fmtRp(item.reward)} +${item.xpReward} XP</button>`
-              : `<span class="rounded-lg bg-slate-700/80 px-2 py-1 text-[9px] font-bold text-slate-300">Rp ${fmtRp(item.reward)} +${item.xpReward} XP</span>`;
-          return `<article class="rounded-2xl border ${item.completed ? 'border-emerald-400/40 bg-emerald-950/25' : 'border-white/10 bg-slate-950/65'} p-3 space-y-2">
-            <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-[11px] font-extrabold text-white">${escapeHtml(item.title)}</div><div class="mt-1 text-[9px] leading-relaxed text-slate-300">${escapeHtml(item.description)}</div></div>${action}</div>
-            <div class="flex items-center justify-between text-[9px] text-slate-400"><span>${progressLabel}</span><span>${item.completed ? 'Selesai' : 'Misi harian'}</span></div>
-            <div class="h-1.5 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-cyan-300'}" style="width:${pct}%"></div></div>
-          </article>`;
-        }).join('');
-        root.innerHTML = `<header class="shrink-0 bg-gradient-to-r from-[#214e69] to-[#39afbd] px-3.5 py-3 text-white">
-          <div class="flex items-center justify-between gap-2"><div><div class="text-sm font-black">Misi Harian &amp; Level ${level}</div><div class="text-[9px] font-bold">Hari game ${state.day} · ${xpProgress}/${XP_PER_LEVEL} XP ke level berikutnya</div></div><button id="missions-home-btn" class="game-btn rounded-lg bg-slate-950/15 px-2 py-1 text-[9px] font-extrabold">HP utama</button></div>
-          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-950/25"><div class="h-full rounded-full bg-cyan-100" style="width:${xpProgress / XP_PER_LEVEL * 100}%"></div></div>
-        </header>
-        <div class="flex-1 overflow-y-auto phone-scroll space-y-2.5 p-3">
-          <section class="rounded-xl border border-sky-300/20 bg-sky-950/35 p-2.5 text-[9px] leading-relaxed text-sky-100"><b class="text-white">Usaha cabang di map baru:</b> ${slots} slot terbuka. Satu slot terbuka setiap 5 level; slot dapat dipakai saat map usaha baru tersedia.</section>
-          ${cards}
-        </div>`;
-        root.querySelector('#missions-home-btn')?.addEventListener('click', () => { state.phoneApp = 'home'; renderPhone(); });
-        root.querySelectorAll('[data-claim-mission]').forEach((button) => {
-          button.addEventListener('click', () => claimDailyMission(button.dataset.claimMission));
         });
         return;
       }

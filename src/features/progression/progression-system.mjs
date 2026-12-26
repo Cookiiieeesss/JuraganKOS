@@ -1,5 +1,7 @@
 export const XP_PER_LEVEL = 500;
 export const DAILY_MISSION_BOARD_VERSION = 2;
+export const LEVEL_UP_BASE_REWARD = 2_000_000;
+export const LEVEL_UP_REWARD_GROWTH = 1.3;
 
 const CASH_GOALS = [30_000_000, 35_000_000, 40_000_000, 30_000_000, 45_000_000, 35_000_000];
 const ROOM_CHALLENGES = [4, 2, 3, 1, 3, 2];
@@ -32,6 +34,23 @@ export function getLevelProgress(totalXp = 0) {
 
 export function getUnlockedBusinessSlots(level = 1) {
   return Math.floor(clampInteger(level, 1, 1_000_000, 1) / 5);
+}
+
+export function getLevelUpRewardAmount(reachedLevel = 2) {
+  const level = clampInteger(reachedLevel, 2, 1_000_000, 2);
+  const reward = LEVEL_UP_BASE_REWARD * (LEVEL_UP_REWARD_GROWTH ** (level - 2));
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.round(reward));
+}
+
+export function calculateLevelUpRewardTotal(previousLevel = 1, currentLevel = 1) {
+  const previous = clampInteger(previousLevel, 1, 1_000_000, 1);
+  const current = clampInteger(currentLevel, 1, 1_000_000, 1);
+  const levelUps = Math.max(0, current - previous);
+  if (!levelUps) return 0;
+  const firstReward = getLevelUpRewardAmount(previous + 1);
+  const growthTotal = (LEVEL_UP_REWARD_GROWTH ** levelUps - 1) / (LEVEL_UP_REWARD_GROWTH - 1);
+  const total = firstReward * growthTotal;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.round(total));
 }
 
 function mission({ id, kind, title, description, target, reward, xpReward = 25, upgradeKey = null }) {
@@ -187,6 +206,8 @@ export function applyMissionEvent(missions, { kind, upgradeKey = null } = {}) {
 
 export function sanitizeProgression(value) {
   const source = value && typeof value === 'object' ? value : {};
+  const xp = clampInteger(source.xp, 0, 1_000_000_000, 0);
+  const currentLevel = getPlayerLevel(xp);
   const validKinds = new Set(['rent', 'cash', 'rooms', 'upgrade']);
   const missions = Array.isArray(source.missions) ? source.missions.slice(0, 16).flatMap((item) => {
     if (!item || typeof item !== 'object' || !validKinds.has(item.kind) || typeof item.id !== 'string') return [];
@@ -211,7 +232,8 @@ export function sanitizeProgression(value) {
     }];
   }) : [];
   return {
-    xp: clampInteger(source.xp, 0, 1_000_000_000, 0),
+    xp,
+    rewardedLevel: clampInteger(source.rewardedLevel, 1, currentLevel, currentLevel),
     missionDay: clampInteger(source.missionDay, 0, 1_000_000, 0),
     boardVersion: clampInteger(source.boardVersion, 0, DAILY_MISSION_BOARD_VERSION, 0),
     missions

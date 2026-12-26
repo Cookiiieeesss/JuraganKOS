@@ -1,5 +1,19 @@
 // BI-Rate reference verified 16 Dec 2026. The lender margins below are game rules.
 export const GAME_BANK_REFERENCE_RATE = 0.0625;
+export const BANK_LOAN_MIN_ACTIVE_BLOCKS = 2;
+export const BANK_LOAN_MIN_ACTIVE_ROOMS = 8;
+
+export function getBankLoanUnlockStatus({ activeBlockCount = 0, activeRoomCount = 0 } = {}) {
+  const blocks = Math.max(0, Math.floor(Number(activeBlockCount) || 0));
+  const rooms = Math.max(0, Math.floor(Number(activeRoomCount) || 0));
+  return {
+    unlocked: blocks >= BANK_LOAN_MIN_ACTIVE_BLOCKS && rooms >= BANK_LOAN_MIN_ACTIVE_ROOMS,
+    activeBlockCount: blocks,
+    activeRoomCount: rooms,
+    blocksRemaining: Math.max(0, BANK_LOAN_MIN_ACTIVE_BLOCKS - blocks),
+    roomsRemaining: Math.max(0, BANK_LOAN_MIN_ACTIVE_ROOMS - rooms)
+  };
+}
 
 export function getBankAnnualRate(isSecured) {
   return Number((GAME_BANK_REFERENCE_RATE + (isSecured ? 0.03 : 0.08)).toFixed(4));

@@ -15,6 +15,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       getLoanScheduleSummary,
       getNextLandRentalOfferDay,
       getBankAnnualRate,
+      getBankLoanUnlockStatus,
       isUrgentSaleExpired,
       planLoanForeclosure
     } from '/src/features/finance/loan-system.mjs';
@@ -24,10 +25,12 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       createDailyMissionBoard,
       DAILY_MISSION_BOARD_VERSION,
       getLevelProgress,
+      getLevelUpRewardAmount,
       getPlayerLevel,
       getUnlockedBusinessSlots,
       XP_PER_LEVEL,
       sanitizeProgression,
+      calculateLevelUpRewardTotal,
       updateMissionProgress
     } from '/src/features/progression/progression-system.mjs';
     import { getRoadTrafficSafeGap, isRoadTrafficEntryClear } from '/src/features/traffic/vehicle-spacing.mjs';

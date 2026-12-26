@@ -21,7 +21,8 @@
       dailyCheckIn: { lastDate: '', day: 0 },
       dailyCheckInDismissed: false,
       dailyCheckInResult: null,
-      progression: { xp: 0, missionDay: 0, boardVersion: 0, missions: [] },
+      progression: { xp: 0, rewardedLevel: 1, missionDay: 0, boardVersion: 0, missions: [] },
+      missionHudOpen: false,
       randomEvents: {
         wedding: { status: 'idle', nextCheckDay: getNextLandRentalOfferDay(1), scheduleVersion: 2, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0, startGameMinutes: 0, endGameMinutes: 0 },
         romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },

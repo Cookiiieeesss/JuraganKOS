@@ -100,8 +100,8 @@
 
       document.getElementById('btn-open-phone')?.addEventListener('click', () => togglePhone());
       document.getElementById('btn-open-missions-hud')?.addEventListener('click', () => {
-        state.phoneApp = 'missions';
-        togglePhone(true);
+        state.missionHudOpen = !state.missionHudOpen;
+        renderMissionHud();
       });
       document.getElementById('hud-gold-market')?.addEventListener('click', () => {
         state.phoneApp = 'bank';
@@ -281,10 +281,12 @@
         const hb = document.getElementById('hud-bottom');
         const debtSummaryHud = document.getElementById('hud-debt-summary');
         const collectAllRentHud = document.getElementById('hud-collect-all-rent');
+        const missionHud = document.getElementById('hud-missions-panel');
         if (ht) ro.observe(ht);
         if (hb) ro.observe(hb);
         if (debtSummaryHud) ro.observe(debtSummaryHud);
         if (collectAllRentHud) ro.observe(collectAllRentHud);
+        if (missionHud) ro.observe(missionHud);
       }
 
       // Raycasting klik & tap bersih (mengabaikan drag pan & saat Menu Utama aktif)

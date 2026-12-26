@@ -237,7 +237,6 @@
         </span>
         <span id="hud-rent-bill-total" class="tabular-nums">Rp 0</span>
       </button>
-
     <!-- Metrik dan pintasan utama -->
     <div id="hud-metrics" aria-label="Statistik dan pintasan" class="hud-metrics pointer-events-auto">
       <button id="hud-gold-market" class="hud-stat hud-stat-gold hud-stat-button game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-white/5" title="Buka KosBank dan lihat harga emas dalam game">
@@ -272,7 +271,7 @@
         </div>
       </div>
 
-      <button id="btn-open-missions-hud" class="hud-stat hud-stat-level hud-stat-button game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-cyan-400/10" title="Buka level dan misi harian">
+      <button id="btn-open-missions-hud" type="button" aria-expanded="false" aria-controls="hud-missions-panel" class="hud-stat hud-stat-level hud-stat-button game-btn rounded-xl px-2 py-1.5 flex items-center gap-1.5 hover:bg-cyan-400/10" title="Buka HUD misi harian dan level">
         <img src="./assets/mission-level-logo.svg" alt="" class="h-5 w-5 rounded-md" />
         <div class="leading-tight text-left">
           <div class="text-[9px] uppercase tracking-wider text-cyan-200 font-semibold">Level</div>
@@ -330,6 +329,7 @@
       </button>
     </div>
   </header>
+  <aside id="hud-missions-panel" class="hidden hud-missions-panel hud-pill pointer-events-auto" aria-label="Misi harian dan level"></aside>
 
   <div id="hud-action-ticker" class="hidden fixed inset-x-2 sm:inset-x-3 z-[22] hud-pill rounded-xl border border-amber-400/50 bg-slate-950/92 px-2 py-1 items-center gap-2 cursor-pointer" role="button" tabindex="0" aria-live="polite" aria-label="Pesan tindakan penting">
     <span class="shrink-0 rounded-md bg-rose-600/95 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">⚠ Tindakan</span>
@@ -560,7 +560,7 @@
         </div>
         <div class="rounded-2xl bg-cyan-950/55 border border-cyan-300/20 p-3">
           <div class="font-extrabold text-cyan-200 mb-1">🎮 Tombol utama</div>
-          <p class="text-[11px]">Gunakan <b>Lihat Kos</b> dan pilihan blok A–E untuk berpindah kamera. <b>Kerja</b> membuka aktivitas sampingan, <b>Pos Security</b> untuk keamanan dan portal, sedangkan <b>HP Juragan</b> berisi Pencari Kos, Wassap, KosBank, pinjaman, promosi, Ranking, serta Misi &amp; Level.</p>
+          <p class="text-[11px]">Gunakan <b>Lihat Kos</b> dan pilihan blok A–E untuk berpindah kamera. <b>Kerja</b> membuka aktivitas sampingan, <b>Pos Security</b> untuk keamanan dan portal, <b>HP Juragan</b> berisi Pencari Kos, Wassap, KosBank, pinjaman, promosi, dan Ranking. Level membuka HUD misi tersendiri di bawah ringkasan pajak.</p>
         </div>
         <div class="rounded-2xl bg-slate-800/75 border border-white/10 p-3">
           <div class="font-extrabold text-sky-300 mb-1">🎥 Kontrol &amp; Kamera</div>

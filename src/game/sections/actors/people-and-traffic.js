@@ -1726,9 +1726,9 @@
       state.progression.missions = next;
       if (persist) scheduleAutoSave();
       if (notify && next.some((item, index) => item.completed && !previous[index]?.completed && !item.claimed)) {
-        showToast('Misi selesai. Buka HP Juragan → Misi untuk klaim hadiah dan XP.', 'success');
+        showToast('Misi selesai. Buka tombol Level di HUD untuk klaim hadiah dan XP.', 'success');
       }
-      if (render && state.phoneOpen && state.phoneApp === 'missions') renderPhoneIfOpen(true);
+      if (render && state.missionHudOpen) renderMissionHud();
       return true;
     }
 
@@ -1739,7 +1739,7 @@
       state.progression.missions = next;
       updateDailyMissionProgress({ notify: false, persist: false, render: false });
       scheduleAutoSave();
-      if (state.phoneOpen && state.phoneApp === 'missions') renderPhoneIfOpen(true);
+      if (state.missionHudOpen) renderMissionHud();
       showToast(kind === 'collect-rent' ? 'Misi collect rutin selesai.' : 'Misi upgrade perabotan selesai.', 'success');
       return true;
     }
@@ -1747,19 +1747,23 @@
     function claimDailyMission(missionId) {
       const target = state.progression.missions.find((item) => item.id === missionId);
       if (!target?.completed || target.claimed) return;
-      const previousLevel = getPlayerLevel(state.progression.xp);
+      const previousLevel = Math.max(1, Number(state.progression.rewardedLevel) || getPlayerLevel(state.progression.xp));
       target.claimed = true;
       state.progression.xp = Math.min(1_000_000_000, state.progression.xp + target.xpReward);
       recordTransaction(target.reward, `Hadiah misi: ${target.title}`, 'income', 'mission');
       const currentLevel = getPlayerLevel(state.progression.xp);
       if (currentLevel > previousLevel) {
-        showToast(`Level naik! Sekarang Level ${currentLevel}.`, 'success');
+        const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
+        state.progression.rewardedLevel = currentLevel;
+        if (levelReward > 0) recordTransaction(levelReward, `Hadiah naik level ${previousLevel + 1}-${currentLevel}`, 'income', 'mission');
+        showToast(`Level naik ke ${currentLevel}! Hadiah level Rp ${fmtRp(levelReward)} (naik 30% tiap level).`, 'success');
       } else {
+        state.progression.rewardedLevel = Math.max(previousLevel, currentLevel);
         showToast(`Hadiah Rp ${fmtRp(target.reward)} dan ${target.xpReward} XP berhasil diklaim.`, 'success');
       }
       scheduleAutoSave();
       updateHUD();
-      renderPhoneIfOpen(true);
+      if (state.missionHudOpen) renderMissionHud();
     }
 
     function recordTransaction(amount, desc, type = 'income', category = 'opex') {
@@ -1812,6 +1816,13 @@
 
     function getRentableRoomCount() {
       return state.rooms.filter((room) => !room.bankSeized).length;
+    }
+
+    function getBankLoanAccessStatus() {
+      return getBankLoanUnlockStatus({
+        activeBlockCount: state.blocks.filter((block) => getBlockRoomCount(block) > 0).length,
+        activeRoomCount: getRentableRoomCount()
+      });
     }
 
     function getMonthlyDebtDue() {
@@ -2062,6 +2073,11 @@
     }
 
     function takeBankLoan(principal, months, secured) {
+      const access = getBankLoanAccessStatus();
+      if (!access.unlocked) {
+        showToast(`Pinjaman Bank terbuka setelah 2 blok dan 8 kamar aktif. Saat ini ${access.activeBlockCount}/2 blok, ${access.activeRoomCount}/8 kamar.`, 'warn');
+        return;
+      }
       const amount = Number(principal);
       const term = Number(months);
       if (!Number.isSafeInteger(amount) || amount < 10_000_000 || amount > 200_000_000 || amount % 1_000_000 !== 0 || !Number.isInteger(term) || term < 12 || term > 60) {

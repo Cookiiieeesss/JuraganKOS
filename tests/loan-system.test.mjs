@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GAME_BANK_REFERENCE_RATE,
+  getBankLoanUnlockStatus,
   calculateMonthlyInstallment,
   createPinjolTerms,
   expireUrgentSale,
@@ -11,6 +12,15 @@ import {
   planLoanForeclosure,
   isUrgentSaleExpired
 } from '../src/features/finance/loan-system.mjs';
+
+test('bank loans unlock only after two active blocks and eight active rooms', () => {
+  assert.equal(getBankLoanUnlockStatus({ activeBlockCount: 1, activeRoomCount: 4 }).unlocked, false);
+  assert.equal(getBankLoanUnlockStatus({ activeBlockCount: 2, activeRoomCount: 7 }).unlocked, false);
+  assert.equal(getBankLoanUnlockStatus({ activeBlockCount: 1, activeRoomCount: 8 }).unlocked, false);
+  assert.deepEqual(getBankLoanUnlockStatus({ activeBlockCount: 2, activeRoomCount: 8 }), {
+    unlocked: true, activeBlockCount: 2, activeRoomCount: 8, blocksRemaining: 0, roomsRemaining: 0
+  });
+});
 
 test('land rental offers recur on a randomized day after a 14-day cooldown', () => {
   assert.equal(getNextLandRentalOfferDay(1, () => 0), 15);

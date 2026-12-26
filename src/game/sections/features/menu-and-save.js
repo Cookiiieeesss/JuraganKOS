@@ -557,6 +557,7 @@
         },
         progression: {
           xp: state.progression.xp,
+          rewardedLevel: state.progression.rewardedLevel,
           missionDay: state.progression.missionDay,
           boardVersion: state.progression.boardVersion,
           missions: state.progression.missions.map((item) => ({ ...item }))

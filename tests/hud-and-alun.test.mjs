@@ -68,7 +68,7 @@ test('room labels stay over their own rooms and payment summaries sit below KosB
   assert.match(indexHtml, /id="hud-debt-summary" class="hud-debt-summary"[^>]*[\s\S]{0,300}id="hud-monthly-debt-card"[\s\S]{0,300}id="hud-total-debt-card"[\s\S]{0,300}id="hud-tax-card"/);
   assert.match(indexHtml, /\.hud-debt-summary\s*\{[\s\S]{0,100}top: calc\(100% \+ 6px\)[\s\S]{0,140}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(indexHtml, /document\.getElementById\('hud-debt-summary'\)\?\.getBoundingClientRect\(\)\.bottom/);
-  assert.match(indexHtml, /Math\.min\(360, topH\)/);
+  assert.match(indexHtml, /Math\.min\(maxTopSafe, topH\)/);
   assert.match(indexHtml, /document\.getElementById\('hud-collect-all-rent'\)\?\.getBoundingClientRect\(\)\.bottom/);
   assert.match(indexHtml, /const debtSummaryHud = document\.getElementById\('hud-debt-summary'\);[\s\S]{0,300}ro\.observe\(debtSummaryHud\)/);
   assert.match(indexHtml, /id="hud-monthly-payment"/);
@@ -291,13 +291,21 @@ test('the blue outline defines a compact map with four side plots and three back
 });
 
 test('level and daily mission progress are visible and saved with the game', () => {
-  assert.match(indexHtml, /id="btn-open-missions-hud"/);
-  assert.match(indexHtml, /if \(state\.phoneApp === 'missions'\)/);
+  assert.match(indexHtml, /id="btn-open-missions-hud"[^>]+aria-controls="hud-missions-panel"/);
+  assert.match(indexHtml, /<\/header>\s*<aside id="hud-missions-panel"/);
+  assert.match(indexHtml, /function renderMissionHud\(\)/);
+  assert.doesNotMatch(indexHtml, /data-app="missions"|state\.phoneApp === 'missions'/);
   assert.match(indexHtml, /data-claim-mission/);
-  assert.match(indexHtml, /progression:\s*\{\s*xp: state\.progression\.xp,\s*missionDay: state\.progression\.missionDay/);
+  assert.match(indexHtml, /progression:\s*\{\s*xp: state\.progression\.xp,\s*rewardedLevel: state\.progression\.rewardedLevel/);
   assert.match(indexHtml, /state\.progression = sanitizeProgression\(save\.progression\)/);
   assert.match(indexHtml, /createDailyMissionBoard\(\{/);
   assert.match(indexHtml, /getUnlockedBusinessSlots\(level\)/);
+  assert.match(indexHtml, /calculateLevelUpRewardTotal\(previousLevel, currentLevel\)/);
+  assert.match(indexHtml, /state\.progression\.rewardedLevel = currentLevel/);
+  assert.match(indexHtml, /function getBankLoanAccessStatus\(\)/);
+  assert.match(indexHtml, /if \(!access\.unlocked\)[\s\S]{0,180}Pinjaman Bank terbuka setelah 2 blok dan 8 kamar aktif/);
+  assert.match(indexHtml, /if \(state\.phoneApp === 'loan-bank' && !bankLoanAccess\.unlocked && !hasBankLoanHistory\)/);
+  assert.match(indexHtml, /const bankLoanTile = bankLoanAccess\.unlocked \|\| hasBankLoanHistory/);
   assert.match(indexHtml, /src="\.\/assets\/mission-level-logo\.svg"/);
   assert.match(missionLevelLogo, /#214e69/);
   assert.match(missionLevelLogo, /#39afbd/);
