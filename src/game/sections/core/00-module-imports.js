@@ -48,6 +48,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
     import {
       appendConversationMessage,
       getConversationCategory,
+      markAllConversationsRead,
       markConversationRead,
       normalizeConversationHistory,
       sortConversationsByLatest

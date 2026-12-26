@@ -158,6 +158,10 @@ export function markConversationRead(chat, gameMinutes = null) {
   if (!chat) return false;
   let changed = chat.unread > 0;
   chat.unread = 0;
+  if (chat.id === 'developer-support' && !chat.developerMessageRead) {
+    chat.developerMessageRead = true;
+    changed = true;
+  }
   for (const message of chat.messages || []) {
     if ((message.from === 'them' || message.from === 'system') && message.status !== 'read') {
       message.status = 'read';
@@ -166,4 +170,12 @@ export function markConversationRead(chat, gameMinutes = null) {
     }
   }
   return changed;
+}
+
+export function markAllConversationsRead(chats = [], gameMinutes = null) {
+  let updatedCount = 0;
+  for (const chat of Array.isArray(chats) ? chats : []) {
+    if (markConversationRead(chat, gameMinutes)) updatedCount += 1;
+  }
+  return updatedCount;
 }

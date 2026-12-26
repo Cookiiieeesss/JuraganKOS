@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import {
   appendConversationMessage,
   getConversationCategory,
+  markAllConversationsRead,
   markConversationRead,
   normalizeConversationHistory,
   sortConversationsByLatest
@@ -174,4 +175,34 @@ test('timer update suasana acak sudah tidak ada di runtime', async () => {
   ]);
   assert.equal(actors.includes('function createDailyGroupUpdate'), false);
   assert.equal(runtime.includes('createDailyGroupUpdate'), false);
+});
+
+test('markAllConversationsRead menandai seluruh chat termasuk pesan developer sudah dibaca', () => {
+  const tenant = makeChat('tenant-07');
+  send(tenant, 'tenant-07:msg', 'Pak, AC kurang dingin.', 200, { from: 'them' });
+  tenant.unread = 2;
+  const dev = makeChat('developer-support', 'services');
+  send(dev, 'dev:msg', 'Update siap diuji.', 205, { from: 'them' });
+  dev.unread = 1;
+  dev.developerMessageRead = false;
+  const clean = makeChat('tenant-08');
+  send(clean, 'tenant-08:me', 'Sudah dibayar.', 206, { from: 'me' });
+
+  assert.equal(markAllConversationsRead([tenant, dev, clean], 210), 2);
+  assert.equal(tenant.unread, 0);
+  assert.equal(tenant.messages[0].status, 'read');
+  assert.equal(tenant.messages[0].readAtGameMinutes, 210);
+  assert.equal(dev.unread, 0);
+  assert.equal(dev.developerMessageRead, true);
+  assert.equal(markAllConversationsRead([tenant, dev, clean], 211), 0);
+});
+
+test('Wassap menyorot chat prioritas butuh tindakan dengan tab filter dan tombol mark as read', async () => {
+  const hud = await readFile(new URL('../src/game/sections/ui/hud-and-phone.js', import.meta.url), 'utf8');
+  assert.equal(hud.includes('const getChatActionPriority = (chat) =>'), true);
+  assert.equal(hud.includes('Prioritas (${priorityCount})'), true);
+  assert.equal(hud.includes('id="wa-mark-all-read"'), true);
+  assert.equal(hud.includes('data-wa-mark-read='), true);
+  assert.equal(hud.includes('markAllConversationsRead(state.chats, state.gameMinutes)'), true);
+  assert.equal(hud.includes('Butuh tindakan:'), true);
 });

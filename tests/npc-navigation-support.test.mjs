@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
 import { loadGameSource } from './load-game-source.mjs';
 
@@ -276,7 +277,8 @@ test('each Trash Center sits to the right of its block and tenants follow the fr
   assert.match(source, /Maaf pak, saya belum bisa buang sampah karena gak ada trash center/);
 });
 
-test('developer support links are present in Settings and the in-game WhatsApp message', () => {
+test('developer support links are present in Settings and the in-game WhatsApp message', async () => {
+  const ledgerSource = await readFile(new URL('../src/features/chat/conversation-ledger.mjs', import.meta.url), 'utf8');
   assert.equal((source.match(/https:\/\/saweria\.co\/Cookiiieeesss/g) || []).length, 2);
   assert.match(source, /☕ Support Aku/);
   assert.match(source, /☕ Support Dev/);
@@ -287,7 +289,8 @@ test('developer support links are present in Settings and the in-game WhatsApp m
   assert.equal((source.match(/openPriorityDeveloperMessage\(\);/g) || []).length, 1);
   assert.match(source, /function openPriorityDeveloperMessage\(\)[\s\S]{0,500}togglePhone\(true\)/);
   assert.match(source, /if \(message\) message\.time = fmtStamp\(\)/);
-  assert.match(source, /ch\.developerMessageRead = true/);
+  assert.match(source, /markConversationRead\(ch, state\.gameMinutes\)/);
+  assert.match(ledgerSource, /chat\.developerMessageRead = true/);
   assert.match(source, /Kalau kakak berkenan, bantu support aku lewat Saweria/);
   assert.match(source, /Aku Supportnya nanti ya/);
 });

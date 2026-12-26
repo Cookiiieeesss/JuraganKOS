@@ -1252,22 +1252,56 @@
             ? `<img src="${safeAvatar}" alt="" class="${size} rounded-full object-cover" />`
             : `<div class="${size} rounded-full bg-[#dfe5e7] text-[#54656f] flex items-center justify-center text-xl">${chat.id === 'developer-support' ? '☕' : chat.id === TRASH_COLLECTOR_CHAT_ID ? '🚛' : chat.isGroup ? '👥' : '👤'}</div>`;
         };
+        const getChatActionPriority = (chat) => {
+          if (!chat) return { isPriority: false, needsAction: false, label: '' };
+          const trashPickupState = state.randomEvents?.trashPickup;
+          const trashBusy = trashPickupState && trashPickupState.status !== 'idle';
+          if (chat.id === TRASH_COLLECTOR_CHAT_ID && !trashBusy && getFullTrashCenterBlocks().length > 0) {
+            return { isPriority: true, needsAction: true, label: 'Angkut TC' };
+          }
+          if (!chat.isGroup && state.rooms.some((room) => room.motorTheftPending && room.tenant?.id === chat.id)) {
+            return { isPriority: true, needsAction: true, label: 'Motor Hilang' };
+          }
+          if (chat.id === 'wedding-rental' && state.randomEvents?.wedding?.status === 'offered') {
+            return { isPriority: true, needsAction: true, label: 'Sewa Lahan' };
+          }
+          const romanceEv = state.randomEvents?.romance;
+          if (romanceEv && chat.id === romanceEv.chatId && ['pending_choice', 'marriage_decision'].includes(romanceEv.status)) {
+            return {
+              isPriority: true,
+              needsAction: true,
+              label: romanceEv.status === 'marriage_decision' ? 'Izin Nikah' : 'Butuh Respon'
+            };
+          }
+          if (chat.priority) return { isPriority: true, needsAction: true, label: 'Prioritas' };
+          if (chat.id === 'developer-support' && !chat.developerMessageRead) {
+            return { isPriority: true, needsAction: false, label: 'Prioritas' };
+          }
+          return { isPriority: false, needsAction: false, label: '' };
+        };
 
         if (state.whatsappView !== 'chat') {
           const filter = state.whatsappFilter || 'all';
-          const chats = sortConversationsByLatest(state.chats.filter((chat) => {
+          const priorityCount = state.chats.filter((chat) => getChatActionPriority(chat).isPriority).length;
+          const totalUnreadChats = state.chats.filter((chat) => (chat.unread || 0) > 0).length;
+          const filteredChats = state.chats.filter((chat) => {
             if (filter === 'unread') return (chat.unread || 0) > 0;
+            if (filter === 'priority') return getChatActionPriority(chat).isPriority;
             if (filter === 'groups') return chat.isGroup;
             return filter === 'all' || getConversationCategory(chat) === filter;
-          }));
+          });
+          const chats = sortConversationsByLatest(filteredChats)
+            .map((chat, idx) => ({ chat, idx, meta: getChatActionPriority(chat) }))
+            .sort((a, b) => (Number(b.meta.needsAction) - Number(a.meta.needsAction)) || (Number(b.meta.isPriority) - Number(a.meta.isPriority)) || (a.idx - b.idx))
+            .map(({ chat }) => chat);
           root.innerHTML = `
             <div class="flex-1 min-h-0 flex flex-col bg-white text-[#111b21]">
               <header class="shrink-0 bg-[#075e54] text-white shadow-sm">
-                <div class="h-14 px-4 flex items-center justify-between">
+                <div class="h-14 px-4 flex items-center justify-between gap-2">
                   <h2 class="text-xl font-medium tracking-tight">Wassap</h2>
-                  <div class="flex items-center gap-4 text-xl">
-                    <button id="wa-search-toggle" class="game-btn hover:opacity-80" aria-label="Cari chat">⌕</button>
-                    <span aria-hidden="true">⋮</span>
+                  <div class="flex items-center gap-2 text-lg">
+                    <button id="wa-mark-all-read" type="button" ${totalUnreadChats === 0 ? 'disabled' : ''} class="game-btn rounded-full border border-white/25 bg-white/10 px-2 py-1 text-[9.5px] font-bold text-white hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-45" title="Tandai semua chat sudah dibaca" aria-label="Tandai semua dibaca">✓✓ Dibaca</button>
+                    <button id="wa-search-toggle" type="button" class="game-btn hover:opacity-80" aria-label="Cari chat">⌕</button>
                   </div>
                 </div>
                 ${state.whatsappSearchOpen ? `
@@ -1275,7 +1309,7 @@
                     <input id="wa-search-input" type="search" placeholder="Cari chat" class="w-full rounded-lg bg-white px-3 py-2 text-sm text-[#111b21] outline-none" />
                   </div>` : ''}
                 <div class="flex h-11 items-stretch gap-1 overflow-x-auto px-2 text-[10px] font-bold uppercase tracking-wide">
-                  ${[['all', 'Semua'], ['unread', 'Belum dibaca'], ['operations', 'Operasional'], ['tenants', 'Penghuni'], ['services', 'Layanan'], ['system', 'Sistem']].map(([key, label]) => `
+                  ${[['all', 'Semua'], ['priority', priorityCount > 0 ? `Prioritas (${priorityCount})` : 'Prioritas'], ['unread', 'Belum dibaca'], ['operations', 'Operasional'], ['tenants', 'Penghuni'], ['services', 'Layanan'], ['system', 'Sistem']].map(([key, label]) => `
                     <button data-wa-filter="${key}" class="shrink-0 border-b-[3px] px-2 ${filter === key ? 'border-white text-white' : 'border-transparent text-white/70'}">${label}</button>`).join('')}
                 </div>
               </header>
@@ -1287,27 +1321,51 @@
                   const preview = last ? `${previewPrefix}${last.text}` : 'Belum ada pesan';
                   const stamp = last?.time?.split(' ').pop() || '';
                   const searchText = `${chat.name} ${preview}`.toLocaleLowerCase();
-                  const priorityLabel = chat.priority || (chat.id === 'developer-support' && !chat.developerMessageRead)
-                    ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">Prioritas</span>'
-                    : '';
+                  const meta = getChatActionPriority(chat);
+                  const priorityBadge = meta.needsAction
+                    ? `<span class="shrink-0 rounded-full bg-rose-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-rose-700">⚠ ${escapeHtml(meta.label)}</span>`
+                    : meta.isPriority
+                      ? `<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-800">${escapeHtml(meta.label)}</span>`
+                      : '';
+                  const isUnread = (chat.unread || 0) > 0;
+                  const rowHighlight = meta.needsAction
+                    ? 'bg-rose-50/75 border-l-4 border-l-rose-500'
+                    : meta.isPriority
+                      ? 'bg-amber-50/75 border-l-4 border-l-amber-400'
+                      : '';
                   return `
-                    <button data-wa-chat="${escapeHtml(chat.id)}" data-search="${escapeHtml(searchText)}" class="w-full min-h-[72px] px-3 flex items-center gap-3 text-left hover:bg-[#f5f6f6] border-b border-[#e9edef]">
-                      ${chatAvatar(chat)}
-                      <span class="min-w-0 flex-1 py-3">
-                        <span class="flex items-center justify-between gap-2">
-                          <span class="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-medium text-[#111b21]">${escapeHtml(chat.name)}${priorityLabel}</span>
-                          <span class="shrink-0 text-[10px] ${(chat.unread || 0) ? 'text-[#00a884]' : 'text-[#667781]'}">${escapeHtml(stamp)}</span>
+                    <div data-wa-row="${escapeHtml(chat.id)}" data-search="${escapeHtml(searchText)}" class="w-full min-h-[72px] px-3 flex items-center gap-2 hover:bg-[#f5f6f6] border-b border-[#e9edef] ${rowHighlight}">
+                      <button type="button" data-wa-chat="${escapeHtml(chat.id)}" class="min-w-0 flex-1 flex items-center gap-3 py-2 text-left">
+                        ${chatAvatar(chat)}
+                        <span class="min-w-0 flex-1">
+                          <span class="flex items-center justify-between gap-2">
+                            <span class="flex min-w-0 items-center gap-1.5 text-[14px] font-medium text-[#111b21]">
+                              <span class="truncate">${escapeHtml(chat.name)}</span>
+                              ${priorityBadge}
+                            </span>
+                            <span class="shrink-0 text-[10px] ${isUnread ? 'text-[#00a884] font-bold' : 'text-[#667781]'}">${escapeHtml(stamp)}</span>
+                          </span>
+                          <span class="mt-1 flex items-center justify-between gap-2">
+                            <span class="truncate text-[11px] ${meta.needsAction ? 'font-semibold text-rose-800/90' : 'text-[#667781]'}">${escapeHtml(preview)}</span>
+                            ${isUnread ? `<span class="shrink-0 min-w-[18px] h-[18px] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-bold flex items-center justify-center">${chat.unread}</span>` : ''}
+                          </span>
                         </span>
-                        <span class="mt-1 flex items-center justify-between gap-2">
-                          <span class="truncate text-[11px] text-[#667781]">${escapeHtml(preview)}</span>
-                          ${(chat.unread || 0) > 0 ? `<span class="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-bold flex items-center justify-center">${chat.unread}</span>` : ''}
-                        </span>
-                      </span>
-                    </button>`;
-                }).join('') : `<div class="px-5 py-12 text-center text-sm text-[#667781]">Tidak ada chat pada kategori ini.</div>`}
+                      </button>
+                      ${isUnread ? `<button type="button" data-wa-mark-read="${escapeHtml(chat.id)}" class="game-btn shrink-0 rounded-lg border border-emerald-300 bg-emerald-50 px-1.5 py-1 text-[8.5px] font-extrabold text-emerald-800 hover:bg-emerald-100" title="Tandai chat ini sudah dibaca" aria-label="Tandai ${escapeHtml(chat.name)} sudah dibaca">✓</button>` : ''}
+                    </div>`;
+                }).join('') : `<div class="px-5 py-12 text-center text-sm text-[#667781]">${filter === 'priority' ? 'Tidak ada pesan prioritas yang membutuhkan tindakan.' : 'Tidak ada chat pada kategori ini.'}</div>`}
               </div>
             </div>`;
 
+          document.getElementById('wa-mark-all-read')?.addEventListener('click', () => {
+            const marked = markAllConversationsRead(state.chats, state.gameMinutes);
+            if (marked > 0) {
+              scheduleAutoSave();
+              showToast(`${marked} percakapan ditandai sudah dibaca.`, 'info', 2000);
+            }
+            updateBadge();
+            renderPhone();
+          });
           document.getElementById('wa-search-toggle').onclick = () => {
             state.whatsappSearchOpen = !state.whatsappSearchOpen;
             renderPhone();
@@ -1316,6 +1374,15 @@
           document.querySelectorAll('[data-wa-filter]').forEach((button) => {
             button.onclick = () => {
               state.whatsappFilter = button.dataset.waFilter;
+              renderPhone();
+            };
+          });
+          document.querySelectorAll('[data-wa-mark-read]').forEach((button) => {
+            button.onclick = (event) => {
+              event.stopPropagation();
+              const target = state.chats.find((chat) => chat.id === button.dataset.waMarkRead);
+              if (target && markConversationRead(target, state.gameMinutes)) scheduleAutoSave();
+              updateBadge();
               renderPhone();
             };
           });
@@ -1333,7 +1400,7 @@
           if (searchInput) {
             searchInput.oninput = () => {
               const query = searchInput.value.trim().toLocaleLowerCase();
-              document.querySelectorAll('[data-wa-chat]').forEach((row) => {
+              document.querySelectorAll('[data-wa-row]').forEach((row) => {
                 row.classList.toggle('hidden', !row.dataset.search.includes(query));
               });
             };
@@ -1409,10 +1476,7 @@
               </div>
             </div>`) : '';
         if (markConversationRead(ch, state.gameMinutes)) scheduleAutoSave();
-        if (ch.id === 'developer-support' && !ch.developerMessageRead) {
-          ch.developerMessageRead = true;
-          scheduleAutoSave();
-        }
+        const openChatPriority = getChatActionPriority(ch);
         updateBadge();
         root.innerHTML = `
           <div class="flex-1 min-h-0 flex flex-col bg-[#efeae2] text-[#111b21]">
@@ -1421,7 +1485,7 @@
               ${chatAvatar(ch, 'w-9 h-9')}
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[13px] font-semibold">${escapeHtml(ch.name)}</div>
-                <div class="text-[10px] text-white/75">${ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : isTrashCollectorChat ? 'Layanan angkut sampah kos' : ({ operations: 'Pengelola dan operasional', tenants: 'Penghuni kos', services: 'Layanan dan mitra', system: 'Notifikasi game' }[getConversationCategory(ch)] || 'Percakapan')}</div>
+                <div class="truncate text-[10px] ${openChatPriority.needsAction ? 'font-bold text-amber-200' : 'text-white/75'}">${openChatPriority.needsAction ? `⚠ Butuh tindakan: ${escapeHtml(openChatPriority.label)}` : ch.isGroup ? 'Grup penghuni kos' : ch.id === 'developer-support' ? 'Developer game' : isTrashCollectorChat ? 'Layanan angkut sampah kos' : ({ operations: 'Pengelola dan operasional', tenants: 'Penghuni kos', services: 'Layanan dan mitra', system: 'Notifikasi game' }[getConversationCategory(ch)] || 'Percakapan')}</div>
               </div>
               <div class="flex items-center gap-3 pr-1 text-lg text-white/95" aria-hidden="true"><span>⌕</span><span>⋮</span></div>
             </header>
