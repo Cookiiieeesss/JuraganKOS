@@ -1,6 +1,13 @@
     /* =====================================================================
      * 14. TAGIHAN SEWA HARIAN & LAPORAN LABA RUGI (PnL) BULANAN
      * ===================================================================== */
+    function getTenantArrearsCount(tenant) {
+      if (!tenant) return 0;
+      const raw = Math.floor(Number(tenant.rentArrearsCount) || 0);
+      if (raw > 0) return raw;
+      return (tenant.rentDecisionPending || (Number(tenant.rentArrears) || 0) > 0) ? 1 : 0;
+    }
+
     function generateDailyRentBills(newDay) {
       if (newDay <= state.lastRentBillDay) return;
       state.lastRentBillDay = newDay;
@@ -34,6 +41,7 @@
         if (canTriggerArrears && Math.random() < 0.14) {
           const arrearsShare = Math.max(dailyShare, Math.round((Number(room.rentPrice) || 0) / 4));
           tenant.rentArrears = Math.max(0, Number(tenant.rentArrears) || 0) + arrearsShare;
+          tenant.rentArrearsCount = Math.max(0, Math.floor(Number(tenant.rentArrearsCount) || 0)) + 1;
           tenant.rentDecisionPending = true;
           tenant.lastArrearsDay = newDay;
           newArrearsRooms.push(room);
@@ -41,7 +49,7 @@
           arrearsChat.priority = true;
           addPrivateMessage(
             tenant,
-            `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(newDay)}), saya sedang ada kendala keuangan sehingga menunggak sewa sekitar Rp ${fmtRp(tenant.rentArrears)}. Saya mohon dipertahankan sampai tagihan berikutnya ya 🙏`,
+            `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(newDay)}), saya sedang ada kendala keuangan sehingga menunggak sewa sekitar Rp ${fmtRp(tenant.rentArrears)} (sudah ${tenant.rentArrearsCount}× menunggak). Saya mohon dipertahankan sampai tagihan berikutnya ya 🙏`,
             'them',
             `arrears:${newDay}:${room.label}`,
             { priority: true }
@@ -84,9 +92,10 @@
         if (!tenant) return;
         const arrearsChat = ensurePrivateChat(tenant);
         arrearsChat.priority = true;
+        const arrearsCount = getTenantArrearsCount(tenant);
         addPrivateMessage(
           tenant,
-          `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(state.day)}), saya masih menunggak sewa Rp ${fmtRp(tenant.rentArrears)}. Mohon keputusan Bapak/Ibu lewat Wassap ya 🙏`,
+          `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(state.day)}), saya masih menunggak sewa Rp ${fmtRp(tenant.rentArrears)} (sudah ${arrearsCount}× menunggak). Mohon keputusan Bapak/Ibu lewat Wassap ya 🙏`,
           'them',
           `arrears-pending:${room.label}:${tenant.id}:${Math.floor(Number(tenant.lastArrearsDay) || state.day)}`,
           { priority: true }
@@ -141,8 +150,9 @@
       const tenant = room.tenant;
       const pendingCount = getPendingLateRentRooms().length;
       if (sub) sub.textContent = `Kamar ${room.label} • ${tenant.name} • ${pendingCount} keputusan menunggu`;
+      const arrearsCount = getTenantArrearsCount(tenant);
       body.innerHTML = `
-        <p>${escapeHtml(tenant.name)} menunggak pembayaran sewa sebesar <b class="text-amber-200">Rp ${fmtRp(tenant.rentArrears)}</b>.</p>
+        <p>${escapeHtml(tenant.name)} menunggak pembayaran sewa sebesar <b class="text-amber-200">Rp ${fmtRp(tenant.rentArrears)}</b> (sudah <b class="text-rose-300">${arrearsCount}× menunggak</b>).</p>
         <p class="rounded-xl bg-slate-800 p-3 text-slate-300">Pertahankan penyewa untuk menggabungkan tunggakan ke tagihan berikutnya, atau usir penyewa dari kamar. Tunggakan tidak berbunga.</p>`;
     }
 
