@@ -999,6 +999,9 @@
           <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full ${item.completed ? 'bg-emerald-400' : 'bg-cyan-300'}" style="width:${pct}%"></div></div>
         </article>`;
       }).join('');
+      const claimableMissions = state.progression.missions.filter((item) => item?.completed && !item.claimed);
+      const claimableReward = claimableMissions.reduce((sum, item) => sum + Math.max(0, Number(item.reward) || 0), 0);
+      const claimableXp = claimableMissions.reduce((sum, item) => sum + Math.max(0, Number(item.xpReward) || 0), 0);
       const slots = getUnlockedBusinessSlots(level);
       panel.innerHTML = `<header class="flex shrink-0 items-center gap-2 border-b border-sky-300/20 bg-gradient-to-r from-[#214e69] to-[#276c7b] px-3 py-2.5 text-white">
         <img src="./assets/mission-level-logo.svg" alt="" class="h-8 w-8 shrink-0 rounded-lg border border-cyan-100/25" />
@@ -1009,11 +1012,20 @@
         </div>
         <button type="button" id="hud-missions-close" class="game-btn grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-950/25 text-sm font-black text-white" aria-label="Tutup HUD misi">x</button>
       </header>
+      ${claimableMissions.length > 0 ? `<div class="shrink-0 border-b border-emerald-400/25 bg-emerald-950/45 px-2 py-1.5">
+        <button type="button" id="hud-missions-claim-all" class="game-btn flex w-full items-center justify-between gap-2 rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[10px] font-black text-slate-950 hover:bg-emerald-300">
+          <span>🎁 Klaim All (${claimableMissions.length} misi)</span>
+          <span class="tabular-nums">Rp ${fmtRp(claimableReward)} • +${claimableXp} XP</span>
+        </button>
+      </div>` : ''}
       <div class="hud-mission-list space-y-1.5 p-2">${missionRows}</div>
       <footer class="shrink-0 border-t border-white/10 px-3 py-1.5 text-[9px] text-sky-100/80">Usaha cabang: ${slots} slot terbuka | reward level bertambah 30% setiap level.</footer>`;
       panel.querySelector('#hud-missions-close')?.addEventListener('click', () => {
         state.missionHudOpen = false;
         renderMissionHud();
+      });
+      panel.querySelector('#hud-missions-claim-all')?.addEventListener('click', () => {
+        claimAllDailyMissions();
       });
       panel.querySelectorAll('[data-claim-mission]').forEach((button) => {
         button.addEventListener('click', () => claimDailyMission(button.dataset.claimMission));

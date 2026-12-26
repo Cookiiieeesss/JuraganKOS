@@ -2066,6 +2066,37 @@
       if (state.missionHudOpen) renderMissionHud();
     }
 
+    function claimAllDailyMissions() {
+      const claimable = state.progression.missions.filter((item) => item?.completed && !item.claimed);
+      if (claimable.length === 0) return 0;
+      const previousLevel = Math.max(1, Number(state.progression.rewardedLevel) || getPlayerLevel(state.progression.xp));
+      let totalReward = 0;
+      let totalXp = 0;
+      claimable.forEach((item) => {
+        item.claimed = true;
+        totalReward += Math.max(0, Number(item.reward) || 0);
+        totalXp += Math.max(0, Number(item.xpReward) || 0);
+      });
+      state.progression.xp = Math.min(1_000_000_000, state.progression.xp + totalXp);
+      if (totalReward > 0) {
+        recordTransaction(totalReward, `Klaim semua misi (${claimable.length} misi)`, 'income', 'mission');
+      }
+      const currentLevel = getPlayerLevel(state.progression.xp);
+      if (currentLevel > previousLevel) {
+        const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
+        state.progression.rewardedLevel = currentLevel;
+        if (levelReward > 0) recordTransaction(levelReward, `Hadiah naik level ${previousLevel + 1}-${currentLevel}`, 'income', 'mission');
+        showToast(`Berhasil klaim ${claimable.length} misi (Rp ${fmtRp(totalReward)}, +${totalXp} XP). Level naik ke ${currentLevel}! Hadiah level Rp ${fmtRp(levelReward)}.`, 'success');
+      } else {
+        state.progression.rewardedLevel = Math.max(previousLevel, currentLevel);
+        showToast(`Berhasil klaim ${claimable.length} misi: Rp ${fmtRp(totalReward)} dan +${totalXp} XP.`, 'success');
+      }
+      scheduleAutoSave();
+      updateHUD();
+      if (state.missionHudOpen) renderMissionHud();
+      return claimable.length;
+    }
+
     function recordTransaction(amount, desc, type = 'income', category = 'opex') {
       state.money += amount;
       if (category === 'liability') {

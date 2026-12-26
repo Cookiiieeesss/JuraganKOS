@@ -53,6 +53,14 @@ test('screen wake lock stays active while playing and releases when leaving the 
   assert.ok(source.includes('function releaseGameScreenWakeLock()'));
 });
 
+test('daily missions panel provides a Claim All button and handler', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('function claimAllDailyMissions()'));
+  assert.ok(source.includes('id="hud-missions-claim-all"'));
+  assert.ok(source.includes('Klaim All (${claimableMissions.length} misi)'));
+  assert.ok(source.includes('claimAllDailyMissions();'));
+});
+
 test('married tenants declining +25% cohabitation move out and arrears eviction settles owed rent', async () => {
   const { combined: source } = await loadGameSource();
   assert.ok(source.includes("romance.status = 'cancelled';"));
