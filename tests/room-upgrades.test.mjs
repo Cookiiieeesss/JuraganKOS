@@ -86,6 +86,11 @@ test('rendering and HUD updates include performance optimizations', async () => 
   assert.ok(source.includes('shadowTimer >= shadowInterval'));
   assert.ok(source.includes('streetLampLights[i].visible = lampOn;'));
   assert.ok(source.includes('kampungRoadLights[i].visible = kOn;'));
+  assert.ok(source.includes('const NIGHT_POINT_LIGHT_BUDGET = 8;'));
+  assert.ok(source.includes('const NIGHT_SPOT_LIGHT_BUDGET = 2;'));
+  assert.ok(source.includes('selectNearestNightLights(_nightPointLightCandidates, _nightPointLightCandidateScores, NIGHT_POINT_LIGHT_BUDGET);'));
+  assert.ok(source.includes('selectNearestNightLights(_nightSpotLightCandidates, _nightSpotLightCandidateScores, NIGHT_SPOT_LIGHT_BUDGET);'));
+  assert.ok(source.includes('updateNightLightVisibility(camera);'));
   assert.ok(source.includes('light.visible = false;'));
   assert.ok(source.includes('let _hudLabelMinY = 0;'));
   assert.ok(source.includes('item.el.dataset.lastX !== sxStr || item.el.dataset.lastY !== syStr'));

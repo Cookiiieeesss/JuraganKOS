@@ -1015,38 +1015,74 @@
       exposure: 1.06
     };
 
-    const _nightLightFrustum = new THREE.Frustum();
-    const _nightLightViewProjection = new THREE.Matrix4();
     const _nightLightWorldPosition = new THREE.Vector3();
-    const _nightLightInfluenceSphere = new THREE.Sphere();
+    const _nightPointLightCandidates = [];
+    const _nightPointLightCandidateScores = [];
+    const _nightSpotLightCandidates = [];
+    const _nightSpotLightCandidateScores = [];
+    const NIGHT_POINT_LIGHT_BUDGET = 8;
+    const NIGHT_SPOT_LIGHT_BUDGET = 2;
 
-    function updateNightLightCandidate(light) {
+    function collectNightLightCandidate(light, camera) {
       if (!light) return;
+      light.visible = false;
       if (!light.userData.nightEnabled) {
-        light.visible = false;
         return;
       }
       if (!(light.distance > 0)) {
-        light.visible = true;
         return;
       }
       light.getWorldPosition(_nightLightWorldPosition);
-      _nightLightInfluenceSphere.center.copy(_nightLightWorldPosition);
-      _nightLightInfluenceSphere.radius = light.distance;
-      light.visible = _nightLightFrustum.intersectsSphere(_nightLightInfluenceSphere);
+      const cameraDistance = camera.position.distanceTo(_nightLightWorldPosition);
+      const candidates = light.isSpotLight ? _nightSpotLightCandidates : _nightPointLightCandidates;
+      const scores = light.isSpotLight ? _nightSpotLightCandidateScores : _nightPointLightCandidateScores;
+      candidates.push(light);
+      scores.push(Math.max(0, cameraDistance - light.distance) + cameraDistance * 0.001);
+    }
+
+    function selectNearestNightLights(candidates, scores, maxLights) {
+      const selectedCount = Math.min(maxLights, candidates.length);
+      for (let slot = 0; slot < selectedCount; slot++) {
+        let bestIndex = slot;
+        for (let i = slot + 1; i < candidates.length; i++) {
+          if (scores[i] < scores[bestIndex]) bestIndex = i;
+        }
+        if (bestIndex !== slot) {
+          const light = candidates[slot];
+          candidates[slot] = candidates[bestIndex];
+          candidates[bestIndex] = light;
+          const score = scores[slot];
+          scores[slot] = scores[bestIndex];
+          scores[bestIndex] = score;
+        }
+        candidates[slot].visible = true;
+      }
     }
 
     function updateNightLightVisibility(camera) {
       if (!camera) return;
-      camera.updateMatrixWorld();
-      _nightLightViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      _nightLightFrustum.setFromProjectionMatrix(_nightLightViewProjection);
+      _nightPointLightCandidates.length = 0;
+      _nightPointLightCandidateScores.length = 0;
+      _nightSpotLightCandidates.length = 0;
+      _nightSpotLightCandidateScores.length = 0;
 
-      for (let i = 0; i < streetLampLights.length; i++) updateNightLightCandidate(streetLampLights[i]);
-      for (let i = 0; i < blockAreaLights.length; i++) updateNightLightCandidate(blockAreaLights[i]);
-      for (let i = 0; i < kampungRoadLights.length; i++) updateNightLightCandidate(kampungRoadLights[i]);
-      for (let i = 0; i < kampungHouseLights.length; i++) updateNightLightCandidate(kampungHouseLights[i]);
-      for (let i = 0; i < state.vehicles.length; i++) updateNightLightCandidate(state.vehicles[i].headlight);
+      for (let i = 0; i < streetLampLights.length; i++) collectNightLightCandidate(streetLampLights[i], camera);
+      for (let i = 0; i < blockAreaLights.length; i++) collectNightLightCandidate(blockAreaLights[i], camera);
+      for (let i = 0; i < kampungRoadLights.length; i++) collectNightLightCandidate(kampungRoadLights[i], camera);
+      for (let i = 0; i < kampungHouseLights.length; i++) collectNightLightCandidate(kampungHouseLights[i], camera);
+      for (let i = 0; i < state.vehicles.length; i++) collectNightLightCandidate(state.vehicles[i].headlight, camera);
+      for (let i = 0; i < (state.streetVendors?.length || 0); i++) {
+        const stall = state.streetVendors[i];
+        if (stall.light) {
+          stall.light.userData.nightEnabled = Boolean(stall.open);
+          collectNightLightCandidate(stall.light, camera);
+        }
+      }
+      const weddingStageLight = state.weddingTentMesh?.userData?.stageRefs?.stageLight;
+      if (weddingStageLight) collectNightLightCandidate(weddingStageLight, camera);
+
+      selectNearestNightLights(_nightPointLightCandidates, _nightPointLightCandidateScores, NIGHT_POINT_LIGHT_BUDGET);
+      selectNearestNightLights(_nightSpotLightCandidates, _nightSpotLightCandidateScores, NIGHT_SPOT_LIGHT_BUDGET);
     }
 
     const OVERCAST_LIGHT_COLORS = {
