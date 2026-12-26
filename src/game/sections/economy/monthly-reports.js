@@ -174,10 +174,35 @@
         addPrivateMessage(tenant, 'Terima kasih banyak Pak/Bu Juragan atas pengertiannya 🙏 Saya akan segera lunasi pada tagihan berikutnya.', 'them');
         showToast(`${tenant.name} dipertahankan; tunggakan Rp ${fmtRp(arrears)} masuk tagihan berikutnya.`, 'success');
       } else {
+        const roomPendingBills = state.pendingRentBills.filter((bill) => bill.roomLabel === room.label);
+        const pendingBillsTotal = roomPendingBills.reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
+        const totalSettled = arrears + pendingBillsTotal;
+        if (totalSettled > 0) {
+          if (roomPendingBills.length > 0) {
+            state.pendingRentBills = state.pendingRentBills.filter((bill) => bill.roomLabel !== room.label);
+          }
+          recordTransaction(
+            totalSettled,
+            `Pelunasan tunggakan sewa saat keluar — Kamar ${room.label} (${tenant.name})`,
+            'income',
+            'rev'
+          );
+        }
         tenant.rentArrears = 0;
-        addPrivateMessage(tenant, `Maaf, karena tunggakan Rp ${fmtRp(arrears)} belum terbayar, saya terpaksa meminta Anda pindah.`, 'me');
-        addPrivateMessage(tenant, 'Baik Pak/Bu, saya mengerti. Terima kasih sudah pernah mengizinkan saya tinggal di sini 🙏', 'them');
-        evictTenant(room, `karena menunggak sewa Rp ${fmtRp(arrears)}`);
+        addPrivateMessage(tenant, `Maaf, karena tunggakan Rp ${fmtRp(arrears)} belum terbayar, saya terpaksa meminta Anda pindah dan biaya kos tertunggak tetap harus dilunasi.`, 'me');
+        addPrivateMessage(
+          tenant,
+          totalSettled > 0
+            ? `Baik Pak/Bu, saya mengerti. Tunggakan sebesar Rp ${fmtRp(totalSettled)} saya lunasi sekarang dan saya segera pindah dari kamar ${room.label}. Terima kasih 🙏`
+            : 'Baik Pak/Bu, saya mengerti. Terima kasih sudah pernah mengizinkan saya tinggal di sini 🙏',
+          'them'
+        );
+        evictTenant(
+          room,
+          totalSettled > 0
+            ? `karena menunggak sewa (tunggakan Rp ${fmtRp(totalSettled)} sudah dilunasi)`
+            : `karena menunggak sewa Rp ${fmtRp(arrears)}`
+        );
       }
       scheduleAutoSave();
       updateHUD();

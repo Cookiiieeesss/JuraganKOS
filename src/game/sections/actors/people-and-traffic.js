@@ -142,56 +142,97 @@
       carMesh.add(trailer);
 
       const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.62 });
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.34, metalness: 0.78 });
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.18, 1.5), deckMat);
-      deck.position.set(-3.45, 0.56, 0);
+      const housingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.44, metalness: 0.55 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.30, metalness: 0.80 });
+      const hazardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.48, metalness: 0.15 });
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.20, 1.58), deckMat);
+      deck.position.set(-3.50, 0.56, 0);
       deck.castShadow = true;
       deck.receiveShadow = true;
       trailer.add(deck);
 
-      const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.18), frameMat);
-      hitch.position.set(-2.25, 0.52, 0);
+      const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.20), frameMat);
+      hitch.position.set(-2.06, 0.50, 0);
       trailer.add(hitch);
+
+      // Kotak bodi videotron tertutup (LED box enclosure)
+      const boxBody = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.54, 1.48), housingMat);
+      boxBody.position.set(-3.50, 1.43, 0);
+      boxBody.castShadow = true;
+      boxBody.receiveShadow = true;
+      trailer.add(boxBody);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.08, 1.58), frameMat);
+      roofCap.position.set(-3.50, 2.23, 0);
+      roofCap.castShadow = true;
+      trailer.add(roofCap);
+
+      // Lis sudut aluminium & bumper belakang agar jelas berbentuk kotak
+      [-4.87, -2.13].forEach((cx) => {
+        [-0.75, 0.75].forEach((cz) => {
+          const corner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.60, 0.08), frameMat);
+          corner.position.set(cx, 1.43, cz);
+          trailer.add(corner);
+        });
+      });
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 1.56), hazardMat);
+      rearBumper.position.set(-4.95, 0.48, 0);
+      trailer.add(rearBumper);
+      [-0.54, 0.54].forEach((lz) => {
+        const tl = new THREE.Mesh(_vehSharedGeo.headlight, _vehSharedMat.taillight);
+        tl.position.set(-4.89, 0.66, lz);
+        trailer.add(tl);
+      });
 
       const plainTexture = createVideotronTexture(false);
       const mirroredTexture = createVideotronTexture(true);
-      const screens = [
-        { z: 0.79, rotation: 0, texture: plainTexture },
-        { z: -0.79, rotation: Math.PI, texture: mirroredTexture }
+      const sideScreens = [
+        { z: 0.755, rotation: 0, texture: plainTexture },
+        { z: -0.755, rotation: Math.PI, texture: mirroredTexture }
       ];
-      for (const side of screens) {
+      for (const side of sideScreens) {
         const screen = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.55, 1.42),
+          new THREE.PlaneGeometry(2.48, 1.28),
           new THREE.MeshStandardMaterial({
             map: side.texture,
             emissiveMap: side.texture,
             emissive: 0xffffff,
-            emissiveIntensity: 1.25,
-            roughness: 0.5,
-            side: THREE.DoubleSide
+            emissiveIntensity: 1.22,
+            roughness: 0.45
           })
         );
-        screen.position.set(-3.45, 1.48, side.z);
+        screen.position.set(-3.50, 1.43, side.z);
         screen.rotation.y = side.rotation;
         screen.userData.npcCollisionIgnore = true;
         trailer.add(screen);
 
-        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.09, 0.09), frameMat);
-        topFrame.position.set(-3.45, 2.22, side.z);
+        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 0.07), frameMat);
+        topFrame.position.set(-3.50, 2.11, side.z);
         trailer.add(topFrame);
-        const bottomFrame = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.09, 0.09), frameMat);
-        bottomFrame.position.set(-3.45, 0.74, side.z);
+        const bottomFrame = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 0.07), frameMat);
+        bottomFrame.position.set(-3.50, 0.75, side.z);
         trailer.add(bottomFrame);
       }
 
-      [-4.35, -2.55].forEach((x) => {
-        const support = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), frameMat);
-        support.position.set(x, 1.47, 0);
-        trailer.add(support);
-      });
+      // Panel LED kecil di sisi belakang kotak videotron
+      const rearScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.24, 0.86),
+        new THREE.MeshStandardMaterial({
+          map: plainTexture,
+          emissiveMap: plainTexture,
+          emissive: 0xffffff,
+          emissiveIntensity: 1.15,
+          roughness: 0.45
+        })
+      );
+      rearScreen.position.set(-4.885, 1.46, 0);
+      rearScreen.rotation.y = -Math.PI / 2;
+      rearScreen.userData.npcCollisionIgnore = true;
+      trailer.add(rearScreen);
 
       const trailerWheels = [];
-      [-3.95, -2.95].forEach((x) => {
+      [-4.05, -2.95].forEach((x) => {
         const wheel = new THREE.Group();
         wheel.position.set(x, 0.31, 0.83);
         wheel.add(new THREE.Mesh(_vehSharedGeo.tireCar, _vehSharedMat.tire));
@@ -1121,12 +1162,15 @@
     };
 
     const _nightLightWorldPosition = new THREE.Vector3();
+    const _nightLightLastCamPos = new THREE.Vector3(Infinity, Infinity, Infinity);
     const _nightPointLightCandidates = [];
     const _nightPointLightCandidateScores = [];
     const _nightSpotLightCandidates = [];
     const _nightSpotLightCandidateScores = [];
     const NIGHT_POINT_LIGHT_BUDGET = 8;
     const NIGHT_SPOT_LIGHT_BUDGET = 2;
+    let _nightLightsDirty = true;
+    let _nightLightLastEvalMs = 0;
 
     function collectNightLightCandidate(light, camera) {
       if (!light) return;
@@ -1137,8 +1181,14 @@
       if (!(light.distance > 0)) {
         return;
       }
-      light.getWorldPosition(_nightLightWorldPosition);
+      const mw = light.matrixWorld?.elements;
+      if (mw) {
+        _nightLightWorldPosition.set(mw[12], mw[13], mw[14]);
+      } else {
+        light.getWorldPosition(_nightLightWorldPosition);
+      }
       const cameraDistance = camera.position.distanceTo(_nightLightWorldPosition);
+      if (cameraDistance > 78 + light.distance) return;
       const candidates = light.isSpotLight ? _nightSpotLightCandidates : _nightPointLightCandidates;
       const scores = light.isSpotLight ? _nightSpotLightCandidateScores : _nightPointLightCandidateScores;
       candidates.push(light);
@@ -1164,8 +1214,18 @@
       }
     }
 
-    function updateNightLightVisibility(camera) {
+    function updateNightLightVisibility(camera, force = false) {
       if (!camera) return;
+      const nightActive = _curLight.night > 0.05;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const camMovedSq = _nightLightLastCamPos.distanceToSquared(camera.position);
+      if (!force && !_nightLightsDirty) {
+        if (!nightActive) return;
+        if (camMovedSq < 1.44 && nowMs - _nightLightLastEvalMs < 180) return;
+      }
+      _nightLightsDirty = false;
+      _nightLightLastEvalMs = nowMs;
+      _nightLightLastCamPos.copy(camera.position);
       _nightPointLightCandidates.length = 0;
       _nightPointLightCandidateScores.length = 0;
       _nightSpotLightCandidates.length = 0;
@@ -1310,7 +1370,10 @@
       const porchGlowOpacity = _curLight.night * 0.48;
       const nightRamp = Math.max(0, Math.min(1, (_curLight.night - 0.08) / 0.78));
       const nightLight = nightRamp * nightRamp * (3 - 2 * nightRamp);
-      if (Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.004) {
+      const lampGlowChanged = Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.015
+        || (lampGlow <= 0.002 && (_curLight.lastLampGlow ?? 0) > 0.002)
+        || (lampGlow >= 1.84 && (_curLight.lastLampGlow ?? 0) < 1.84);
+      if (lampGlowChanged) {
         _curLight.lastLampGlow = lampGlow;
         for (let i = 0; i < streetLampBulbs.length; i++) streetLampBulbs[i].emissiveIntensity = lampGlow;
         for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = Math.max(0.22, lampGlow * 1.15);
@@ -1319,13 +1382,19 @@
         for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = 0;
         for (let i = 0; i < houseLampMats.length; i++) houseLampMats[i].emissiveIntensity = porchBulbGlow;
         for (let i = 0; i < houseGlowMats.length; i++) houseGlowMats[i].opacity = porchGlowOpacity;
+        if (typeof _housePorchBulbsInst !== 'undefined' && _housePorchBulbsInst) _housePorchBulbsInst.visible = porchBulbGlow > 0.01;
+        if (typeof _housePorchGlowsInst !== 'undefined' && _housePorchGlowsInst) _housePorchGlowsInst.visible = porchGlowOpacity > 0.01;
         for (let i = 0; i < state.rooms.length; i++) {
           const rm = state.rooms[i];
           if (rm.glassMat) rm.glassMat.emissiveIntensity = rm.tenant ? Math.max(0.08, winGlow * 0.42) : winGlow * 0.14;
         }
       }
-      if (Math.abs(nightLight - (_curLight.lastNightLight ?? -1)) > 0.004) {
+      const nightLightChanged = Math.abs(nightLight - (_curLight.lastNightLight ?? -1)) > 0.015
+        || (nightLight <= 0.002 && (_curLight.lastNightLight ?? 0) > 0.002)
+        || (nightLight >= 0.998 && (_curLight.lastNightLight ?? 0) < 0.998);
+      if (nightLightChanged) {
         _curLight.lastNightLight = nightLight;
+        _nightLightsDirty = true;
         const lampInt = 125 * nightLight;
         const lampOn = lampInt > 0.05;
         for (let i = 0; i < streetLampLights.length; i++) {
@@ -1796,7 +1865,7 @@
         state.vehicles.push({
           mesh,
           dir,
-          speed: rand(7.5, 12.5),
+          speed: hasVideotronTrailer ? rand(4.2, 5.4) : rand(7.5, 12.5),
           isCar: true,
           headlight,
           hasVideotronTrailer,
@@ -4481,15 +4550,14 @@
             addChatMessage(chat, host.name, `Kami setuju, Juragan! Tambahan 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln) tidak masalah, total sewa ${hostRoom.label} jadi Rp ${fmtRp(rentUpdate.newRent)}/bln. Terima kasih sudah mengizinkan kami tinggal bersama.`);
             showToast(`✅ ${host.name} & ${partner.name} setuju (+25% sewa: Rp ${fmtRp(rentUpdate.newRent)}/bln) dan tinggal bersama di ${hostRoom.label}!`, 'success');
           } else {
-            romance.status = 'married_separate';
-            host.maritalStatus = 'married_separate';
-            host.spouseName = partner.name;
-            host.role = 'Penghuni Kos (Menikah)';
-            partner.maritalStatus = 'married_separate';
-            partner.spouseName = host.name;
-            partner.role = 'Penghuni Kos (Menikah)';
-            addChatMessage(chat, host.name, `Mohon maaf Juragan, setelah kami hitung lagi kami belum setuju dengan tambahan biaya 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln). Jadi kami memilih tetap tinggal di kamar masing-masing dulu ya.`);
-            showToast(`${host.name} & ${partner.name} tidak setuju dengan tambahan +25% sewa, sehingga tetap tinggal terpisah.`, 'info');
+            romance.status = 'cancelled';
+            romance.cohabitAgreed = false;
+            addChatMessage(chat, host.name, `Mohon maaf Juragan, setelah kami hitung lagi kami belum setuju dengan tambahan biaya 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln). Jadi kami memutuskan pindah dari kos ya. Terima kasih banyak atas waktunya 🙏`);
+            showToast(`🚪 ${host.name} & ${partner.name} tidak setuju dengan tambahan +25% sewa, sehingga memutuskan pindah dari kos.`, 'warn');
+            const repBeforeMove = state.reputation;
+            const moveReason = 'setelah menolak tambahan biaya sewa tinggal bersama (+25%)';
+            evictTenant(partnerRoom, moveReason, { reputationAfter: repBeforeMove });
+            evictTenant(hostRoom, moveReason, { reputationAfter: repBeforeMove });
           }
         } else {
           romance.status = 'married_separate';

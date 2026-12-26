@@ -564,7 +564,7 @@
             }
           }
         }
-        shadowTimer += realDt;
+        shadowTimer += _curLight.night > 0.65 ? realDt * 0.4 : realDt;
         const shadowInterval = isCompactDevice() ? 0.22 : 0.14;
         if (shadowTimer >= shadowInterval) {
           shadowTimer = 0;

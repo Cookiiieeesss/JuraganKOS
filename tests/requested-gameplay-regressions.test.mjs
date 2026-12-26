@@ -37,8 +37,23 @@ test('only Tangerang road traffic carries a readable Pasang Iklan Disini videotr
   assert.ok(source.includes('const hasVideotronTrailer = i === 2;'));
   assert.ok(source.includes("ctx.fillText('Pasang Iklan Disini'"));
   assert.ok(source.includes('function attachMobileVideotronTrailer(carMesh)'));
+  assert.ok(source.includes('const boxBody = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.54, 1.48), housingMat);'));
+  assert.ok(source.includes('const rearScreen = new THREE.Mesh('));
+  assert.ok(source.includes('speed: hasVideotronTrailer ? rand(4.2, 5.4) : rand(7.5, 12.5),'));
   assert.ok(source.includes('trafficHalfLength: hasVideotronTrailer ? 5.0 : undefined'));
   assert.ok(spacing.includes('Number.isFinite(customLength) ? Math.max(baseLength, customLength) : baseLength'));
+});
+
+test('married tenants declining +25% cohabitation move out and arrears eviction settles owed rent', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes("romance.status = 'cancelled';"));
+  assert.ok(source.includes("const moveReason = 'setelah menolak tambahan biaya sewa tinggal bersama (+25%)';"));
+  assert.ok(source.includes('evictTenant(partnerRoom, moveReason, { reputationAfter: repBeforeMove });'));
+  assert.ok(source.includes('evictTenant(hostRoom, moveReason, { reputationAfter: repBeforeMove });'));
+  assert.ok(source.includes('const totalSettled = arrears + pendingBillsTotal;'));
+  assert.ok(source.includes('Pelunasan tunggakan sewa saat keluar — Kamar ${room.label} (${tenant.name})'));
+  assert.ok(source.includes('shadowTimer += _curLight.night > 0.65 ? realDt * 0.4 : realDt;'));
+  assert.ok(source.includes('if (cameraDistance > 78 + light.distance) return;'));
 });
 
 test('Ojol leaves through the exact arrival route and despawns at the outside road boundary', async () => {

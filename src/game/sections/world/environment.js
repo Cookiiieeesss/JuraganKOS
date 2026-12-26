@@ -1203,7 +1203,7 @@
       g.fillStyle = grad;
       g.fillRect(0, 0, w, h);
     }, 1, 1, true);
-    const _houseGlowPoolGeo = new THREE.PlaneGeometry(7.6, 6.0);
+    const _houseGlowPoolGeo = new THREE.PlaneGeometry(5.6, 4.6);
     const _houseGlowPoolMat = new THREE.MeshBasicMaterial({
       map: _houseGlowPoolTex,
       transparent: true,
@@ -1263,6 +1263,7 @@
           _porchDummy.updateMatrix();
           _housePorchBulbsInst.setMatrixAt(i, _porchDummy.matrix);
         }
+        _housePorchBulbsInst.visible = false;
         _housePorchBulbsInst.instanceMatrix.needsUpdate = true;
         scene.add(_housePorchBulbsInst);
       }
@@ -1282,6 +1283,7 @@
           _porchDummy.updateMatrix();
           _housePorchGlowsInst.setMatrixAt(i, _porchDummy.matrix);
         }
+        _housePorchGlowsInst.visible = false;
         _housePorchGlowsInst.instanceMatrix.needsUpdate = true;
         scene.add(_housePorchGlowsInst);
       }
