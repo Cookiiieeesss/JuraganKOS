@@ -355,7 +355,7 @@
               if (Math.abs(v.mesh.position.z - other.mesh.position.z) >= halfWidth + otherHalfWidth + 0.08) continue;
               const gapAhead = (other.mesh.position.x - previousX) * v.dir;
               if (gapAhead < 0) continue;
-              const safeGap = getRoadTrafficSafeGap(v, other.isCar);
+              const safeGap = getRoadTrafficSafeGap(v, other);
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
             if (!vehicleBypassActive) {

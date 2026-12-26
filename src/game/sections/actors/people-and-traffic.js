@@ -102,6 +102,111 @@
       return g;
     }
 
+    function createVideotronTexture(mirrored = false) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 280;
+      const ctx = canvas.getContext('2d');
+      if (mirrored) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.fillStyle = '#07111f';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0f2435';
+      ctx.fillRect(18, 18, canvas.width - 36, canvas.height - 36);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(28, 28, canvas.width - 56, canvas.height - 56);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#22d3ee';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 47px Arial, sans-serif';
+      ctx.fillText('Pasang Iklan Disini', canvas.width / 2, canvas.height / 2 + 4, canvas.width - 72);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(218, 222, 204, 7);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    }
+
+    function attachMobileVideotronTrailer(carMesh) {
+      const trailer = new THREE.Group();
+      trailer.userData.npcCollisionIgnore = true;
+      carMesh.add(trailer);
+
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.62 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.34, metalness: 0.78 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.18, 1.5), deckMat);
+      deck.position.set(-3.45, 0.56, 0);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      trailer.add(deck);
+
+      const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.18), frameMat);
+      hitch.position.set(-2.25, 0.52, 0);
+      trailer.add(hitch);
+
+      const plainTexture = createVideotronTexture(false);
+      const mirroredTexture = createVideotronTexture(true);
+      const screens = [
+        { z: 0.79, rotation: 0, texture: plainTexture },
+        { z: -0.79, rotation: Math.PI, texture: mirroredTexture }
+      ];
+      for (const side of screens) {
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.55, 1.42),
+          new THREE.MeshStandardMaterial({
+            map: side.texture,
+            emissiveMap: side.texture,
+            emissive: 0xffffff,
+            emissiveIntensity: 1.25,
+            roughness: 0.5,
+            side: THREE.DoubleSide
+          })
+        );
+        screen.position.set(-3.45, 1.48, side.z);
+        screen.rotation.y = side.rotation;
+        screen.userData.npcCollisionIgnore = true;
+        trailer.add(screen);
+
+        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.09, 0.09), frameMat);
+        topFrame.position.set(-3.45, 2.22, side.z);
+        trailer.add(topFrame);
+        const bottomFrame = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.09, 0.09), frameMat);
+        bottomFrame.position.set(-3.45, 0.74, side.z);
+        trailer.add(bottomFrame);
+      }
+
+      [-4.35, -2.55].forEach((x) => {
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), frameMat);
+        support.position.set(x, 1.47, 0);
+        trailer.add(support);
+      });
+
+      const trailerWheels = [];
+      [-3.95, -2.95].forEach((x) => {
+        const wheel = new THREE.Group();
+        wheel.position.set(x, 0.31, 0.83);
+        wheel.add(new THREE.Mesh(_vehSharedGeo.tireCar, _vehSharedMat.tire));
+        wheel.add(new THREE.Mesh(_vehSharedGeo.rimCar, _vehSharedMat.rim));
+        trailer.add(wheel);
+        trailerWheels.push(wheel);
+        const farWheel = wheel.clone();
+        farWheel.position.z = -0.83;
+        trailer.add(farWheel);
+        trailerWheels.push(farWheel);
+      });
+      carMesh.userData.wheels.push(...trailerWheels);
+      return trailer;
+    }
+
     function addVehicleHeadlight(mesh, isCar) {
       const light = new THREE.SpotLight(0xffedc4, 0, isCar ? 32 : 22, isCar ? 0.32 : 0.42, 0.72, 1.8);
       light.position.set(isCar ? 1.95 : 0, isCar ? 0.66 : 0.98, isCar ? 0 : 0.54);
@@ -1684,9 +1789,19 @@
         const mesh = buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
         mesh.position.set(-70 + i * 28, 0.02, laneZ);
         mesh.rotation.y = dir === 1 ? 0 : Math.PI;
+        const hasVideotronTrailer = ACTIVE_MAP_ID === 'tangerang' && i === 2;
+        if (hasVideotronTrailer) attachMobileVideotronTrailer(mesh);
         const headlight = i < 2 ? addVehicleHeadlight(mesh, true) : null;
         scene.add(mesh);
-        state.vehicles.push({ mesh, dir, speed: rand(7.5, 12.5), isCar: true, headlight });
+        state.vehicles.push({
+          mesh,
+          dir,
+          speed: rand(7.5, 12.5),
+          isCar: true,
+          headlight,
+          hasVideotronTrailer,
+          trafficHalfLength: hasVideotronTrailer ? 5.0 : undefined
+        });
       }
       for (let i = 0; i < 4; i++) {
         const dir = i % 2 === 0 ? 1 : -1;

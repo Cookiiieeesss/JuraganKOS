@@ -31,6 +31,16 @@ test('Ojol route follows the road to the gate opening, turns to Pos Security, an
   assert.deepEqual(returnRoute.slice(2), [{ x: 15, z: 18.25 }, { x: -48, z: 18.25 }]);
 });
 
+test('only Tangerang road traffic carries a readable Pasang Iklan Disini videotron with trailer-aware clearance', async () => {
+  const { combined: source } = await loadGameSource();
+  const spacing = await readFile(new URL('../src/features/traffic/vehicle-spacing.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes("const hasVideotronTrailer = ACTIVE_MAP_ID === 'tangerang' && i === 2;"));
+  assert.ok(source.includes("ctx.fillText('Pasang Iklan Disini'"));
+  assert.ok(source.includes('function attachMobileVideotronTrailer(carMesh)'));
+  assert.ok(source.includes('trafficHalfLength: hasVideotronTrailer ? 5.0 : undefined'));
+  assert.ok(spacing.includes('Number.isFinite(customLength) ? Math.max(baseLength, customLength) : baseLength'));
+});
+
 test('Ojol leaves through the exact arrival route and despawns at the outside road boundary', async () => {
   const route = buildOjolSecurityRoute({
     gateCenterX: 15,
