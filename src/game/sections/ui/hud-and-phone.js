@@ -1444,8 +1444,22 @@
                   <button data-gold-trade="sell" class="game-btn py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px]">💰 Jual Emas</button>
                 </div>
                 <p class="text-[9px] leading-relaxed text-slate-400">Harga acuan Emas mengikuti nilai per gram versi game. Perubahan harga bergerak acak tiap 7 hari game dan tidak mengambil data atau berita nyata.</p>
-              </div>` : state.bankTab === 'kamar' ? `
+              </div>` : state.bankTab === 'kamar' ? (() => {
+                const roomFilter = state.roomBlockFilter || 'all';
+                const builtBlocks = state.blocks.filter((b) => getBlockRoomCount(b) > 0);
+                const activeFilter = roomFilter === 'all' || state.blocks.some((b) => b.id === roomFilter) ? roomFilter : 'all';
+                const filteredBlocks = activeFilter === 'all' ? state.blocks : state.blocks.filter((b) => b.id === activeFilter);
+                const filteredRooms = activeFilter === 'all' ? state.rooms : state.rooms.filter((rm) => rm.blockId === activeFilter);
+                const filterChip = (id, label, count) => {
+                  const active = activeFilter === id;
+                  return `<button type="button" data-room-block-filter="${id}" class="game-btn shrink-0 rounded-xl px-2.5 py-1 text-[9.5px] font-extrabold border ${active ? 'bg-sky-500 text-slate-950 border-sky-300' : 'bg-slate-800 text-slate-300 border-white/10 hover:bg-slate-700'}">${label} <span class="${active ? 'text-slate-900' : 'text-slate-400'}">(${count})</span></button>`;
+                };
+                return `
               <div class="space-y-2.5">
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 phone-scroll" aria-label="Filter blok kamar">
+                  ${filterChip('all', 'Semua', state.rooms.length)}
+                  ${state.blocks.map((block) => filterChip(block.id, `Blok ${block.id}`, state.rooms.filter((rm) => rm.blockId === block.id).length)).join('')}
+                </div>
                 <section class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950/65 via-slate-900 to-slate-800 p-3 space-y-2.5">
                   <div class="flex items-start gap-2">
                     <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-400/15 text-lg">🗑️</span>
@@ -1456,7 +1470,7 @@
                     </div>
                   </div>
                   <div class="space-y-1.5">
-                    ${state.blocks.map((block) => {
+                    ${filteredBlocks.map((block) => {
                       const active = Boolean(block.trashCenterPurchased);
                       const available = getBlockRoomCount(block) > 0;
                       return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
@@ -1469,7 +1483,7 @@
                     }).join('')}
                   </div>
                 </section>
-                ${state.rooms.map((rm) => {
+                ${filteredRooms.length === 0 ? `<div class="rounded-2xl border border-white/10 bg-slate-800/70 px-3 py-6 text-center text-[11px] text-slate-400">Belum ada kamar yang dibangun di ${activeFilter === 'all' ? 'kos ini' : `Blok ${activeFilter}`}.${builtBlocks.length ? ' Pilih blok lain atau bangun kamar dulu.' : ''}</div>` : filteredRooms.map((rm) => {
                   const redeemCost = Math.max(1, Number(rm.seizedValue) || RAB_PER_ROOM);
                   return `
                   <div class="rounded-2xl bg-slate-800 border ${rm.bankSeized ? 'border-rose-400/45' : 'border-white/10'} p-2.5 space-y-2">
@@ -1504,7 +1518,8 @@
                     </div>
                   </div>`;
                 }).join('')}
-              </div>` : state.bankTab === 'kavling' ? `
+              </div>`;
+              })() : state.bankTab === 'kavling' ? `
               <div class="rounded-2xl bg-slate-800/80 border border-sky-400/30 p-2.5 space-y-1.5">
                 <div class="font-extrabold text-white flex justify-between"><span>Rumah Kampung Dibeli</span><span class="text-sky-300">${boughtCount} Unit</span></div>
                 <div class="grid grid-cols-2 gap-1 text-[9px] text-center">
@@ -1538,6 +1553,12 @@
               </div>`}
           </div>`;
         root.querySelectorAll('[data-btab]').forEach((b) => { b.onclick = () => { state.bankTab = b.dataset.btab; renderPhone(); }; });
+        root.querySelectorAll('[data-room-block-filter]').forEach((btn) => {
+          btn.onclick = () => {
+            state.roomBlockFilter = btn.dataset.roomBlockFilter || 'all';
+            renderPhone();
+          };
+        });
         root.querySelectorAll('[data-trash-center]').forEach((button) => {
           button.onclick = () => buyBlockTrashCenter(button.dataset.trashCenter);
         });

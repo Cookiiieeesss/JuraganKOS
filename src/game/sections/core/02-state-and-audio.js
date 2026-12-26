@@ -102,6 +102,7 @@
       rankingError: '',
       activeChatId: 'group',
       bankTab: 'overview',
+      roomBlockFilter: 'all',
       loanTab: 'bank',
       loanDraft: { principal: 10_000_000, months: 12, tenorDays: 14, secured: true },
       promoTab: 'digital',

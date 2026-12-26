@@ -314,3 +314,16 @@ test('bank-seized room markers show DISITA BANK text, clean up on rebuild/load, 
   assert.match(indexHtml, /data-redeem-room=/);
   assert.match(indexHtml, /Disita Bank/);
 });
+
+test('phone Kamar tab filters by block, front Kos has ad billboard, and Settings includes Dev Threads & Instagram links', () => {
+  assert.match(indexHtml, /roomBlockFilter: 'all'/);
+  assert.match(indexHtml, /data-room-block-filter=/);
+  assert.match(indexHtml, /const filteredRooms = activeFilter === 'all' \? state\.rooms : state\.rooms\.filter/);
+  assert.match(indexHtml, /Pasang Iklan disini/);
+  assert.match(indexHtml, /Hub : 08515-6688-232/);
+  assert.match(indexHtml, /frontAdBillboard = true/);
+  assert.match(indexHtml, /href="https:\/\/www\.threads\.com\/@cookiiieeesss_"/);
+  assert.match(indexHtml, /href="https:\/\/www\.instagram\.com\/cookiiieeesss_"/);
+  assert.match(indexHtml, /<span class="truncate">Cookiiieeesss_<\/span>/);
+  assert.match(indexHtml, /id="ig-brand-grad"/);
+});

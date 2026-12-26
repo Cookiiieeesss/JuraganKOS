@@ -957,6 +957,89 @@
       );
       signBox.position.set(GATE_CENTER_X, 3.85, 9.95); scene.add(signBox);
 
+      // Baliho besar sewa iklan di depan kos (sisi kiri gerbang, menghadap jalan raya)
+      (() => {
+        const adGroup = new THREE.Group();
+        adGroup.userData.npcCollisionIgnore = true;
+        adGroup.userData.frontAdBillboard = true;
+        const adCanvas = document.createElement('canvas');
+        adCanvas.width = 1024;
+        adCanvas.height = 512;
+        const actx = adCanvas.getContext('2d');
+        if (actx) {
+          const grad = actx.createLinearGradient(0, 0, 1024, 512);
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(0.55, '#1e3a8a');
+          grad.addColorStop(1, '#0f766e');
+          actx.fillStyle = grad;
+          actx.fillRect(0, 0, 1024, 512);
+          actx.strokeStyle = '#facc15';
+          actx.lineWidth = 22;
+          actx.strokeRect(18, 18, 988, 476);
+          actx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+          actx.fillRect(64, 58, 896, 86);
+          actx.fillStyle = '#fde047';
+          actx.textAlign = 'center';
+          actx.textBaseline = 'middle';
+          actx.font = 'bold 42px Inter, sans-serif';
+          actx.fillText('MEDIA PROMOSI STRATEGIS', 512, 102);
+          actx.fillStyle = '#ffffff';
+          actx.font = '900 76px Inter, sans-serif';
+          actx.fillText('Pasang Iklan disini', 512, 245);
+          actx.fillStyle = '#facc15';
+          actx.fillRect(140, 326, 744, 114);
+          actx.fillStyle = '#0f172a';
+          actx.font = '900 58px Inter, sans-serif';
+          actx.fillText('Hub : 08515-6688-232', 512, 384);
+        }
+        const adTex = new THREE.CanvasTexture(adCanvas);
+        adTex.colorSpace = THREE.SRGBColorSpace;
+        adTex.anisotropy = MAX_TEX_ANISO;
+
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.55, roughness: 0.35 });
+        const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+        const faceMat = new THREE.MeshStandardMaterial({
+          map: adTex,
+          emissive: 0x1e293b,
+          emissiveMap: adTex,
+          emissiveIntensity: 0.42,
+          roughness: 0.48
+        });
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(9.0, 4.5, 0.34), frameMat);
+        frame.position.set(0, 5.2, 0);
+        frame.castShadow = true;
+        adGroup.add(frame);
+
+        const faceFront = new THREE.Mesh(new THREE.PlaneGeometry(8.65, 4.15), faceMat);
+        faceFront.position.set(0, 5.2, 0.19);
+        adGroup.add(faceFront);
+
+        const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(8.65, 4.15), faceMat);
+        faceBack.position.set(0, 5.2, -0.19);
+        faceBack.rotation.y = Math.PI;
+        adGroup.add(faceBack);
+
+        [-3.2, 3.2].forEach((px) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.2, 0.34), postMat);
+          post.position.set(px, 1.6, 0);
+          post.castShadow = true;
+          adGroup.add(post);
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.76), frameMat);
+          base.position.set(px, 0.12, 0);
+          adGroup.add(base);
+        });
+        [-2.8, 0, 2.8].forEach((lx) => {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.95), postMat);
+          arm.position.set(lx, 7.45, 0.50);
+          adGroup.add(arm);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.26), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+          lamp.position.set(lx, 7.40, 0.92);
+          adGroup.add(lamp);
+        });
+        adGroup.position.set(-8.5, 0.02, 9.55);
+        scene.add(adGroup);
+      })();
+
       // Menara toren air di sudut belakang kanan (selaras dengan KOS_EXCLUSION_BOXES)
       const tower = new THREE.Group();
       tower.position.set(20.6, 0, -30.5);
