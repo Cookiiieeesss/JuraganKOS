@@ -485,10 +485,35 @@
         const dz = tgt.z - truck.position.z;
         const dist = Math.hypot(dx, dz);
         // Berhenti sebentar di depan gerbang kalau palang belum terbuka
-        if (state.portalLevel > 0 && state.portalCurrentAngle < 0.85 && truck.position.z > 7.5 && truck.position.z < 12.6
-          && Math.abs(truck.position.x - GATE_CENTER_X) < 3.5 && ((pickup.status === 'arriving' && tgt.z < PORTAL_Z) || (pickup.status === 'leaving' && tgt.z > PORTAL_Z))) {
-          return false;
+        const waitingAtGate = state.portalLevel > 0 && state.portalCurrentAngle < 0.85 && truck.position.z > 7.5 && truck.position.z < 12.6
+          && Math.abs(truck.position.x - GATE_CENTER_X) < 3.5 && ((pickup.status === 'arriving' && tgt.z < PORTAL_Z) || (pickup.status === 'leaving' && tgt.z > PORTAL_Z));
+        if (waitingAtGate) {
+          const manualGateClosed = state.portalLevel === 1 && !state.securityHired && !state.portalManualForceOpen;
+          if (manualGateClosed) {
+            issueMovementToken(truck.userData, { kind: 'vehicle', actorKey: 'truck', nowSec: movementTokenClockSec, pos: truck.position });
+          } else {
+            syncMovementTokenProgress(truck.userData, {
+              kind: 'vehicle',
+              actorKey: 'truck',
+              nowSec: movementTokenClockSec,
+              pos: truck.position,
+              minProgress: 0.2,
+              onExpire: () => { truck.userData.tokenBypassUntil = movementTokenClockSec + 1.5; }
+            });
+          }
+          if (movementTokenClockSec >= (truck.userData.tokenBypassUntil || 0)) return false;
         }
+        syncMovementTokenProgress(truck.userData, {
+          kind: 'vehicle',
+          actorKey: 'truck',
+          nowSec: movementTokenClockSec,
+          pos: truck.position,
+          minProgress: 0.2,
+          onExpire: () => {
+            truck.userData.tokenBypassUntil = movementTokenClockSec + 1.5;
+            if (dist < 1.2) truck.userData.routeIdx = idx + 1;
+          }
+        });
         if (dist < 0.25) {
           truck.userData.routeIdx = idx + 1;
           return truck.userData.routeIdx >= route.length;
@@ -1242,16 +1267,18 @@
       if (v.walkQueue.length > 0 && v.speed > 0) {
         const tgt = v.walkQueue[0];
         const dist = Math.hypot(tgt.x - v.mesh.position.x, tgt.z - v.mesh.position.z);
+        const prevTokenRegens = v.movementToken?.regenerations || 0;
         if (dist < 0.35 || moveNpcTowardPoint(v, tgt, dt, v.speed)) {
           v.walkQueue.shift();
           v.stuckTimer = 0;
         } else {
           if (isNonTenantNpc(v)) clampNonTenantOutsideKos(v.mesh.position, 0.72);
+          const tokenRegenerated = (v.movementToken?.regenerations || 0) > prevTokenRegens;
           const moved = v.mesh.position.distanceTo(v.lastPos);
           const moveSpeed = moved / Math.max(dt, 0.001);
-          if (moveSpeed < Math.max(0.22, v.speed * 0.22)) {
+          if (tokenRegenerated || moveSpeed < Math.max(0.22, v.speed * 0.22)) {
             v.stuckTimer += dt;
-            if (v.stuckTimer > 2.2) {
+            if (tokenRegenerated || v.stuckTimer > 2.2) {
               const destination = v.walkQueue[v.walkQueue.length - 1];
               const reroute = getKampungBusinessWalkway(v.mesh.position, destination, v);
               if (reroute.length) v.walkQueue = reroute;
@@ -2203,7 +2230,11 @@
     }
 
     function spawnSecurityGuard() {
-      if (state.securityNpc) return state.securityNpc;
+      if (state.securityNpc) {
+        if (!state.npcs.includes(state.securityNpc)) state.npcs.push(state.securityNpc);
+        if (state.securityNpc.mesh && state.securityNpc.mesh.parent !== scene) scene.add(state.securityNpc.mesh);
+        return state.securityNpc;
+      }
       const guard = createRealisticHuman({
         name: pick(['Pak Hendra', 'Pak Rudi', 'Pak Joko', 'Pak Wahyu']),
         role: 'Security / Satpam',
@@ -2218,10 +2249,12 @@
         isTenant: false,
         isStaff: true
       });
+      guard.speed = 2.4;
       guard.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
       guard.mesh.position.set(SECURITY_GUARD_HOME.x, 0.08, SECURITY_GUARD_HOME.z);
       guard.mesh.rotation.y = Math.PI / 2;
       guard.securityRouteId = null;
+      guard.securityActiveRoute = null;
       guard.securityRouteIndex = 0;
       guard.securityChaseRouteId = null;
       guard.securityChaseRoute = [];
@@ -2233,35 +2266,72 @@
     }
 
     function moveSecurityGuardAlongRoute(guard, route, dt, speed, routeId) {
-      if (!guard || !Array.isArray(route) || route.length === 0) return true;
+      if (!guard || !guard.mesh || !Array.isArray(route) || route.length === 0) return true;
+      const position = guard.mesh.position;
       if (guard.securityRouteId !== routeId) {
         guard.securityRouteId = routeId;
+        let activeRoute = route.map((pt) => ({ x: Number(pt.x), z: Number(pt.z) }));
+        // Pilih titik masuk rute cerdas sesuai posisi satpam agar tidak menembus dinding pos.
+        if (routeId === 'portal-open' && position.x >= 9.05) {
+          activeRoute = [activeRoute[activeRoute.length - 1]];
+        } else if (routeId === 'portal-home') {
+          const insidePost = position.x <= 8.85 && position.z >= 6.25 && position.z <= 8.55;
+          if (insidePost && activeRoute.length > 2) {
+            activeRoute = activeRoute.slice(1);
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            for (let idx = 0; idx < activeRoute.length; idx++) {
+              const d = Math.hypot(activeRoute[idx].x - position.x, activeRoute[idx].z - position.z);
+              if (d < bestDist) { bestDist = d; bestIdx = idx; }
+            }
+            activeRoute = activeRoute.slice(bestIdx);
+          } else if (Math.hypot(position.x - activeRoute[0].x, position.z - activeRoute[0].z) > 2.5 && (position.x < 7.0 || position.z < 5.2)) {
+            const prefix = [];
+            if (position.z > BLUE_PATH_PARKING_Z - 0.5 && position.x < BLUE_PATH_TURN_X) {
+              prefix.push({ x: position.x, z: BLUE_PATH_PARKING_Z }, { x: BLUE_PATH_TURN_X, z: BLUE_PATH_PARKING_Z });
+            }
+            if (position.x < GATE_CENTER_X - 4.0) {
+              prefix.push({ x: BLUE_PATH_TURN_X, z: BLUE_PATH_BACK_Z }, { x: 9.55, z: BLUE_PATH_BACK_Z });
+            }
+            activeRoute = [...prefix, ...activeRoute];
+          }
+        }
+        guard.securityActiveRoute = activeRoute;
         guard.securityRouteIndex = 0;
       }
-      const position = guard.mesh.position;
-      const finalPoint = route[route.length - 1];
-      if (Math.hypot(finalPoint.x - position.x, finalPoint.z - position.z) <= 0.22) {
+      const activeRoute = Array.isArray(guard.securityActiveRoute) && guard.securityActiveRoute.length > 0
+        ? guard.securityActiveRoute
+        : route;
+      const finalPoint = activeRoute[activeRoute.length - 1];
+      if (Math.hypot(finalPoint.x - position.x, finalPoint.z - position.z) <= 0.24) {
         guard.securityRouteId = null;
+        guard.securityActiveRoute = null;
         guard.securityRouteIndex = 0;
         return true;
       }
-      while (guard.securityRouteIndex < route.length) {
-        const point = route[guard.securityRouteIndex];
-        if (Math.hypot(point.x - position.x, point.z - position.z) > 0.22) break;
+      while (guard.securityRouteIndex < activeRoute.length) {
+        const point = activeRoute[guard.securityRouteIndex];
+        if (Math.hypot(point.x - position.x, point.z - position.z) > 0.24) break;
         guard.securityRouteIndex += 1;
       }
-      if (guard.securityRouteIndex >= route.length) {
+      if (guard.securityRouteIndex >= activeRoute.length) {
         guard.securityRouteId = null;
+        guard.securityActiveRoute = null;
         guard.securityRouteIndex = 0;
         return true;
       }
-      const point = route[guard.securityRouteIndex];
-      return moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);
+      const point = activeRoute[guard.securityRouteIndex];
+      const prevRegens = guard.movementToken?.regenerations || 0;
+      const arrived = moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);
+      if (!arrived && (guard.movementToken?.regenerations || 0) > prevRegens && guard.securityRouteIndex < activeRoute.length - 1) {
+        guard.securityRouteIndex += 1;
+      }
+      return arrived;
     }
 
     function updateSecurityThiefPursuit(thief, dt) {
       const guard = state.securityNpc;
-      if (!state.securityHired || !guard || !thief) return false;
+      if (!state.securityHired || !guard?.mesh || !thief) return false;
 
       const routeId = `${thief.id}:${thief.stolenPhase}`;
       if (guard.securityChaseRouteId !== routeId) {
@@ -2276,6 +2346,8 @@
         const postExitRoute = thief.stolenPhase === 'approach' && startsAtPost
           ? SECURITY_POST_EXIT_WAYPOINTS.map((point) => ({ x: point.x, z: point.z }))
           : [];
+        guard.securityRouteId = null;
+        guard.securityActiveRoute = null;
         guard.securityChaseRouteId = routeId;
         guard.securityChaseRoute = [...postExitRoute, ...thiefRoute];
         guard.securityChaseRouteIndex = 0;
@@ -2287,10 +2359,14 @@
         if (Math.hypot(point.x - guard.mesh.position.x, point.z - guard.mesh.position.z) > 0.3) break;
         guard.securityChaseRouteIndex += 1;
       }
+      const prevRegens = guard.movementToken?.regenerations || 0;
       if (guard.securityChaseRouteIndex < route.length) {
         const point = route[guard.securityChaseRouteIndex];
         moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, thief.stolenPhase === 'escape' ? 5.0 : 4.6);
-      } else if (!thief.motoGroup) {
+        if ((guard.movementToken?.regenerations || 0) > prevRegens && guard.securityChaseRouteIndex < route.length - 1) {
+          guard.securityChaseRouteIndex += 1;
+        }
+      } else if (!thief.motoGroup && thief.mesh?.position) {
         const dx = thief.mesh.position.x - guard.mesh.position.x;
         const dz = thief.mesh.position.z - guard.mesh.position.z;
         if (Math.hypot(dx, dz) > 0.65) {
@@ -2496,6 +2572,9 @@
     }
 
     function updatePortalAndSecurity(dt) {
+      if (state.securityHired && state.securityLevel > 0 && !state.securityNpc) {
+        spawnSecurityGuard();
+      }
       if (state.portalLevel <= 0 && !state.securityNpc) return;
       // Deteksi jauh lebih awal agar portal SUDAH terbuka sebelum penyewa/tamu tiba di depan palang!
       let wantOpen = false;
@@ -2529,7 +2608,12 @@
         }
       }
 
-      const securityChasing = Boolean(state.securityHired && state.securityNpc && state.activeThief);
+      const securityChasing = Boolean(state.securityHired && state.securityNpc?.mesh && state.activeThief);
+      if (!securityChasing && state.securityNpc?.securityChaseRouteId) {
+        state.securityNpc.securityChaseRouteId = null;
+        state.securityNpc.securityChaseRoute = [];
+        state.securityNpc.securityChaseRouteIndex = 0;
+      }
       if (securityChasing) {
         setSecurityPostDoorOpen(true);
         if (state.portalLevel === 1) {
@@ -2544,23 +2628,22 @@
         // Satpam mengikuti rute maling dan membuka akses portal selama pengejaran.
       } else if (state.portalLevel === 1) {
         // Portal 1 Manual: ada mekanisme nyata satpam berjalan ke tuas, mengangkat & menahan palang, lalu menurunkan kembali
-        if (state.securityHired && state.securityNpc) {
+        if (state.securityHired && state.securityNpc?.mesh) {
           const guardPos = state.securityNpc.mesh.position;
           const leverX = 10.65, leverZ = 8.92;
           const leverRoute = [...SECURITY_POST_EXIT_WAYPOINTS, { x: leverX, z: leverZ }];
+          const distToLever = Math.hypot(leverX - guardPos.x, leverZ - guardPos.z);
 
           if (wantOpen) {
             state.portalManualForceOpen = false;
             state.portalManualTimer = 2.8;
             setSecurityPostDoorOpen(true);
-            const dx = leverX - guardPos.x, dz = leverZ - guardPos.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > 0.34) {
+            if (distToLever > 0.34) {
               moveSecurityGuardAlongRoute(state.securityNpc, leverRoute, dt, 4.2, 'portal-open');
               state.securityNpc.activity = 'walk';
               state.securityNpc.currentActivityLabel = 'Bergegas Membuka Portal 🚧';
               // Mulai angkat sedikit lebih awal saat satpam sudah hampir menyentuh tuas agar tidak terlambat
-              if (dist < 1.1) state.portalOpenTarget = 1.28;
+              if (distToLever < 1.25) state.portalOpenTarget = 1.28;
             } else {
               state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
               state.securityNpc.activity = 'operate_portal';
@@ -2569,18 +2652,32 @@
             }
           } else if (state.portalManualTimer > 0) {
             state.portalManualTimer = Math.max(0, state.portalManualTimer - dt);
-            state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
-            state.securityNpc.activity = 'operate_portal';
-            state.securityNpc.currentActivityLabel = 'Menahan Portal Terbuka 🚧';
             state.portalOpenTarget = 1.28;
             setSecurityPostDoorOpen(true);
+            if (distToLever <= 1.25) {
+              state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
+              state.securityNpc.activity = 'operate_portal';
+              state.securityNpc.currentActivityLabel = 'Menahan Portal Terbuka 🚧';
+            } else {
+              moveSecurityGuardAlongRoute(state.securityNpc, leverRoute, dt, 4.2, 'portal-open');
+              state.securityNpc.activity = 'walk';
+              state.securityNpc.currentActivityLabel = 'Bergegas Membuka Portal 🚧';
+            }
           } else if (state.portalCurrentAngle > 0.16) {
             // Satpam menurunkan palang manual terlebih dahulu sampai menutup rapat
-            state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
-            state.securityNpc.activity = 'operate_portal';
-            state.securityNpc.currentActivityLabel = 'Menutup Portal Manual 🚧';
             state.portalOpenTarget = 0;
             setSecurityPostDoorOpen(true);
+            if (distToLever <= 1.25) {
+              state.securityNpc.mesh.rotation.y = Math.PI * 0.5;
+              state.securityNpc.activity = 'operate_portal';
+              state.securityNpc.currentActivityLabel = 'Menutup Portal Manual 🚧';
+            } else {
+              const returnedToPost = moveSecurityGuardAlongRoute(
+                state.securityNpc, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
+              );
+              state.securityNpc.activity = returnedToPost ? 'idle' : 'walk';
+              state.securityNpc.currentActivityLabel = returnedToPost ? 'Berjaga di Pos Security 🛡️' : 'Kembali ke Pos Security 🛡️';
+            }
           } else {
             state.portalOpenTarget = 0;
             const returnedToPost = moveSecurityGuardAlongRoute(
@@ -2612,7 +2709,7 @@
       } else if (state.portalLevel >= 2) {
         // Portal 2 Otomatis: cepat & presisi dengan LED merah/hijau sejak jauh sebelum penyewa tiba
         state.portalOpenTarget = wantOpen ? 1.35 : 0;
-        if (state.securityNpc) {
+        if (state.securityNpc?.mesh) {
           const returnedToPost = moveSecurityGuardAlongRoute(
             state.securityNpc, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.1, 'portal-home'
           );
@@ -2627,12 +2724,7 @@
           }
           animateHuman(state.securityNpc, dt);
         }
-      } else if (state.securityNpc) {
-        state.securityNpc.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
-        animateHuman(state.securityNpc, dt);
-      }
-
-      if (state.securityNpc && state.portalLevel === 0 && !securityChasing) {
+      } else if (state.securityNpc?.mesh) {
         const guard = state.securityNpc;
         const returnedToPost = moveSecurityGuardAlongRoute(
           guard, SECURITY_POST_RETURN_WAYPOINTS, dt, 2.2, 'portal-home'
@@ -2640,12 +2732,12 @@
         if (!returnedToPost) {
           setSecurityPostDoorOpen(true);
           guard.activity = 'walk';
-          guard.currentActivityLabel = 'Kembali ke Pos Security';
+          guard.currentActivityLabel = 'Kembali ke Pos Security 🛡️';
         } else {
           setSecurityPostDoorOpen(false);
           guard.activity = 'idle';
           guard.mesh.rotation.y = Math.PI / 2;
-          guard.currentActivityLabel = 'Berjaga di Pos Security';
+          guard.currentActivityLabel = 'Berjaga di Pos Security 🛡️';
         }
         animateHuman(guard, dt);
       }
@@ -4555,12 +4647,14 @@
         courier.leavingStuckTime = 0;
       } else {
         const prevX = mover.x, prevZ = mover.z;
+        const prevTokenRegens = courier.movementToken?.regenerations || 0;
         moveNpcTowardPoint(courier, target, dt, courier.speed, null, courier.motoGroup);
+        const tokenRegenerated = (courier.movementToken?.regenerations || 0) > prevTokenRegens;
         if (courier.deliveryPhase === 'leaving') {
           const moved = Math.hypot(mover.x - prevX, mover.z - prevZ);
-          if (moved < 0.02) {
+          if (tokenRegenerated || moved < 0.02) {
             courier.leavingStuckTime = (courier.leavingStuckTime || 0) + dt;
-            if (courier.leavingStuckTime >= 1.8) {
+            if (tokenRegenerated || courier.leavingStuckTime >= 1.8) {
               if (mover.z >= PORTAL_Z + 4.5) {
                 finishFoodCourierDeparture(courier);
                 return;

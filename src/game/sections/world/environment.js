@@ -108,7 +108,7 @@
 
     function isSecurityPostDoorwayTransit(actor, from, to) {
       if (!actor?.isStaff) return false;
-      const inDoor = (p) => p && p.x >= 8.0 && p.x <= 9.6 && p.z >= 6.30 && p.z <= 7.20;
+      const inDoor = (p) => p && p.x >= 7.85 && p.x <= 9.75 && p.z >= 6.26 && p.z <= 7.34;
       return inDoor(from) || inDoor(to);
     }
 
@@ -248,6 +248,24 @@
 
     function moveNpcTowardPoint(actor, target, dt, speed = actor.speed, allowedPlotId = null, mover = actor.mesh) {
       const position = mover.position;
+      const isVehicleMover = mover !== actor?.mesh;
+      const tokenActorKey = actor?.isFoodCourier ? 'courier' : (isVehicleMover ? 'vehicle' : 'pedestrian');
+      syncMovementTokenProgress(actor, {
+        kind: isVehicleMover ? 'vehicle' : 'pedestrian',
+        actorKey: tokenActorKey,
+        nowSec: movementTokenClockSec,
+        pos: position,
+        minProgress: isVehicleMover ? 0.16 : 0.10,
+        onExpire: () => {
+          actor.npcObstacleDetour = null;
+          actor.pathBlockedTime = 0;
+          actor.stuckTimer = 0;
+          actor.cleanupStuckTimer = 0;
+          actor.leavingStuckTime = 0;
+          if (actor.lastPos && actor.mesh?.position) actor.lastPos.copy(actor.mesh.position);
+          tryRerouteNpcWithoutTeleport(actor, target, allowedPlotId, mover);
+        }
+      });
       const dx = target.x - position.x;
       const dz = target.z - position.z;
       const distance = Math.hypot(dx, dz);
@@ -430,20 +448,22 @@
         addMesh(new THREE.BoxGeometry(0.14, 1.0, 2.15), plasterMat, 1.16, 0.62, 0);
         addMesh(new THREE.BoxGeometry(0.14, 0.35, 2.15), plasterMat, 1.16, 2.0, 0);
         addMesh(new THREE.BoxGeometry(0.06, 0.78, 1.85), winMat, 1.16, 1.48, 0);
-        // Dinding depan dengan bukaan pintu kanan
-        addMesh(new THREE.BoxGeometry(1.42, 1.02, 0.14), plasterMat, -0.45, 0.63, 1.04);
-        addMesh(new THREE.BoxGeometry(1.42, 0.36, 0.14), plasterMat, -0.45, 2.0, 1.04);
-        addMesh(new THREE.BoxGeometry(0.06, 0.76, 1.24), winMat, -0.45, 1.48, 1.04, 0, Math.PI / 2, 0);
-        addMesh(new THREE.BoxGeometry(0.95, 0.36, 0.14), plasterMat, 0.72, 2.0, 1.04);
-        // Meja jaga & kursi
-        addMesh(new THREE.BoxGeometry(0.72, 0.08, 1.05), MAT.wood, 0.65, 0.85, -0.90);
-        addMesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), MAT.steel, 0.12, 0.34, -0.90);
+        // Dinding depan dengan bukaan pintu kanan (lebih lega agar NPC Security tidak terjepit)
+        addMesh(new THREE.BoxGeometry(1.34, 1.02, 0.14), plasterMat, -0.49, 0.63, 1.04);
+        addMesh(new THREE.BoxGeometry(1.34, 0.36, 0.14), plasterMat, -0.49, 2.0, 1.04);
+        addMesh(new THREE.BoxGeometry(0.06, 0.76, 1.16), winMat, -0.49, 1.48, 1.04, 0, Math.PI / 2, 0);
+        addMesh(new THREE.BoxGeometry(1.03, 0.36, 0.14), plasterMat, 0.68, 2.0, 1.04);
+        // Meja jaga & kursi (abaikan kolisi agar satpam bebas bergerak di dalam pos sempit)
+        const deskMesh = addMesh(new THREE.BoxGeometry(0.72, 0.08, 1.05), MAT.wood, 0.65, 0.85, -0.90);
+        deskMesh.userData.npcCollisionIgnore = true;
+        const chairMesh = addMesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), MAT.steel, 0.12, 0.34, -0.90);
+        chairMesh.userData.npcCollisionIgnore = true;
         // Pintu berengsel dapat dibuka agar Satpam melewati bukaan, bukan menembus dinding.
         securityPostDoorPivot = new THREE.Group();
-        securityPostDoorPivot.position.set(0.30, 0.12, 1.04);
+        securityPostDoorPivot.position.set(0.22, 0.12, 1.04);
         securityPostDoorPivot.userData.npcCollisionIgnore = true;
-        const securityDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.06), MAT.woodDark);
-        securityDoorLeaf.position.set(0.38, 0.86, 0);
+        const securityDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.72, 0.06), MAT.woodDark);
+        securityDoorLeaf.position.set(0.42, 0.86, 0);
         securityDoorLeaf.castShadow = true;
         securityPostDoorPivot.add(securityDoorLeaf);
         securityPostUpgradeGroup.add(securityPostDoorPivot);

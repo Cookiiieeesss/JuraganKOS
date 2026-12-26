@@ -50,13 +50,20 @@ test('Security stands inside the post and uses its real doorway for patrol and p
   assert.match(core, /const SECURITY_GUARD_HOME = \{ x: 7\.45, z: 8\.05 \}/);
   assert.match(people, /guard\.mesh\.position\.set\(SECURITY_GUARD_HOME\.x, 0\.08, SECURITY_GUARD_HOME\.z\)/);
   assert.ok(people.includes('function moveSecurityGuardAlongRoute('));
-  assert.ok(people.includes('return moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);'));
+  assert.ok(people.includes('moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, speed);'));
   assert.match(people, /const leverRoute = \[\.\.\.SECURITY_POST_EXIT_WAYPOINTS, \{ x: leverX, z: leverZ \}\]/);
   assert.match(people, /SECURITY_POST_RETURN_WAYPOINTS, dt, 2\.2, 'portal-home'/);
   assert.match(environment, /securityPostDoorPivot\.userData\.npcCollisionIgnore = true/);
   assert.match(environment, /function setSecurityPostDoorOpen\(isOpen\)/);
   assert.match(people, /setSecurityPostDoorOpen\(true\)/);
   assert.doesNotMatch(people, /const homeX = 9\.10, homeZ = 7\.60/);
+  assert.match(environment, /deskMesh\.userData\.npcCollisionIgnore = true/);
+  assert.match(environment, /chairMesh\.userData\.npcCollisionIgnore = true/);
+  assert.match(people, /if \(routeId === 'portal-open' && position\.x >= 9\.05\)/);
+  assert.match(people, /const insidePost = position\.x <= 8\.85 && position\.z >= 6\.25 && position\.z <= 8\.55/);
+  assert.match(people, /if \(distToLever <= 1\.25\)/);
+  assert.match(people, /if \(state\.securityHired && state\.securityLevel > 0 && !state\.securityNpc\)/);
+  assert.equal((people.match(/animateHuman\(guard, dt\);/g) || []).length, 2);
 });
 
 test('front alun-alun crossing is clear of the two circled corner light poles', () => {

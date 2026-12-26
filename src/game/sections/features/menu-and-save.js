@@ -878,9 +878,34 @@
         actor.cleanupStuckTimer = 0;
         actor.pathBlockedTime = 0;
         actor.portalWaitTime = 0;
+        const pos = actor.motoGroup?.position || actor.mesh?.position;
         if (actor.lastPos && actor.mesh?.position) {
           actor.lastPos.copy(actor.mesh.position);
         }
+        const isVehicleMover = Boolean(actor.motoGroup);
+        regenerateMovementToken(actor, {
+          kind: isVehicleMover ? 'vehicle' : 'pedestrian',
+          actorKey: actor.isFoodCourier ? 'courier' : (isVehicleMover ? 'vehicle' : 'pedestrian'),
+          nowSec: movementTokenClockSec,
+          pos
+        });
+      }
+      for (const kr of state.kampungRiders || []) {
+        kr.tokenBypassUntil = 0;
+        regenerateMovementToken(kr, { kind: 'vehicle', actorKey: 'rider', nowSec: movementTokenClockSec, pos: kr.mesh?.position });
+      }
+      for (const v of state.vehicles || []) {
+        v.tokenBypassUntil = 0;
+        regenerateMovementToken(v, { kind: 'vehicle', actorKey: 'vehicle', nowSec: movementTokenClockSec, pos: v.mesh?.position });
+      }
+      if (state.trashTruckMesh?.userData) {
+        state.trashTruckMesh.userData.tokenBypassUntil = 0;
+        regenerateMovementToken(state.trashTruckMesh.userData, {
+          kind: 'vehicle',
+          actorKey: 'truck',
+          nowSec: movementTokenClockSec,
+          pos: state.trashTruckMesh.position
+        });
       }
     }
 
@@ -1186,12 +1211,27 @@
           state.portalLevel = Number(save.security.portalLevel || 0);
           state.theftCount = Number(save.security.theftCount || 0);
           state.theftPreventedCount = Number(save.security.theftPreventedCount || 0);
+          state.portalManualTimer = 0;
+          state.portalManualForceOpen = false;
           renderSecurityPost();
           renderPortalGate();
-          if (save.security.securityHired) {
+          if (save.security.securityHired && state.securityLevel > 0) {
             state.securityHired = true;
             const guard = spawnSecurityGuard();
+            guard.securityRouteId = null;
+            guard.securityActiveRoute = null;
+            guard.securityRouteIndex = 0;
+            guard.securityChaseRouteId = null;
+            guard.securityChaseRoute = [];
+            guard.securityChaseRouteIndex = 0;
             if (save.security.securityName) guard.name = save.security.securityName;
+          } else {
+            state.securityHired = false;
+            if (state.securityNpc) {
+              if (state.followNpc === state.securityNpc) state.followNpc = null;
+              removeNpcCleanly(state.securityNpc);
+              state.securityNpc = null;
+            }
           }
         }
 

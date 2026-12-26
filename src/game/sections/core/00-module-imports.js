@@ -43,6 +43,13 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
     } from '/src/features/events/wedding-renter.mjs';
     import { isRoomDoorwayTransit } from '/src/features/navigation/doorway-clearance.mjs';
     import { createVehicleFootprint, vehicleFootprintIntersectsAabb, vehicleFootprintsOverlap } from '/src/features/traffic/vehicle-collision.mjs';
+    import {
+      DEFAULT_MOVEMENT_TOKEN_TTLS,
+      isMovementTokenExpired,
+      issueMovementToken,
+      regenerateMovementToken,
+      syncMovementTokenProgress
+    } from '/src/features/traffic/movement-token.mjs';
     import { createSerialOperationQueue } from '/src/features/save/save-support.mjs';
     import { disposeOwnedSceneResources } from '/src/features/rendering/dispose-owned-resources.mjs';
     import {

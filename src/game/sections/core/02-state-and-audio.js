@@ -1,6 +1,7 @@
     /* =====================================================================
      * 3. STATE UTAMA GAME
      * ===================================================================== */
+    let movementTokenClockSec = 0;
     const state = {
       kosName: getPendingKosName() || 'KOS SEJAHTERA',
       money: 25_000_000,

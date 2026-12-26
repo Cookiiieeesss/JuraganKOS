@@ -72,6 +72,7 @@
 
         // Simulasi waktu game (jeda saat di Menu Utama; kecepatan bermain tetap 10×)
         if (!state.menuOpen && state.timeSpeed > 0) {
+          movementTokenClockSec += realDt;
           const simDt = realDt * state.timeSpeed;
           state.simSeconds += simDt;
           const previousDayMinutes = getDayMinutes(state.gameMinutes);
@@ -237,7 +238,19 @@
           // Update pengendara motor di jalan kampung (bukan hanya orang jalan kaki!)
           for (let i = 0; i < state.kampungRiders.length; i++) {
             const kr = state.kampungRiders[i];
-            let remaining = kr.speed * realDt;
+            const riderSpeed = Number.isFinite(kr.speed) && kr.speed > 0 ? kr.speed : 4.2;
+            const riderToken = syncMovementTokenProgress(kr, {
+              kind: 'vehicle',
+              actorKey: 'rider',
+              nowSec: movementTokenClockSec,
+              pos: kr.mesh.position,
+              minProgress: 0.18,
+              onExpire: () => {
+                kr.tokenBypassUntil = movementTokenClockSec + 1.4;
+              }
+            });
+            const riderBypassActive = movementTokenClockSec < (kr.tokenBypassUntil || 0);
+            let remaining = riderSpeed * realDt;
             let guard = 0;
             while (remaining > 0.001 && guard++ < 12) {
               const target = kr.pathPoints[kr.pathIndex];
@@ -257,9 +270,10 @@
               let otherFwdX = 0;
               let otherFwdZ = 0;
               const wouldOverlap = (other, minGap) => {
+                const effectiveGap = riderBypassActive ? Math.min(minGap, 0.85) : minGap;
                 const currentGap = Math.hypot(kr.mesh.position.x - other.x, kr.mesh.position.z - other.z);
                 const nextGap = Math.hypot(nextX - other.x, nextZ - other.z);
-                if (nextGap >= minGap || nextGap >= currentGap) return false;
+                if (nextGap >= effectiveGap || nextGap >= currentGap) return false;
                 // Motor berpapasan beda lajur (jarak pusat 1.56m) tidak boleh deadlock permanen.
                 if (otherFwdX || otherFwdZ) {
                   const dot = dirX * otherFwdX + dirZ * otherFwdZ;
@@ -287,7 +301,12 @@
                   if (wouldOverlap(other.mesh.position, 1.8)) { blocked = true; break; }
                 }
               }
-              if (blocked) break;
+              if (blocked) {
+                if (riderToken.regenerated && distance < 0.35) {
+                  kr.pathIndex = (kr.pathIndex + 1) % kr.pathPoints.length;
+                }
+                break;
+              }
               kr.mesh.position.x = nextX;
               kr.mesh.position.z = nextZ;
               kr.mesh.rotation.y = Math.atan2(dx, dz);
@@ -313,7 +332,19 @@
             const v = state.vehicles[i];
             const previousX = v.mesh.position.x;
             const halfWidth = v.isCar ? 0.88 : 0.43;
-            let travel = v.speed * realDt;
+            const vehicleSpeed = Number.isFinite(v.speed) && v.speed > 0 ? v.speed : 5.0;
+            const vehicleToken = syncMovementTokenProgress(v, {
+              kind: 'vehicle',
+              actorKey: 'vehicle',
+              nowSec: movementTokenClockSec,
+              pos: v.mesh.position,
+              minProgress: 0.2,
+              onExpire: () => {
+                v.tokenBypassUntil = movementTokenClockSec + 1.5;
+              }
+            });
+            const vehicleBypassActive = movementTokenClockSec < (v.tokenBypassUntil || 0);
+            let travel = vehicleSpeed * realDt;
             for (let j = 0; j < state.vehicles.length; j++) {
               if (j === i) continue;
               const other = state.vehicles[j];
@@ -325,12 +356,14 @@
               const safeGap = getRoadTrafficSafeGap(v, other.isCar);
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
             }
-            for (const rider of state.kampungRiders) {
-              if (Math.abs(v.mesh.position.z - rider.mesh.position.z) >= halfWidth + 0.5) continue;
-              const gapAhead = (rider.mesh.position.x - previousX) * v.dir;
-              if (gapAhead < 0) continue;
-              const safeGap = getRoadTrafficSafeGap(v, false);
-              travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+            if (!vehicleBypassActive) {
+              for (const rider of state.kampungRiders) {
+                if (Math.abs(v.mesh.position.z - rider.mesh.position.z) >= halfWidth + 0.5) continue;
+                const gapAhead = (rider.mesh.position.x - previousX) * v.dir;
+                if (gapAhead < 0) continue;
+                const safeGap = getRoadTrafficSafeGap(v, false);
+                travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+              }
             }
             if (state.trashTruckMesh) {
               const tp = state.trashTruckMesh.position;
@@ -348,8 +381,9 @@
             if (wrapped) {
               const entryX = v.dir === 1 ? -73 : 73;
               const blockedAtEntry = !isRoadTrafficEntryClear(v, entryX, state.vehicles, state.kampungRiders);
-              v.mesh.position.x = blockedAtEntry ? (v.dir === 1 ? 73 : -73) : entryX;
-              if (blockedAtEntry) wheelTravel = Math.max(0, (v.mesh.position.x - previousX) * v.dir);
+              const allowWrapBypass = blockedAtEntry && vehicleToken.regenerated && (v.movementToken?.regenerations || 0) >= 2;
+              v.mesh.position.x = blockedAtEntry && !allowWrapBypass ? (v.dir === 1 ? 73 : -73) : entryX;
+              if (blockedAtEntry && !allowWrapBypass) wheelTravel = Math.max(0, (v.mesh.position.x - previousX) * v.dir);
             }
             else {
               v.mesh.position.x = nextX;
