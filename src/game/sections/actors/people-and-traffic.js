@@ -127,6 +127,9 @@
       center.add(fullBadge);
       center.userData.fullBadge = fullBadge;
       center.userData.blockId = blockId;
+      center.userData.bodyMat = bodyMat;
+      center.userData.signCtx = signCtx;
+      center.userData.signTexture = signTexture;
       center.userData.countCtx = countCtx;
       center.userData.countTexture = countTexture;
       center.userData.trashItems = [];
@@ -137,6 +140,24 @@
       if (!block?.trashCenter) return;
       const isFull = Boolean(block.trashCenterFull);
       const count = Math.max(0, Number(block.trashCenterCount) || 0);
+      const tcLv = getTrashCenterLevel(block);
+      const tcCap = getTrashCenterCapacity(block);
+      const scaleFactor = tcLv >= 3 ? 1.18 : tcLv === 2 ? 1.09 : 1.0;
+      block.trashCenter.scale.set(scaleFactor, tcLv >= 3 ? 1.12 : tcLv === 2 ? 1.06 : 1.0, scaleFactor);
+      if (block.trashCenter.userData.bodyMat) {
+        block.trashCenter.userData.bodyMat.color.setHex(tcLv >= 3 ? 0x0f766e : tcLv === 2 ? 0x15803d : 0x166534);
+      }
+      const signCtx = block.trashCenter.userData.signCtx;
+      if (signCtx) {
+        signCtx.clearRect(0, 0, 320, 80);
+        signCtx.fillStyle = tcLv >= 3 ? '#042f2e' : '#052e16';
+        signCtx.fillRect(0, 0, 320, 80);
+        signCtx.fillStyle = tcLv >= 2 ? '#fde047' : '#bbf7d0';
+        signCtx.font = '800 22px Inter, Arial, sans-serif';
+        signCtx.textAlign = 'center'; signCtx.textBaseline = 'middle';
+        signCtx.fillText(`TC BLOK ${block.id} • LV ${tcLv} (${tcCap})`, 160, 40);
+        if (block.trashCenter.userData.signTexture) block.trashCenter.userData.signTexture.needsUpdate = true;
+      }
       const countCtx = block.trashCenter.userData.countCtx;
       if (countCtx) {
         countCtx.clearRect(0, 0, 240, 56);
@@ -181,7 +202,8 @@
     function depositTrashAtBlockCenter(block) {
       if (!block?.trashCenter) return;
       block.trashCenterCount = (Number(block.trashCenterCount) || 0) + 1;
-      if (block.trashCenterCount >= TRASH_CENTER_FULL_CAPACITY && !block.trashCenterFull) {
+      const cap = getTrashCenterCapacity(block);
+      if (block.trashCenterCount >= cap && !block.trashCenterFull) {
         markTrashCenterFull(block);
       } else {
         updateBlockTrashCenter(block);
@@ -250,7 +272,7 @@
     function markTrashCenterFull(block) {
       if (!block || !block.trashCenterPurchased || block.trashCenterFull) return;
       block.trashCenterFull = true;
-      block.trashCenterCount = Math.max(TRASH_CENTER_FULL_CAPACITY, Number(block.trashCenterCount) || 0);
+      block.trashCenterCount = Math.max(getTrashCenterCapacity(block), Number(block.trashCenterCount) || 0);
       ensureTrashCollectorChat();
       updateBlockTrashCenter(block);
       sendTrashFullComplaint(block, { isFirstNotice: true });
@@ -556,9 +578,10 @@
           });
           if (allBack || pickup.crewTimer >= 9) {
             if (block) {
+              const tcTier = getTrashCenterTier(getTrashCenterLevel(block));
               block.trashCenterCount = 0;
               block.trashCenterFull = false;
-              block.trashCenterNextFullDay = state.day + Math.floor(rand(4, 9));
+              block.trashCenterNextFullDay = state.day + Math.floor(rand(tcTier.refillMinDays, tcTier.refillMaxDays));
               block.trashCenterLastComplaintDay = 0;
               updateBlockTrashCenter(block);
             }
@@ -923,8 +946,8 @@
       if (Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.004) {
         _curLight.lastLampGlow = lampGlow;
         for (let i = 0; i < streetLampBulbs.length; i++) streetLampBulbs[i].emissiveIntensity = lampGlow;
-        for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = lampGlow * 0.85;
-        for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.18, _curLight.night * 1.45);
+        for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = Math.max(0.22, lampGlow * 1.15);
+        for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.28, _curLight.night * 1.65);
         for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = winGlow;
         for (let i = 0; i < state.rooms.length; i++) {
           const rm = state.rooms[i];
@@ -938,6 +961,12 @@
         for (let i = 0; i < streetLampLights.length; i++) {
           streetLampLights[i].intensity = lampInt;
           streetLampLights[i].visible = lampOn;
+        }
+        const blockInt = 58 * nightLight;
+        const blockOn = blockInt > 0.05;
+        for (let i = 0; i < blockAreaLights.length; i++) {
+          blockAreaLights[i].intensity = blockInt;
+          blockAreaLights[i].visible = blockOn;
         }
         const kInt = 52 * nightLight;
         const kOn = kInt > 0.05;
@@ -3786,14 +3815,16 @@
         changed = true;
       }
 
-      // Trash Center bisa penuh secara acak (atau saat mencapai kapasitas) dan memicu komplain penghuni
+      // Trash Center bisa penuh secara acak (atau saat mencapai kapasitas sesuai level upgrade) dan memicu komplain penghuni
       for (const block of state.blocks) {
         if (!block.trashCenterPurchased) continue;
+        const tcTier = getTrashCenterTier(getTrashCenterLevel(block));
+        const tcCap = tcTier.capacity;
         if (!block.trashCenterFull) {
           if (!Number(block.trashCenterNextFullDay)) {
-            block.trashCenterNextFullDay = day + Math.floor(rand(3, 6));
+            block.trashCenterNextFullDay = day + Math.floor(rand(tcTier.refillMinDays, tcTier.refillMaxDays));
             changed = true;
-          } else if (day >= block.trashCenterNextFullDay || Number(block.trashCenterCount) >= TRASH_CENTER_FULL_CAPACITY) {
+          } else if (day >= block.trashCenterNextFullDay || Number(block.trashCenterCount) >= tcCap) {
             markTrashCenterFull(block);
             changed = true;
           }
@@ -4084,7 +4115,15 @@
       showToast(`🔄 Daftar calon penghuni diperbarui (${state.applicants.length} calon).`, 'success');
     }
 
-    function findFreeMotoSlot() {
+    function findFreeMotoSlot(blockId = null, preferredRoomLabel = null) {
+      if (preferredRoomLabel) {
+        const preferredIdx = getRoomMotoSlotIndex({ blockId, label: preferredRoomLabel });
+        if (preferredIdx >= 0 && !state.usedMotoSlots[preferredIdx]) return preferredIdx;
+      }
+      if (blockId) {
+        const blockIdx = MOTO_SLOTS.findIndex((s) => s.blockId === blockId && !state.usedMotoSlots[MOTO_SLOTS.indexOf(s)]);
+        if (blockIdx >= 0) return blockIdx;
+      }
       for (let i = 0; i < MOTO_SLOTS.length; i++) {
         if (!state.usedMotoSlots[i]) return i;
       }
@@ -4135,7 +4174,7 @@
       });
       updateDailyMissionProgress();
 
-      const slotIdx = findFreeMotoSlot();
+      const slotIdx = findFreeMotoSlot(rm.blockId, rm.label);
       const motoMesh = buildMotorcycleMesh(app.motoColor);
       if (slotIdx !== -1) {
         state.usedMotoSlots[slotIdx] = rm.label;
@@ -4143,7 +4182,7 @@
         rm.motoSlotIdx = slotIdx;
         const slot = MOTO_SLOTS[slotIdx];
         const mGrp = new THREE.Group();
-        // Spawn dari ujung jalan barat -> melewati depan Pos Security dulu -> baru berbelok masuk portal & menuju parkiran
+        // Spawn dari ujung jalan barat -> melewati depan Pos Security dulu -> masuk portal -> parkiran motor blok masing-masing
         mGrp.position.set(SPAWN_ROAD_WEST_X, 0.05, 18.25);
         mGrp.rotation.y = Math.PI / 2;
         mGrp.add(motoMesh);
@@ -4154,11 +4193,25 @@
         npc.motoGroup = mGrp;
         npc.motoMesh = motoMesh;
         npc.motoState = 'riding';
-        npc.walkQueue = [
-          ...buildPathFromWestRoadToGate(true),
-          new THREE.Vector3(slot.x, 0.05, BLUE_PATH_PARKING_Z),
-          new THREE.Vector3(slot.x, 0.05, slot.z)
-        ];
+        const motoRouteToSlot = slot.blockId === 'A'
+          ? [
+              ...buildPathFromWestRoadToGate(true),
+              new THREE.Vector3(slot.x, 0.05, BLUE_PATH_PARKING_Z),
+              new THREE.Vector3(slot.x, 0.05, slot.z)
+            ]
+          : [
+              new THREE.Vector3(POS_SECURITY_FRONT_X, 0.05, 18.25),
+              new THREE.Vector3(GATE_CENTER_X, 0.05, 18.25),
+              new THREE.Vector3(GATE_CENTER_X, 0.05, 12.60),
+              new THREE.Vector3(GATE_CENTER_X, 0.05, PORTAL_ENTRY_STOP_Z),
+              new THREE.Vector3(GATE_CENTER_X, 0.05, 8.85),
+              new THREE.Vector3(GATE_CENTER_X, 0.05, BLUE_PATH_BACK_Z),
+              new THREE.Vector3(GANG_CENTER_X, 0.05, BLUE_PATH_BACK_Z),
+              new THREE.Vector3(GANG_CENTER_X, 0.05, slot.laneZ),
+              new THREE.Vector3(slot.x, 0.05, slot.laneZ),
+              new THREE.Vector3(slot.x, 0.05, slot.z)
+            ];
+        npc.walkQueue = motoRouteToSlot;
         npc.speed = 6.0;
       } else {
         // Fallback jika 20 slot penuh: jalan kaki dari ujung trotoar barat -> depan pos -> portal -> jalur biru
@@ -4506,17 +4559,12 @@
           const moved = Math.hypot(mover.x - prevX, mover.z - prevZ);
           if (moved < 0.02) {
             courier.leavingStuckTime = (courier.leavingStuckTime || 0) + dt;
-            if (courier.leavingStuckTime >= 1.5) {
+            if (courier.leavingStuckTime >= 1.8) {
               if (mover.z >= PORTAL_Z + 4.5) {
                 finishFoodCourierDeparture(courier);
                 return;
               }
-              courier.motoGroup.rotation.y = Math.atan2(dx, dz);
-              mover.x = target.x;
-              mover.z = target.z;
-              courier.walkQueue.shift();
-              courier.npcObstacleDetour = null;
-              courier.pathBlockedTime = 0;
+              tryRerouteNpcWithoutTeleport(courier, target, null, courier.motoGroup);
               courier.leavingStuckTime = 0;
             }
           } else {
@@ -4621,11 +4669,8 @@
         tenant.stuckTimer = 0;
       } else {
         tenant.stuckTimer = (tenant.stuckTimer || 0) + dt;
-        if (tenant.stuckTimer >= 3.0) {
-          tenant.mesh.position.set(target.x, target.y, target.z);
-          tenant.walkQueue.shift();
-          tenant.npcObstacleDetour = null;
-          tenant.pathBlockedTime = 0;
+        if (tenant.stuckTimer >= 1.8) {
+          tryRerouteNpcWithoutTeleport(tenant, target);
           tenant.stuckTimer = 0;
         }
       }
@@ -4736,9 +4781,8 @@
             thief.stuckTimer = 0;
           } else {
             thief.stuckTimer = (thief.stuckTimer || 0) + dt;
-            if (thief.stuckTimer >= 2.5) {
-              thief.mesh.position.set(tgt.x, tgt.y, tgt.z);
-              thief.walkQueue.shift();
+            if (thief.stuckTimer >= 1.8) {
+              tryRerouteNpcWithoutTeleport(thief, tgt);
               thief.stuckTimer = 0;
             }
           }
@@ -4808,9 +4852,8 @@
             thief.escapeStuckTimer = 0;
           } else {
             thief.escapeStuckTimer = (thief.escapeStuckTimer || 0) + dt;
-            if (thief.escapeStuckTimer >= 2.0) {
-              mover.position.set(tgt.x, tgt.y, tgt.z);
-              thief.walkQueue.shift();
+            if (thief.escapeStuckTimer >= 1.8) {
+              tryRerouteNpcWithoutTeleport(thief, tgt, null, mover);
               thief.escapeStuckTimer = 0;
             }
           }
@@ -5187,11 +5230,8 @@
             t.stuckTimer = 0;
           } else {
             t.stuckTimer = (t.stuckTimer || 0) + dt;
-            if (t.stuckTimer >= 3.0) {
-              t.mesh.position.set(tgt.x, tgt.y, tgt.z);
-              t.walkQueue.shift();
-              t.npcObstacleDetour = null;
-              t.pathBlockedTime = 0;
+            if (t.stuckTimer >= 1.8) {
+              if (!tryRerouteNpcWithoutTeleport(t, tgt)) t.walkQueue.shift();
               t.stuckTimer = 0;
             }
           }
@@ -5226,15 +5266,14 @@
               t.cleanupStuckTimer = 0;
             } else {
               t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
-              if (t.cleanupStuckTimer >= 3.0) {
-                t.mesh.position.set(nextTrashWaypoint.x, nextTrashWaypoint.y, nextTrashWaypoint.z);
-                t.trashCarryRoute.shift();
+              if (t.cleanupStuckTimer >= 1.8) {
+                tryRerouteNpcWithoutTeleport(t, nextTrashWaypoint);
                 t.cleanupStuckTimer = 0;
               }
             }
             t.activity = 'walk';
             t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
-          } else if (horizTrashDist <= 1.25 || (t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt) >= 2.5) {
+          } else if (horizTrashDist <= 1.25) {
             const carriedPileIndex = rm.trashPiles.indexOf(t.trashCarryPile);
             if (carriedPileIndex !== -1) rm.trashPiles.splice(carriedPileIndex, 1);
             t.mesh.remove(t.trashCarryPile);
@@ -5264,9 +5303,8 @@
               t.cleanupStuckTimer = 0;
             } else {
               t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
-              if (t.cleanupStuckTimer >= 3.0) {
-                t.mesh.position.set(returnWaypoint.x, returnWaypoint.y, returnWaypoint.z);
-                t.trashReturnRoute.shift();
+              if (t.cleanupStuckTimer >= 1.8) {
+                tryRerouteNpcWithoutTeleport(t, returnWaypoint);
                 t.cleanupStuckTimer = 0;
               }
             }
@@ -5293,8 +5331,8 @@
         if (dist > 0.55) {
           if (!moveNpcTowardPoint(t, pile.position, dt, 2.3)) {
             t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
-            if (t.cleanupStuckTimer >= 2.5) {
-              t.mesh.position.set(pile.position.x, FLOOR_Y, pile.position.z);
+            if (t.cleanupStuckTimer >= 1.8) {
+              tryRerouteNpcWithoutTeleport(t, pile.position);
               t.cleanupStuckTimer = 0;
             }
           } else t.cleanupStuckTimer = 0;
@@ -5337,11 +5375,11 @@
           t.stuckTimer = 0;
         } else {
           t.stuckTimer = (t.stuckTimer || 0) + dt;
-          if (t.stuckTimer >= 3.2) {
-            t.mesh.position.set(tgt.x, tgt.y, tgt.z);
-            t.walkQueue.shift();
-            t.npcObstacleDetour = null;
-            t.pathBlockedTime = 0;
+          if (t.stuckTimer >= 2.2) {
+            if (!tryRerouteNpcWithoutTeleport(t, tgt)) {
+              t.walkQueue = [];
+              t.routineTimer = 0;
+            }
             t.stuckTimer = 0;
           }
           t.activity = 'walk';

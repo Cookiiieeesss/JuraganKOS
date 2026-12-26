@@ -245,6 +245,27 @@
     const TRASH_CENTER_FULL_CAPACITY = 6;
     const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';
     const TRASH_PICKUP_COST = 1_000_000;
+    const TRASH_CENTER_UPGRADES = [
+      { level: 1, capacity: 6, label: '660 L (Standar)', cost: 3_600_000, refillMinDays: 3, refillMaxDays: 6 },
+      { level: 2, capacity: 12, label: '1.200 L (Jumbo)', cost: 5_500_000, refillMinDays: 6, refillMaxDays: 10 },
+      { level: 3, capacity: 20, label: '2.000 L (Industri)', cost: 9_500_000, refillMinDays: 10, refillMaxDays: 15 }
+    ];
+    const MAX_TRASH_CENTER_LEVEL = TRASH_CENTER_UPGRADES.length;
+    function getTrashCenterLevel(block) {
+      const lv = Math.floor(Number(block?.trashCenterLevel) || 1);
+      return Math.max(1, Math.min(MAX_TRASH_CENTER_LEVEL, lv));
+    }
+    function getTrashCenterTier(level = 1) {
+      const lv = Math.max(1, Math.min(MAX_TRASH_CENTER_LEVEL, Math.floor(Number(level) || 1)));
+      return TRASH_CENTER_UPGRADES[lv - 1];
+    }
+    function getTrashCenterCapacity(block) {
+      return getTrashCenterTier(getTrashCenterLevel(block)).capacity;
+    }
+    function getNextTrashCenterUpgrade(block) {
+      const nextLv = getTrashCenterLevel(block) + 1;
+      return nextLv <= MAX_TRASH_CENTER_LEVEL ? getTrashCenterTier(nextLv) : null;
+    }
     const COHABIT_RENT_SURCHARGE_RATE = 0.25;
     function calculateCohabitRentUpdate(currentRent = 0) {
       const baseRent = Math.max(0, Math.round(Number(currentRent) || 0));
@@ -407,11 +428,6 @@
       return false;
     }
 
-    // 20 Slot parkir motor terstruktur depan Blok A (motor penyewa parkir permanen, tidak hilang)
-    const MOTO_SLOTS = [];
-    for (let i = 0; i < 10; i++) MOTO_SLOTS.push({ x: -16.4 + i * 1.48, z: 7.75, row: 0 });
-    for (let i = 0; i < 10; i++) MOTO_SLOTS.push({ x: -16.4 + i * 1.48, z: 5.95, row: 1 });
-
     // Tata letak 5 blok sesuai gambar referensi
     const BLOCK_DEFS = [
       { id: 'A', name: 'Blok A', col: 'Kiri Depan',     xCenter: -9.5, zCenter:   0.5, built: true  },
@@ -420,6 +436,23 @@
       { id: 'D', name: 'Blok D', col: 'Kanan Tengah',   xCenter: 11.5, zCenter: -12.0, built: false },
       { id: 'E', name: 'Blok E', col: 'Kanan Belakang', xCenter: 11.5, zCenter: -25.0, built: false }
     ];
+    // Parkiran motor per blok: masing-masing blok punya slot sesuai jumlah kamar (maks. 4 slot per blok).
+    const BLOCK_PARKING_Z_BY_ID = { A: 6.20, B: -5.90, C: -18.85, D: -5.90, E: -18.85 };
+    const MOTO_SLOTS = [];
+    BLOCK_DEFS.forEach((bDef) => {
+      const slotZ = BLOCK_PARKING_Z_BY_ID[bDef.id] ?? (bDef.zCenter + 6.10);
+      const laneZ = bDef.id === 'A' ? BLUE_PATH_PARKING_Z : bDef.zCenter + ROOM_DEPTH / 2 + 1.85;
+      for (let i = 0; i < MAX_ROOMS_PER_BLOCK; i++) {
+        const slotX = bDef.xCenter + (i - (MAX_ROOMS_PER_BLOCK - 1) / 2) * ROOM_WIDTH;
+        MOTO_SLOTS.push({ x: slotX, z: slotZ, laneZ, blockId: bDef.id, roomIdx: i });
+      }
+    });
+    function getRoomMotoSlotIndex(rm) {
+      if (!rm) return -1;
+      const numMatch = String(rm.label || '').match(/(\d+)$/);
+      const roomIdx = numMatch ? Math.max(0, Math.min(MAX_ROOMS_PER_BLOCK - 1, Number(numMatch[1]) - 1)) : 0;
+      return MOTO_SLOTS.findIndex((s) => s.blockId === rm.blockId && s.roomIdx === roomIdx);
+    }
     const BLOCK_UNLOCK_LEVELS = { A: 1, B: 10, C: 20, D: 30, E: 40 };
     function getBlockUnlockLevel(blockId) { return BLOCK_UNLOCK_LEVELS[blockId] ?? Infinity; }
     const WEDDING_PARKING_CENTER = { x: 12.2, z: -1.5 };

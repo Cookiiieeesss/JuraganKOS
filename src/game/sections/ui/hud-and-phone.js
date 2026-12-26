@@ -1473,12 +1473,21 @@
                     ${filteredBlocks.map((block) => {
                       const active = Boolean(block.trashCenterPurchased);
                       const available = getBlockRoomCount(block) > 0;
+                      const tcLv = getTrashCenterLevel(block);
+                      const tcCap = getTrashCenterCapacity(block);
+                      const nextTc = active ? getNextTrashCenterUpgrade(block) : null;
+                      const canUpgrade = Boolean(nextTc && state.money >= nextTc.cost);
                       return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
                         <div class="min-w-0">
-                          <div class="text-[10px] font-bold text-white">${block.name}</div>
-                          <div class="text-[9px] ${active ? (block.trashCenterFull ? 'text-rose-300 font-bold' : 'text-emerald-300') : 'text-slate-400'}">${active ? (block.trashCenterFull ? `PENUH! (${block.trashCenterCount || 0}/${TRASH_CENTER_FULL_CAPACITY}) • Panggil Tukang Sampah (Rp ${fmtRp(TRASH_PICKUP_COST)})` : `Terpasang • ${block.trashCenterCount || 0}/${TRASH_CENTER_FULL_CAPACITY} kantong`) : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                          <div class="text-[10px] font-bold text-white">${block.name} ${active ? `<span class="text-[8.5px] text-amber-300">• Lv ${tcLv}/${MAX_TRASH_CENTER_LEVEL}</span>` : ''}</div>
+                          <div class="text-[9px] ${active ? (block.trashCenterFull ? 'text-rose-300 font-bold' : 'text-emerald-300') : 'text-slate-400'}">${active ? (block.trashCenterFull ? `PENUH! (${block.trashCenterCount || 0}/${tcCap}) • Panggil Tukang Sampah (Rp ${fmtRp(TRASH_PICKUP_COST)})` : `Terpasang • ${block.trashCenterCount || 0}/${tcCap} kantong`) : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                          ${nextTc ? `<div class="text-[8.5px] text-sky-300/90 mt-0.5">Upgrade Lv ${nextTc.level}: ${nextTc.capacity} kantong • Rp ${fmtRp(nextTc.cost)}</div>` : ''}
                         </div>
-                        <button data-trash-center="${block.id}" ${active || !available ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold ${active ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400'}">${active ? '✓ Aktif' : 'Pasang'}</button>
+                        ${!active
+                          ? `<button data-trash-center="${block.id}" ${!available ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400">Pasang</button>`
+                          : nextTc
+                            ? `<button data-upgrade-trash-center="${block.id}" ${!canUpgrade ? 'disabled' : ''} class="game-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 disabled:bg-slate-700 disabled:text-slate-400">Upgrade Lv ${nextTc.level}</button>`
+                            : `<span class="shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-extrabold bg-emerald-500/20 text-emerald-200">✓ MAX</span>`}
                       </div>`;
                     }).join('')}
                   </div>
@@ -1561,6 +1570,9 @@
         });
         root.querySelectorAll('[data-trash-center]').forEach((button) => {
           button.onclick = () => buyBlockTrashCenter(button.dataset.trashCenter);
+        });
+        root.querySelectorAll('[data-upgrade-trash-center]').forEach((button) => {
+          button.onclick = () => upgradeBlockTrashCenter(button.dataset.upgradeTrashCenter);
         });
         root.querySelectorAll('[data-redeem-room]').forEach((button) => {
           button.onclick = () => redeemBankSeizedRoom(button.dataset.redeemRoom);

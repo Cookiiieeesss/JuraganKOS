@@ -5,6 +5,7 @@
     const streetLampLights = [];
     const kampungRoadLights = [];
     const blockLamps = [];
+    const blockAreaLights = [];
     const roomLights = [];
     const kampungWindowMats = [];
     const protectedRoadRects = [];
@@ -354,6 +355,23 @@
       THREE,
       isNpcGroundStepBlocked
     });
+
+    function tryRerouteNpcWithoutTeleport(actor, target, allowedPlotId = null, mover = actor?.mesh) {
+      if (!actor || !target || !mover?.position) return false;
+      const waypoints = findNpcObstacleDetour(actor, mover.position.clone(), target, allowedPlotId, mover);
+      if (waypoints && waypoints.length > 0) {
+        actor.npcObstacleDetour = {
+          targetX: target.x,
+          targetZ: target.z,
+          allowedPlotId,
+          mover,
+          waypoints
+        };
+        actor.pathBlockedTime = 0;
+        return true;
+      }
+      return false;
+    }
 
     function moveNpcTowardPoint(actor, target, dt, speed = actor.speed, allowedPlotId = null, mover = actor.mesh) {
       const position = mover.position;
@@ -843,16 +861,8 @@
       yard.receiveShadow = true;
       scene.add(yard);
 
-      // Marka parkiran motor depan Blok A (kosong saat awal permainan)
+      // Marka parkir mobil kanan depan (parkiran motor dibuat dinamis per blok sesuai jumlah kamar)
       const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.8 });
-      for (let i = 0; i <= 10; i++) {
-        const lx = -17.14 + i * 1.48;
-        const mark1 = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.55), lineMat);
-        mark1.rotation.x = -Math.PI / 2; mark1.position.set(lx, 0.045, 7.75); scene.add(mark1);
-        const mark2 = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.55), lineMat);
-        mark2.rotation.x = -Math.PI / 2; mark2.position.set(lx, 0.045, 5.95); scene.add(mark2);
-      }
-      // Marka parkir mobil kanan depan
       for (let i = 0; i <= 5; i++) {
         const cMark = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.10), lineMat);
         cMark.rotation.x = -Math.PI / 2; cMark.position.set(18.8, 0.045, -6.2 + i * 2.8); scene.add(cMark);
@@ -1024,19 +1034,20 @@
           post.position.set(px, 1.6, 0);
           post.castShadow = true;
           adGroup.add(post);
-          const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.76), frameMat);
-          base.position.set(px, 0.12, 0);
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.20, 0.50), frameMat);
+          base.position.set(px, 0.10, 0);
           adGroup.add(base);
         });
         [-2.8, 0, 2.8].forEach((lx) => {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.95), postMat);
-          arm.position.set(lx, 7.45, 0.50);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.85), postMat);
+          arm.position.set(lx, 7.45, 0.45);
           adGroup.add(arm);
           const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.26), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
-          lamp.position.set(lx, 7.40, 0.92);
+          lamp.position.set(lx, 7.40, 0.82);
           adGroup.add(lamp);
         });
-        adGroup.position.set(-8.5, 0.02, 9.55);
+        // Diposisikan di dalam halaman depan (z = 8.45), terpisah jelas dari pagar depan (z = 9.7) dan parkiran Blok A (z = 6.2)
+        adGroup.position.set(-8.5, 0.02, 8.45);
         scene.add(adGroup);
       })();
 

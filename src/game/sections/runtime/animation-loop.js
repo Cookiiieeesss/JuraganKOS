@@ -132,11 +132,8 @@
                     n.stuckTimer = 0;
                   } else {
                     n.stuckTimer = (n.stuckTimer || 0) + realDt;
-                    if (n.stuckTimer >= 2.8) {
-                      n.mesh.position.set(tgt.x, tgt.y, tgt.z);
-                      n.walkQueue.shift();
-                      n.npcObstacleDetour = null;
-                      n.pathBlockedTime = 0;
+                    if (n.stuckTimer >= 1.8) {
+                      tryRerouteNpcWithoutTeleport(n, tgt);
                       n.stuckTimer = 0;
                     }
                   }
@@ -160,11 +157,8 @@
                     n.stuckTimer = 0;
                   } else {
                     n.stuckTimer = (n.stuckTimer || 0) + realDt;
-                    if (n.stuckTimer >= 2.8) {
-                      n.mesh.position.set(tgt.x, tgt.y, tgt.z);
-                      n.walkQueue.shift();
-                      n.npcObstacleDetour = null;
-                      n.pathBlockedTime = 0;
+                    if (n.stuckTimer >= 1.8) {
+                      tryRerouteNpcWithoutTeleport(n, tgt);
                       n.stuckTimer = 0;
                     }
                   }

@@ -352,10 +352,10 @@
         const hood = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.42), MAT.accent);
         hood.position.set(0.90, FLOOR_Y + 2.22, fZ + 0.18); hood.castShadow = true; roomGroup.add(hood);
 
-        // Kusen & Daun Pintu
-        const frameL = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameL.position.set(-0.95, FLOOR_Y + 1.06, fZ); roomGroup.add(frameL);
-        const frameR = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark)); frameR.position.set(-0.15, FLOOR_Y + 1.06, fZ); roomGroup.add(frameR);
-        const frameT = markNpcCollisionWall(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.20), MAT.woodDark)); frameT.position.set(-0.55, FLOOR_Y + 2.10, fZ); roomGroup.add(frameT);
+        // Kusen & Daun Pintu (kusen tipis tidak dijadikan blocker agar bukaan pintu 0.80m mulus untuk NPC)
+        const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark); frameL.position.set(-0.95, FLOOR_Y + 1.06, fZ); roomGroup.add(frameL);
+        const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.12, 0.20), MAT.woodDark); frameR.position.set(-0.15, FLOOR_Y + 1.06, fZ); roomGroup.add(frameR);
+        const frameT = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.20), MAT.woodDark); frameT.position.set(-0.55, FLOOR_Y + 2.10, fZ); roomGroup.add(frameT);
 
         const doorPivot = new THREE.Group();
         doorPivot.position.set(-0.92, FLOOR_Y, fZ + 0.04);
@@ -412,8 +412,10 @@
         const umpak = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.26), MAT.stone);
         umpak.position.set(ROOM_WIDTH / 2, FLOOR_Y + 0.18, fZ + 1.24); roomGroup.add(umpak);
         const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffd27d, emissiveIntensity: 0.0 });
-        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), lampMat);
-        lamp.position.set(-0.1, FLOOR_Y + 2.66, fZ + 0.65); roomGroup.add(lamp);
+        const lampHousing = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.18), MAT.steel);
+        lampHousing.position.set(-0.1, FLOOR_Y + 2.71, fZ + 0.65); roomGroup.add(lampHousing);
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), lampMat);
+        lamp.position.set(-0.1, FLOOR_Y + 2.63, fZ + 0.65); roomGroup.add(lamp);
         blockLamps.push(lampMat);
 
         // ========== WC & KAMAR MANDI DALAM (WAJIB ADA DI SETIAP KAMAR!) ==========
@@ -803,13 +805,52 @@
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, FLOOR_Y + ROOM_HEIGHT, 6), MAT.trimWhite);
       pipe.position.set(totalW / 2 + 0.25, (FLOOR_Y + ROOM_HEIGHT) / 2, ROOM_DEPTH / 2 + 0.1); grp.add(pipe);
 
+      // Parkiran motor khusus blok ini (sesuai jumlah kamar terbangun)
+      const parkingZLocal = (BLOCK_PARKING_Z_BY_ID[blockDef.id] ?? (blockDef.zCenter + 6.10)) - zC;
+      const parkingGroup = new THREE.Group();
+      parkingGroup.userData.npcCollisionIgnore = true;
+      const pLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 });
+      const pPadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+      const bayWidth = ROOM_WIDTH * roomCount;
+      const bayPad = new THREE.Mesh(new THREE.PlaneGeometry(bayWidth - 0.8, 1.85), pPadMat);
+      bayPad.rotation.x = -Math.PI / 2;
+      bayPad.position.set(0, 0.042, parkingZLocal);
+      bayPad.receiveShadow = true;
+      parkingGroup.add(bayPad);
+      for (let i = 0; i < roomCount; i++) {
+        const slotLocalX = (i - (roomCount - 1) / 2) * ROOM_WIDTH;
+        [-0.78, 0.78].forEach((ox) => {
+          const sideLine = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 1.55), pLineMat);
+          sideLine.rotation.x = -Math.PI / 2;
+          sideLine.position.set(slotLocalX + ox, 0.047, parkingZLocal);
+          parkingGroup.add(sideLine);
+        });
+        const stopBar = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.08), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 }));
+        stopBar.rotation.x = -Math.PI / 2;
+        stopBar.position.set(slotLocalX, 0.047, parkingZLocal - 0.74);
+        parkingGroup.add(stopBar);
+      }
+      grp.add(parkingGroup);
+
+      // Penerangan teras & area parkiran yang memadai untuk blok yang sudah dibangun
+      const blockLights = [];
+      const lightOffsets = roomCount > 2 ? [-totalW * 0.25, totalW * 0.25] : [0];
+      lightOffsets.forEach((lx) => {
+        const pt = new THREE.PointLight(0xffdfb0, 0, 22, 1.35);
+        pt.position.set(lx, FLOOR_Y + 2.85, ROOM_DEPTH / 2 + 1.55);
+        pt.visible = false;
+        grp.add(pt);
+        blockLights.push(pt);
+        blockAreaLights.push(pt);
+      });
+
       const hitBlock = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.8, 3.6, ROOM_DEPTH + 1.8), new THREE.MeshBasicMaterial({ visible: false }));
       hitBlock.position.set(-centerOffsetX, 1.8, 0.5);
       hitBlock.userData.blockId = blockDef.id;
       grp.add(hitBlock); grp.userData.hitMesh = hitBlock; blockClickables.push(hitBlock);
 
       scene.add(grp);
-      return { mesh: grp, rooms, roofMat, gutterMat, roofMesh: roof };
+      return { mesh: grp, rooms, roofMat, gutterMat, roofMesh: roof, blockLights };
     }
 
     function createBlockWithRemainingFoundation(blockDef, roomCount) {
@@ -820,24 +861,36 @@
       return built;
     }
 
+    function disposeBlockLights(block) {
+      if (!block?.blockLights?.length) return;
+      block.blockLights.forEach((pt) => {
+        const idx = blockAreaLights.indexOf(pt);
+        if (idx !== -1) blockAreaLights.splice(idx, 1);
+        pt.parent?.remove(pt);
+      });
+      block.blockLights = [];
+    }
+
     function initBlocks() {
       state.blocks = [];
       state.rooms = [];
       blockClickables.length = 0;
+      blockAreaLights.length = 0;
       BLOCK_DEFS.forEach((def) => {
         if (def.built) {
           const built = createCompletedBlock(def);
-          state.blocks.push({ ...def, roomCount: MAX_ROOMS_PER_BLOCK, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: built.mesh, roofMat: built.roofMat, gutterMat: built.gutterMat, roofMesh: built.roofMesh });
+          state.blocks.push({ ...def, roomCount: MAX_ROOMS_PER_BLOCK, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: built.mesh, roofMat: built.roofMat, gutterMat: built.gutterMat, roofMesh: built.roofMesh, blockLights: built.blockLights || [] });
           state.rooms.push(...built.rooms);
         } else {
           const fnd = createFoundationBlock(def);
-          state.blocks.push({ ...def, roomCount: 0, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: fnd, roofMat: null, gutterMat: null, roofMesh: null });
+          state.blocks.push({ ...def, roomCount: 0, buildRoomCount: 0, buildLeft: 0, buildSpeedMultiplier: 1, building: false, mesh: fnd, roofMat: null, gutterMat: null, roofMesh: null, blockLights: [] });
         }
       });
       state.blocks.forEach((block) => {
         block.trashCenter = null;
         block.trashCenterPoint = null;
         block.trashCenterPurchased = false;
+        block.trashCenterLevel = 1;
         block.trashCenterCount = 0;
         block.trashCenterFull = false;
         block.trashCenterNextFullDay = 0;
@@ -850,8 +903,10 @@
       if (block.trashCenter && block.trashCenterPoint) return false;
       if (block.trashCenter) scene.remove(block.trashCenter);
       block.trashCenterPurchased = true;
+      block.trashCenterLevel = getTrashCenterLevel(block);
+      const tcTier = getTrashCenterTier(block.trashCenterLevel);
       if (!Number(block.trashCenterNextFullDay)) {
-        block.trashCenterNextFullDay = Math.max(1, Number(state.day) || 1) + Math.floor(rand(3, 6));
+        block.trashCenterNextFullDay = Math.max(1, Number(state.day) || 1) + Math.floor(rand(tcTier.refillMinDays, tcTier.refillMaxDays));
       }
       const center = buildBlockTrashCenterMesh(block.id);
       center.userData.npcCollisionIgnore = true;
@@ -889,6 +944,34 @@
       }
       recordTransaction(-TRASH_CENTER_INSTALL_COST, `Upgrade Tambahan: Trash Center Blok ${block.id}`, 'expense', 'capex');
       installBlockTrashCenter(block);
+    }
+
+    function upgradeBlockTrashCenter(blockId) {
+      const block = state.blocks.find((item) => item.id === blockId);
+      if (!block || !block.trashCenterPurchased) return false;
+      const nextTier = getNextTrashCenterUpgrade(block);
+      if (!nextTier) {
+        showToast(`Trash Center Blok ${block.id} sudah kapasitas maksimal!`, 'info');
+        return false;
+      }
+      if (state.money < nextTier.cost) {
+        showToast(`Saldo kurang! Butuh Rp ${fmtRp(nextTier.cost)} untuk upgrade kapasitas Trash Center.`, 'danger');
+        return false;
+      }
+      recordTransaction(-nextTier.cost, `Upgrade Trash Center Blok ${block.id} (Lv ${nextTier.level} • ${nextTier.capacity} kantong)`, 'expense', 'capex');
+      block.trashCenterLevel = nextTier.level;
+      if ((Number(block.trashCenterCount) || 0) < nextTier.capacity) {
+        block.trashCenterFull = false;
+        block.trashCenterLastComplaintDay = 0;
+      }
+      block.trashCenterNextFullDay = Math.max(1, Number(state.day) || 1) + Math.floor(rand(nextTier.refillMinDays, nextTier.refillMaxDays));
+      updateBlockTrashCenter(block);
+      audio.build();
+      showToast(`🗑️ Trash Center Blok ${block.id} naik ke Lv ${nextTier.level} (${nextTier.label} • kapasitas ${nextTier.capacity} kantong)!`, 'success');
+      updateHUD();
+      renderPhoneIfOpen(true);
+      scheduleAutoSave();
+      return true;
     }
 
     function buildTrashCenterPath(room) {
@@ -1400,6 +1483,7 @@
       b.buildSpeedMultiplier = 1;
       const previousRooms = new Map(state.rooms.filter((room) => room.blockId === b.id).map((room) => [room.label, room]));
       state.rooms = state.rooms.filter((room) => room.blockId !== b.id);
+      disposeBlockLights(b);
       if (b.mesh) {
         if (b.mesh.userData?.hitMesh) {
           const hIdx = blockClickables.indexOf(b.mesh.userData.hitMesh);
@@ -1441,7 +1525,7 @@
         room.doorOpen = previous.doorOpen;
         room.doorPivot.rotation.y = previous.doorPivot.rotation.y;
       });
-      b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh;
+      b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh; b.blockLights = built.blockLights || [];
       cacheNpcEnvironmentCollisionBoxes();
       state.rooms.push(...built.rooms);
       audio.cash();

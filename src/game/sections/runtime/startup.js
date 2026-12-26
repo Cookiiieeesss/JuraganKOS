@@ -2,6 +2,30 @@
      * 19. INISIALISASI UTAMA SAAT HALAMAN SELESAI DIMUAT
      * ===================================================================== */
     async function init() {
+      const splashStartedAt = performance.now();
+      const splashEl = document.getElementById('splash-screen');
+      let splashDismissed = false;
+      let resolveSplash = null;
+      const splashPromise = new Promise((resolve) => { resolveSplash = resolve; });
+      const dismissSplash = () => {
+        if (splashDismissed) return;
+        splashDismissed = true;
+        if (splashEl) splashEl.classList.add('hidden-fade');
+        if (resolveSplash) resolveSplash();
+      };
+      if (splashEl) {
+        splashEl.addEventListener('click', dismissSplash, { once: true });
+      }
+      const splashMinMs = 2500;
+      const waitSplash = () => {
+        if (splashDismissed) return Promise.resolve();
+        const remaining = Math.max(0, splashMinMs - (performance.now() - splashStartedAt));
+        if (remaining <= 0) return Promise.resolve();
+        return Promise.race([
+          new Promise((resolve) => setTimeout(resolve, remaining)),
+          splashPromise
+        ]);
+      };
       let authenticated = false;
       try {
         buildEnvironment();
@@ -34,8 +58,10 @@
       } catch (err) {
         showFatalError(err?.message || err);
       } finally {
+        await waitSplash();
+        dismissSplash();
         const ls = document.getElementById('loading-screen');
-        if (ls) setTimeout(() => ls.classList.add('hidden-fade'), 320);
+        if (ls) setTimeout(() => ls.classList.add('hidden-fade'), 450);
 
         if (!authenticated || !state.account) {
           document.getElementById('auth-screen')?.classList.remove('hidden');

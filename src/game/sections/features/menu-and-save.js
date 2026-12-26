@@ -608,6 +608,7 @@
             buildLeft: b.building ? Math.max(0, b.buildLeft) : 0,
             buildSpeedMultiplier: b.building ? (b.buildSpeedMultiplier || 1) : 1,
             trashCenterPurchased: Boolean(b.trashCenterPurchased || b.trashCenter),
+            trashCenterLevel: getTrashCenterLevel(b),
             trashCenterCount: Math.max(0, Math.floor(Number(b.trashCenterCount) || 0)),
             trashCenterFull: Boolean(b.trashCenterFull),
             trashCenterNextFullDay: Math.max(0, Math.floor(Number(b.trashCenterNextFullDay) || 0)),
@@ -1039,6 +1040,7 @@
           save.blocks.forEach((sb) => {
             const b = state.blocks.find((x) => x.id === sb.id);
             if (!b) return;
+            b.trashCenterLevel = Math.max(1, Math.min(MAX_TRASH_CENTER_LEVEL, Math.floor(Number(sb.trashCenterLevel) || 1)));
             b.trashCenterCount = Math.max(0, Math.floor(Number(sb.trashCenterCount) || 0));
             b.trashCenterFull = Boolean(sb.trashCenterFull);
             b.trashCenterNextFullDay = Math.max(0, Math.floor(Number(sb.trashCenterNextFullDay) || 0));
@@ -1062,6 +1064,7 @@
               b.built = roomCount === MAX_ROOMS_PER_BLOCK;
               state.rooms.filter((room) => room.blockId === b.id).forEach((room) => clearRoomBankSeizure(room));
               state.rooms = state.rooms.filter((room) => room.blockId !== b.id);
+              disposeBlockLights(b);
               if (b.mesh) {
                 if (b.mesh.userData?.hitMesh) {
                   const hIdx = blockClickables.indexOf(b.mesh.userData.hitMesh);
@@ -1071,11 +1074,11 @@
               }
               if (roomCount > 0) {
                 const built = createBlockWithRemainingFoundation(b, roomCount);
-                b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh;
+                b.mesh = built.mesh; b.roofMat = built.roofMat; b.gutterMat = built.gutterMat; b.roofMesh = built.roofMesh; b.blockLights = built.blockLights || [];
                 state.rooms.push(...built.rooms);
               } else {
                 const foundation = createFoundationBlock(b);
-                b.mesh = foundation; b.roofMat = null; b.gutterMat = null; b.roofMesh = null;
+                b.mesh = foundation; b.roofMat = null; b.gutterMat = null; b.roofMesh = null; b.blockLights = [];
               }
             }
             const savedBuildRoomCount = Number(sb.buildRoomCount);
@@ -1289,16 +1292,22 @@
               ensurePrivateChat(npc);
               assignRandomTenantActivity(npc, rm);
 
-              if (sr.motoSlotIdx >= 0 && MOTO_SLOTS[sr.motoSlotIdx]) {
-                const slot = MOTO_SLOTS[sr.motoSlotIdx];
-                const moto = buildMotorcycleMesh(sr.motoColor || 0xdc2626);
-                moto.userData.colorHex = sr.motoColor || 0xdc2626;
-                moto.position.set(slot.x, 0.05, slot.z);
-                moto.rotation.y = Math.PI;
-                scene.add(moto);
-                rm.parkedMoto = moto;
-                rm.motoSlotIdx = sr.motoSlotIdx;
-                state.usedMotoSlots[sr.motoSlotIdx] = rm.label;
+              if (sr.motoSlotIdx >= 0) {
+                const roomSlotIdx = getRoomMotoSlotIndex(rm);
+                const resolvedSlotIdx = roomSlotIdx >= 0 && !state.usedMotoSlots[roomSlotIdx]
+                  ? roomSlotIdx
+                  : (MOTO_SLOTS[sr.motoSlotIdx] && !state.usedMotoSlots[sr.motoSlotIdx] ? sr.motoSlotIdx : -1);
+                if (resolvedSlotIdx >= 0) {
+                  const slot = MOTO_SLOTS[resolvedSlotIdx];
+                  const moto = buildMotorcycleMesh(sr.motoColor || 0xdc2626);
+                  moto.userData.colorHex = sr.motoColor || 0xdc2626;
+                  moto.position.set(slot.x, 0.05, slot.z);
+                  moto.rotation.y = Math.PI;
+                  scene.add(moto);
+                  rm.parkedMoto = moto;
+                  rm.motoSlotIdx = resolvedSlotIdx;
+                  state.usedMotoSlots[resolvedSlotIdx] = rm.label;
+                }
               }
             }
             if (sr.coTenant && rm.tenant && !sr.bankSeized) {

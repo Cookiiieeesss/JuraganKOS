@@ -5,9 +5,13 @@ import { loadGameSource } from './load-game-source.mjs';
 test('Trash Center supports random-day overflow, full indicator, and resident complaints', async () => {
   const { combined: source } = await loadGameSource();
   assert.match(source, /const TRASH_CENTER_FULL_CAPACITY = 6;/);
-  assert.match(source, /block\.trashCenterNextFullDay = Math\.max\(1, Number\(state\.day\) \|\| 1\) \+ Math\.floor\(rand\(3, 6\)\);/);
-  assert.match(source, /day >= block\.trashCenterNextFullDay \|\| Number\(block\.trashCenterCount\) >= TRASH_CENTER_FULL_CAPACITY/);
+  assert.match(source, /const TRASH_CENTER_UPGRADES = \[/);
+  assert.match(source, /block\.trashCenterNextFullDay = Math\.max\(1, Number\(state\.day\) \|\| 1\) \+ Math\.floor\(rand\(tcTier\.refillMinDays, tcTier\.refillMaxDays\)\);/);
+  assert.match(source, /day >= block\.trashCenterNextFullDay \|\| Number\(block\.trashCenterCount\) >= tcCap/);
   assert.match(source, /countCtx\.fillText\(isFull \? 'PENUH!' : `\$\{count\} KANTONG`/);
+  assert.match(source, /function upgradeBlockTrashCenter\(blockId\)/);
+  assert.match(source, /data-upgrade-trash-center=/);
+  assert.match(source, /trashCenterLevel: getTrashCenterLevel\(b\)/);
   assert.match(source, /function sendTrashFullComplaint\(block,/);
   assert.match(source, /Trash Center Blok \$\{block\.id\} sudah penuh/);
   assert.match(source, /block\?\.trashCenterFull \? 1\.5 : 0/);
@@ -65,4 +69,19 @@ test('full Trash Center shows clickable Full HUD badge that opens Pak Darto Wass
   assert.match(source, /function updateTrashCenterLabels\(minY, maxY, vw, vh\)/);
   assert.match(source, /updateTrashCenterLabels\(minY, maxY, vw, vh\);/);
   assert.match(source, /el\.textContent = '🗑️ Full';/);
+});
+
+test('billboard clears fence, blocks get own parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(source, /adGroup\.position\.set\(-8\.5, 0\.02, 8\.45\);/);
+  assert.match(source, /const BLOCK_PARKING_Z_BY_ID = \{ A: 6\.20, B: -5\.90, C: -18\.85, D: -5\.90, E: -18\.85 \};/);
+  assert.match(source, /function getRoomMotoSlotIndex\(rm\)/);
+  assert.match(source, /const blockAreaLights = \[\];/);
+  assert.match(source, /blockAreaLights\[i\]\.intensity = blockInt;/);
+  assert.match(source, /function tryRerouteNpcWithoutTeleport\(/);
+  assert.doesNotMatch(source, /position\.set\((tgt|target|nextTrashWaypoint|returnWaypoint|pile\.position)\./);
+  assert.doesNotMatch(source, /mover\.x = target\.x;\s*mover\.z = target\.z;/);
+  assert.match(html, /id="splash-screen"/);
+  assert.match(html, /src="\.\/assets\/ruang-studio-logo\.jpg"/);
+  assert.match(source, /dismissSplash\(\);/);
 });
