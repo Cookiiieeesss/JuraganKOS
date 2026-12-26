@@ -11,34 +11,95 @@
       const dpr = window.devicePixelRatio || 1;
       const compact = isCompactDevice();
       if (level === 'low') return 1;
-      if (level === 'med') return Math.min(dpr, compact ? 1.0 : 1.2);
-      if (level === 'high') return Math.min(dpr, compact ? 1.1 : 1.35);
-      return Math.min(dpr, compact ? 1.25 : 1.5);
+      if (level === 'med') return Math.min(dpr, compact ? 1.0 : 1.25);
+      if (level === 'high') return Math.min(dpr, compact ? 1.2 : 1.5);
+      return Math.min(dpr, compact ? 1.35 : 1.75);
+    };
+    const _adaptiveGfx = {
+      currentDpr: getTargetPixelRatio('ultra'),
+      avgDt: 1 / 60,
+      sampleTime: 0,
+      cooldown: 2.0,
+      warmupFrames: 45
     };
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(getTargetPixelRatio('ultra'));
+    renderer.setPixelRatio(_adaptiveGfx.currentDpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xc7dff2, 0.0036);
+
+    function buildProceduralPbrEnvironment() {
+      if (typeof THREE.PMREMGenerator !== 'function') return null;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader?.();
+      const envScene = new THREE.Scene();
+      const skyGeo = new THREE.SphereGeometry(20, 24, 16);
+      const skyEnvMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `
+          varying vec3 vPos;
+          void main(){
+            float h = clamp(vPos.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 ground = vec3(0.24, 0.27, 0.22);
+            vec3 horizon = vec3(0.86, 0.91, 0.98);
+            vec3 zenith = vec3(0.28, 0.56, 0.92);
+            vec3 col = vPos.y >= 0.0 ? mix(horizon, zenith, pow(vPos.y, 0.55)) : mix(horizon, ground, smoothstep(0.0, -0.55, vPos.y));
+            float sun = pow(max(dot(vPos, normalize(vec3(0.55, 0.72, 0.42))), 0.0), 18.0);
+            col += vec3(1.0, 0.94, 0.80) * sun * 1.45;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const envDome = new THREE.Mesh(skyGeo, skyEnvMat);
+      envScene.add(envDome);
+      const softboxGeo = new THREE.PlaneGeometry(8, 5);
+      const warmPanelMat = new THREE.MeshBasicMaterial({ color: 0xfff5e0, side: THREE.DoubleSide });
+      const coolPanelMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, side: THREE.DoubleSide });
+      const warmPanel = new THREE.Mesh(softboxGeo, warmPanelMat);
+      warmPanel.position.set(10, 9, 8); warmPanel.lookAt(0, 0, 0); envScene.add(warmPanel);
+      const coolPanel = new THREE.Mesh(softboxGeo, coolPanelMat);
+      coolPanel.position.set(-11, 7, -6); coolPanel.lookAt(0, 0, 0); envScene.add(coolPanel);
+      const envRT = pmrem.fromScene(envScene, 0.035);
+      skyGeo.dispose(); skyEnvMat.dispose();
+      softboxGeo.dispose(); warmPanelMat.dispose(); coolPanelMat.dispose();
+      pmrem.dispose();
+      return envRT;
+    }
+    let _pbrEnvRT = null;
+    try {
+      _pbrEnvRT = buildProceduralPbrEnvironment();
+      if (_pbrEnvRT?.texture) {
+        scene.environment = _pbrEnvRT.texture;
+        scene.environmentIntensity = 0.72;
+      }
+    } catch (envErr) {
+      console.warn('PBR environment map dilewati:', envErr?.message || envErr);
+    }
+
     canvas?.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
     }, false);
     canvas?.addEventListener('webglcontextrestored', () => {
+      try {
+        _pbrEnvRT?.dispose?.();
+        _pbrEnvRT = buildProceduralPbrEnvironment();
+        if (_pbrEnvRT?.texture) scene.environment = _pbrEnvRT.texture;
+      } catch (_) {}
       renderer.shadowMap.needsUpdate = true;
       if (typeof updateLighting === 'function') updateLighting(state.lightingTime, 0);
       if (typeof ensureAnimationLoopRunning === 'function' && state.hasSessionStarted && !state.menuOpen) {
         ensureAnimationLoopRunning({ resetTime: true });
       }
     }, false);
-
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xc7dff2, 0.0042);
 
     const camera = new THREE.PerspectiveCamera(44, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 480);
     const getResponsiveCamOffset = () => {
@@ -142,6 +203,8 @@
         controls.maxDistance = pinned;
       }
       const targetPixelRatio = getTargetPixelRatio(state.settings?.graphicsQuality || 'ultra');
+      _adaptiveGfx.currentDpr = targetPixelRatio;
+      _adaptiveGfx.cooldown = 3.0;
       if (Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001) {
         renderer.setPixelRatio(targetPixelRatio);
       }
@@ -167,6 +230,7 @@
     sunLight.shadow.camera.bottom = -52;
     sunLight.shadow.bias = -0.0003;
     sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.radius = 2.6;
     scene.add(sunLight);
 
     const KAMPUNG_ROAD_W = 4.0;
@@ -186,7 +250,7 @@
      * ===================================================================== */
     setStatus('Membuat Tekstur PBR Ultra High Graphic & Shader GLSL...', 36);
     const ULTRA_TEX_LIST = [];
-    const MAX_TEX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
+    const MAX_TEX_ANISO = Math.min(isCompactDevice() ? 8 : 16, renderer.capabilities.getMaxAnisotropy?.() || 4);
 
     function makeRng(seed = 1) {
       let s = (seed >>> 0) || 1;
@@ -810,7 +874,7 @@
       g.fillStyle = 'rgba(254,243,199,0.55)'; g.fillRect(278, 200, 26, 132); g.fillRect(392, 200, 26, 132);
       g.fillStyle = '#cbd5e1'; g.fillRect(260, 342, 176, 12);
     }, 1, 1, true);
-    const texLiteFacadeEmissive = makeCanvasTex(256, 256, (g, w, h) => {
+    const texLiteFacadeEmissive = makeCanvasTex(512, 512, (g, w, h) => {
       g.fillStyle = '#000000'; g.fillRect(0, 0, w, h);
       const sx = w / 512, sy = h / 512;
       // Jendela menyala hangat terang saat malam
@@ -827,37 +891,37 @@
     }, 1, 1, true);
 
     const MAT = {
-      wall: new THREE.MeshStandardMaterial({ map: texWallMap, bumpMap: texWallBump, bumpScale: 0.028, roughnessMap: texWallRough, roughness: 1.0, metalness: 0.02 }),
-      wallInner: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, bumpMap: texWallBump, bumpScale: 0.015, roughness: 0.88 }),
-      accent: new THREE.MeshStandardMaterial({ map: texAccent, bumpMap: texAccentBump, bumpScale: 0.032, roughness: 0.72, metalness: 0.10 }),
-      trimWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.62, metalness: 0.04 }),
-      tile: new THREE.MeshStandardMaterial({ map: texTile, bumpMap: texTileBump, bumpScale: 0.022, roughnessMap: texTileRough, roughness: 1.0, metalness: 0.06 }),
-      bathFloor: new THREE.MeshStandardMaterial({ map: texBathFloor, bumpMap: texBathFloorBump, bumpScale: 0.028, roughness: 0.48, metalness: 0.06 }),
-      bathWall: new THREE.MeshStandardMaterial({ map: texBathWall, bumpMap: texBathWallBump, bumpScale: 0.022, roughness: 0.22, metalness: 0.08 }),
-      roof: new THREE.MeshStandardMaterial({ map: texRoof, bumpMap: texRoofBump, bumpScale: 0.085, roughness: 0.58, metalness: 0.05 }),
-      wood: new THREE.MeshStandardMaterial({ map: texWood, bumpMap: texWoodBump, bumpScale: 0.028, roughness: 0.50, metalness: 0.06 }),
-      woodDark: new THREE.MeshStandardMaterial({ color: 0x3b2314, bumpMap: texWoodBump, bumpScale: 0.02, roughness: 0.48, metalness: 0.05 }),
-      brass: new THREE.MeshStandardMaterial({ color: 0xd4a24c, roughness: 0.24, metalness: 0.90 }),
-      conblock: new THREE.MeshStandardMaterial({ map: texConblock, bumpMap: texConblockBump, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 }),
-      kampungRoad: new THREE.MeshStandardMaterial({ map: texKampungRoad, bumpMap: texKampungRoadBump, bumpScale: 0.035, roughness: 0.86, metalness: 0.04 }),
-      kampungBase: new THREE.MeshStandardMaterial({ map: texKampungBase, bumpMap: texConcreteBump, bumpScale: 0.025, roughness: 0.92, metalness: 0.02 }),
-      concrete: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.04, roughness: 0.88, metalness: 0.03 }),
-      stone: new THREE.MeshStandardMaterial({ map: texStone, bumpMap: texStoneBump, bumpScale: 0.06, roughness: 0.90, metalness: 0.02 }),
-      brick: new THREE.MeshStandardMaterial({ map: texBrick, bumpMap: texBrickBump, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 }),
-      hebel: new THREE.MeshStandardMaterial({ map: texHebel, bumpMap: texHebelBump, bumpScale: 0.042, roughness: 0.90, metalness: 0.02 }),
-      rebar: new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.58, metalness: 0.78 }),
-      tarp: new THREE.MeshStandardMaterial({ map: texTarp, roughness: 0.46, metalness: 0.08 }),
-      steel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.34, metalness: 0.82 }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.96 }),
-      copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.30, metalness: 0.88 }),
-      sidewalk: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.02, color: 0xc2c7ce, roughness: 0.86, metalness: 0.02 }),
-      kanstin: new THREE.MeshStandardMaterial({ map: texKanstin, bumpMap: texConcreteBump, bumpScale: 0.02, roughness: 0.80 }),
-      tactile: new THREE.MeshStandardMaterial({ color: 0xeab308, bumpMap: texConblockBump, bumpScale: 0.02, roughness: 0.55 }),
-      soil: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.065, roughness: 0.96 }),
-      bund: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.05, color: 0x8f7a55, roughness: 0.96 }),
-      thatch: new THREE.MeshStandardMaterial({ map: texThatch, bumpMap: texThatchBump, bumpScale: 0.05, roughness: 0.94 }),
-      bamboo: new THREE.MeshStandardMaterial({ color: 0xb59150, bumpMap: texWoodBump, bumpScale: 0.02, roughness: 0.64 }),
-      ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.14, metalness: 0.08 })
+      wall: new THREE.MeshStandardMaterial({ map: texWallMap, bumpMap: texWallBump, bumpScale: 0.032, roughnessMap: texWallRough, roughness: 1.0, metalness: 0.02, envMapIntensity: 0.55 }),
+      wallInner: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, bumpMap: texWallBump, bumpScale: 0.018, roughness: 0.88, envMapIntensity: 0.45 }),
+      accent: new THREE.MeshStandardMaterial({ map: texAccent, bumpMap: texAccentBump, bumpScale: 0.038, roughness: 0.64, metalness: 0.16, envMapIntensity: 1.05 }),
+      trimWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.52, metalness: 0.06, envMapIntensity: 0.85 }),
+      tile: new THREE.MeshStandardMaterial({ map: texTile, bumpMap: texTileBump, bumpScale: 0.026, roughnessMap: texTileRough, roughness: 1.0, metalness: 0.08, envMapIntensity: 1.12 }),
+      bathFloor: new THREE.MeshStandardMaterial({ map: texBathFloor, bumpMap: texBathFloorBump, bumpScale: 0.032, roughness: 0.42, metalness: 0.08, envMapIntensity: 1.1 }),
+      bathWall: new THREE.MeshStandardMaterial({ map: texBathWall, bumpMap: texBathWallBump, bumpScale: 0.026, roughness: 0.18, metalness: 0.10, envMapIntensity: 1.35 }),
+      roof: new THREE.MeshStandardMaterial({ map: texRoof, bumpMap: texRoofBump, bumpScale: 0.095, roughness: 0.52, metalness: 0.08, envMapIntensity: 0.92 }),
+      wood: new THREE.MeshStandardMaterial({ map: texWood, bumpMap: texWoodBump, bumpScale: 0.032, roughness: 0.46, metalness: 0.06, envMapIntensity: 0.88 }),
+      woodDark: new THREE.MeshStandardMaterial({ color: 0x3b2314, bumpMap: texWoodBump, bumpScale: 0.024, roughness: 0.44, metalness: 0.06, envMapIntensity: 0.82 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xd4a24c, roughness: 0.20, metalness: 0.92, envMapIntensity: 1.65 }),
+      conblock: new THREE.MeshStandardMaterial({ map: texConblock, bumpMap: texConblockBump, bumpScale: 0.062, roughness: 0.86, metalness: 0.03, envMapIntensity: 0.52 }),
+      kampungRoad: new THREE.MeshStandardMaterial({ map: texKampungRoad, bumpMap: texKampungRoadBump, bumpScale: 0.042, roughness: 0.82, metalness: 0.05, envMapIntensity: 0.58 }),
+      kampungBase: new THREE.MeshStandardMaterial({ map: texKampungBase, bumpMap: texConcreteBump, bumpScale: 0.028, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 }),
+      concrete: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.046, roughness: 0.86, metalness: 0.03, envMapIntensity: 0.52 }),
+      stone: new THREE.MeshStandardMaterial({ map: texStone, bumpMap: texStoneBump, bumpScale: 0.068, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.58 }),
+      brick: new THREE.MeshStandardMaterial({ map: texBrick, bumpMap: texBrickBump, bumpScale: 0.062, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.48 }),
+      hebel: new THREE.MeshStandardMaterial({ map: texHebel, bumpMap: texHebelBump, bumpScale: 0.048, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.45 }),
+      rebar: new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.52, metalness: 0.82, envMapIntensity: 1.15 }),
+      tarp: new THREE.MeshStandardMaterial({ map: texTarp, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.78 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.28, metalness: 0.86, envMapIntensity: 1.55 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.11, metalness: 0.98, envMapIntensity: 1.85 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.26, metalness: 0.90, envMapIntensity: 1.60 }),
+      sidewalk: new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcreteBump, bumpScale: 0.024, color: 0xc2c7ce, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.55 }),
+      kanstin: new THREE.MeshStandardMaterial({ map: texKanstin, bumpMap: texConcreteBump, bumpScale: 0.022, roughness: 0.78, envMapIntensity: 0.58 }),
+      tactile: new THREE.MeshStandardMaterial({ color: 0xeab308, bumpMap: texConblockBump, bumpScale: 0.024, roughness: 0.50, envMapIntensity: 0.75 }),
+      soil: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.072, roughness: 0.96, envMapIntensity: 0.35 }),
+      bund: new THREE.MeshStandardMaterial({ map: texSoil, bumpMap: texSoilBump, bumpScale: 0.056, color: 0x8f7a55, roughness: 0.96, envMapIntensity: 0.35 }),
+      thatch: new THREE.MeshStandardMaterial({ map: texThatch, bumpMap: texThatchBump, bumpScale: 0.055, roughness: 0.94, envMapIntensity: 0.38 }),
+      bamboo: new THREE.MeshStandardMaterial({ color: 0xb59150, bumpMap: texWoodBump, bumpScale: 0.022, roughness: 0.60, envMapIntensity: 0.65 }),
+      ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.10, metalness: 0.10, envMapIntensity: 1.45 })
     };
 
     // Custom GLSL: Langit dinamis + awan + bintang
@@ -957,6 +1021,8 @@
           float edgeR = step(0.945, vUv.y) * (1.0 - step(0.97, vUv.y));
           float centerBand = step(0.486, vUv.y) * (1.0 - step(0.514, vUv.y));
           float dash = step(0.35, fract(vUv.x * 38.0));
+          float sheen = (1.0 - abs(vUv.y - 0.5) * 1.45) * (0.045 + micro * 1.4);
+          col += mix(vec3(0.06, 0.075, 0.095), vec3(0.025, 0.045, 0.08), uNight) * max(0.0, sheen);
           col = mix(col, vec3(0.88, 0.90, 0.94), max(edgeL, edgeR) * 0.85);
           col = mix(col, vec3(0.96, 0.78, 0.16), centerBand * dash * 0.92);
           col *= mix(1.0, 0.48, uNight);
@@ -986,8 +1052,9 @@
           float w = wave(vUv) * 0.5 + 0.5;
           vec3 deepWater = vec3(0.08, 0.24, 0.28);
           vec3 baseCol = mix(deepWater, uSkyColor * 0.78, 0.34 + w * 0.18);
-          float spec = pow(w, 6.0) * 0.22 * (1.0 - uNight * 0.7);
-          vec3 col = (baseCol + vec3(spec)) * mix(1.0, 0.42, uNight);
+          float spec = pow(w, 7.0) * 0.34 * (1.0 - uNight * 0.65);
+          float shimmer = pow(max(0.0, sin(vUv.x * 42.0 + uTime * 2.3) * cos(vUv.y * 28.0 - uTime * 1.7)), 6.0) * 0.14 * (1.0 - uNight * 0.7);
+          vec3 col = (baseCol + vec3(spec + shimmer)) * mix(1.0, 0.42, uNight);
           gl_FragColor = vec4(col, 1.0);
         }
       `
@@ -1125,12 +1192,13 @@
     function makeWindowGlassMat() {
       return new THREE.MeshStandardMaterial({
         color: 0xa5d8ff,
-        roughness: 0.08,
-        metalness: 0.15,
+        roughness: 0.06,
+        metalness: 0.25,
+        envMapIntensity: 1.65,
         emissive: 0xffe4b5,
         emissiveIntensity: 0.0,
         transparent: true,
-        opacity: 0.20,
+        opacity: 0.22,
         depthWrite: false,
         side: THREE.DoubleSide
       });
@@ -1139,11 +1207,12 @@
     function makeKampungWindowMat() {
       return new THREE.MeshStandardMaterial({
         color: 0x3b6990,
-        roughness: 0.12,
-        metalness: 0.75,
+        roughness: 0.09,
+        metalness: 0.82,
+        envMapIntensity: 1.75,
         emissive: 0xffd27d,
         emissiveIntensity: 0.0,
         transparent: true,
-        opacity: 0.75
+        opacity: 0.78
       });
     }

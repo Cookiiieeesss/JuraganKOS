@@ -90,4 +90,9 @@ test('rendering and HUD updates include performance optimizations', async () => 
   assert.ok(source.includes('let _hudLabelMinY = 0;'));
   assert.ok(source.includes('item.el.dataset.lastX !== sxStr || item.el.dataset.lastY !== syStr'));
   assert.ok(source.includes('const activeStreetLightSpots = new Set([-16, -2, 34]);'));
+  assert.ok(source.includes('function buildProceduralPbrEnvironment()'));
+  assert.ok(source.includes('scene.environment = _pbrEnvRT.texture;'));
+  assert.ok(source.includes('sunLight.shadow.radius = 2.6;'));
+  assert.ok(source.includes('const _adaptiveGfx = {'));
+  assert.ok(source.includes('scene.environmentIntensity = Math.max(0.24'));
 });

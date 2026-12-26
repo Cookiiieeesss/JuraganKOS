@@ -328,11 +328,13 @@
     function applyGraphicsQuality(q) {
       const level = q || state.settings.graphicsQuality || 'ultra';
       const maxTextureSize = renderer.capabilities?.maxTextureSize || 2048;
-      const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() || 4);
+      const maxAniso = Math.min(isCompactDevice() ? 8 : 16, renderer.capabilities?.getMaxAnisotropy?.() || 4);
       const targetShadowSize = (level === 'low' || level === 'med' || isCompactDevice())
         ? 1024
         : Math.min(maxTextureSize, 2048);
       const targetPixelRatio = getTargetPixelRatio(level);
+      _adaptiveGfx.currentDpr = targetPixelRatio;
+      _adaptiveGfx.cooldown = 3.0;
       const pixelRatioChanged = Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001;
       if (pixelRatioChanged) renderer.setPixelRatio(targetPixelRatio);
       if (sunLight.shadow.mapSize.x !== targetShadowSize || sunLight.shadow.mapSize.y !== targetShadowSize) {

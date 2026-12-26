@@ -530,6 +530,34 @@
 
         controls.update();
         updateRainVisual(realDt);
+        // Adaptive FPS Governor: pertahankan ketajaman Ultra High selama FPS lancar,
+        // lalu turunkan resolusi bertahap secara halus bila perangkat mulai berat agar motion bebas patah.
+        if (!state.menuOpen && !document.hidden) {
+          if (_adaptiveGfx.warmupFrames > 0) {
+            _adaptiveGfx.warmupFrames -= 1;
+          } else {
+            _adaptiveGfx.avgDt += (realDt - _adaptiveGfx.avgDt) * 0.08;
+            _adaptiveGfx.sampleTime += realDt;
+            if (_adaptiveGfx.cooldown > 0) _adaptiveGfx.cooldown -= realDt;
+            if (_adaptiveGfx.cooldown <= 0 && _adaptiveGfx.sampleTime >= 2.2) {
+              const maxDpr = getTargetPixelRatio(state.settings?.graphicsQuality || 'ultra');
+              const minDpr = isCompactDevice() ? 0.85 : 1.0;
+              let nextDpr = _adaptiveGfx.currentDpr;
+              if (_adaptiveGfx.avgDt > 0.0265 && nextDpr > minDpr + 0.02) {
+                nextDpr = Math.max(minDpr, Math.round((nextDpr - 0.15) * 100) / 100);
+              } else if (_adaptiveGfx.avgDt < 0.0185 && nextDpr < maxDpr - 0.02) {
+                nextDpr = Math.min(maxDpr, Math.round((nextDpr + 0.1) * 100) / 100);
+              }
+              if (Math.abs(nextDpr - _adaptiveGfx.currentDpr) >= 0.08) {
+                _adaptiveGfx.currentDpr = nextDpr;
+                renderer.setPixelRatio(nextDpr);
+                renderer.setSize(window.innerWidth, window.innerHeight, false);
+                _adaptiveGfx.cooldown = 3.2;
+              }
+              _adaptiveGfx.sampleTime = 0;
+            }
+          }
+        }
         shadowTimer += realDt;
         const shadowInterval = isCompactDevice() ? 0.22 : 0.14;
         if (shadowTimer >= shadowInterval) {

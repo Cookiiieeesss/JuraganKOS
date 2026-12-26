@@ -12,14 +12,14 @@
       return t;
     })();
     const _vehSharedMat = {
-      glass: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 }),
-      tire: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 }),
-      rim: new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.88 }),
-      bumper: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 }),
-      amber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.3 }),
-      taillight: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.35 }),
-      plate: new THREE.MeshStandardMaterial({ map: _vehiclePlateTex, roughness: 0.45 }),
-      cargo: new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.95 })
+      glass: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.07, metalness: 0.90, envMapIntensity: 1.85 }),
+      tire: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92, envMapIntensity: 0.35 }),
+      rim: new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.18, metalness: 0.94, envMapIntensity: 1.75 }),
+      bumper: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.46, metalness: 0.42, envMapIntensity: 1.05 }),
+      amber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.28, roughness: 0.25, envMapIntensity: 1.1 }),
+      taillight: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.38 }),
+      plate: new THREE.MeshStandardMaterial({ map: _vehiclePlateTex, roughness: 0.40, envMapIntensity: 0.72 }),
+      cargo: new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.95, envMapIntensity: 0.35 })
     };
     const _vehSharedGeo = {
       tireCar: new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14),
@@ -53,7 +53,7 @@
 
     function buildCarMesh(colorHex = 0x1e3a8a, variant = 'mpv') {
       const g = new THREE.Group();
-      const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.25, metalness: 0.58 });
+      const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.20, metalness: 0.68, envMapIntensity: 1.55 });
       const len = variant === 'hatch' ? 3.6 : 4.25;
       const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.62, 1.72), bMat); body.position.y = 0.60; body.castShadow = true; g.add(body);
       const cabLen = variant === 'pickup' ? 1.65 : variant === 'sedan' ? 2.1 : 2.65;
@@ -117,7 +117,7 @@
       const g = new THREE.Group();
       g.userData.colorHex = colorHex;
       g.userData.npcCollisionIgnore = true;
-      const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.45 });
+      const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.26, metalness: 0.55, envMapIntensity: 1.45 });
       const body = new THREE.Mesh(_vehSharedGeo.motoBody, bMat); body.position.set(0, 0.62, -0.05); body.castShadow = true; g.add(body);
       const deck = new THREE.Mesh(_vehSharedGeo.motoFloor, _vehSharedMat.bumper); deck.position.set(0, 0.42, 0.24); g.add(deck);
       const seat = new THREE.Mesh(_vehSharedGeo.motoSeat, _vehSharedMat.tire); seat.position.set(0, 0.82, -0.18); g.add(seat);
@@ -1124,6 +1124,9 @@
       hemiLight.groundColor.copy(_curLight.hemiGround);
       hemiLight.intensity = _curLight.hemi;
       renderer.toneMappingExposure = _curLight.exposure;
+      if (scene.environment && 'environmentIntensity' in scene) {
+        scene.environmentIntensity = Math.max(0.24, Math.min(0.85, 0.78 - _curLight.night * 0.44 - rainBlend * 0.16));
+      }
       if (scene.fog) scene.fog.color.copy(_curLight.horizon);
 
       const lampGlow = _curLight.night * 1.85;
