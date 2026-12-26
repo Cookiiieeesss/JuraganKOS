@@ -468,3 +468,26 @@ test('resident card navigation pills/swipe, arrears count display, security-post
   assert.ok(source.includes('_vehiclePlateTex'));
   assert.ok(source.includes('const rainGutter ='));
 });
+
+test('level-up reward HUD requires manual claim and action ticker aligns to HUD inner bounds and min row height', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(html, /id="level-up-modal"/);
+  assert.match(html, /id="level-up-copy"/);
+  assert.match(html, /id="level-up-reward"/);
+  assert.match(html, /id="level-up-claim-btn"[^>]*>Klaim Hadiah Naik Level</);
+  assert.ok(source.includes('function syncLevelUpRewardHud()'));
+  assert.ok(source.includes('function claimLevelUpReward()'));
+  assert.ok(source.includes('Selamat Anda naik level ${currentLevel}, silahkan klaim hadiah dibawah ini'));
+  assert.ok(source.includes("document.getElementById('level-up-claim-btn')?.addEventListener('click', () => claimLevelUpReward());"));
+  assert.ok(source.includes('syncLevelUpRewardHud();'));
+  assert.ok(source.includes('const leftBound = topRect.left + (topEl.clientLeft || 0);'));
+  assert.ok(source.includes('const rightBound = topRect.right - (topEl.clientLeft || 0);'));
+  assert.ok(source.includes('tickerEl.style.height = rowHeight > 0 ? `${Math.max(28, Math.ceil(rowHeight))}px` : \'\';'));
+  const claimSingleFn = source.match(/function claimDailyMission\([\s\S]*?\n    \}/)?.[0] || '';
+  const claimAllFn = source.match(/function claimAllDailyMissions\([\s\S]*?\n    \}/)?.[0] || '';
+  assert.ok(claimSingleFn.length > 0 && claimAllFn.length > 0);
+  assert.doesNotMatch(claimSingleFn, /recordTransaction\(levelReward/);
+  assert.doesNotMatch(claimAllFn, /recordTransaction\(levelReward/);
+  assert.doesNotMatch(claimSingleFn, /state\.progression\.rewardedLevel = currentLevel/);
+  assert.doesNotMatch(claimAllFn, /state\.progression\.rewardedLevel = currentLevel/);
+});

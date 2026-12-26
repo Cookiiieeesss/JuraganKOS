@@ -186,6 +186,7 @@
       document.getElementById('rent-collect-btn')?.addEventListener('click', collectPendingRent);
       document.getElementById('hud-collect-all-rent')?.addEventListener('click', () => collectPendingRent());
       document.getElementById('hud-claim-all-missions')?.addEventListener('click', () => claimAllDailyMissions());
+      document.getElementById('level-up-claim-btn')?.addEventListener('click', () => claimLevelUpReward());
       document.getElementById('preman-pay-btn')?.addEventListener('click', () => resolvePremanDemand(true));
       document.getElementById('preman-refuse-btn')?.addEventListener('click', () => resolvePremanDemand(false));
       document.getElementById('late-rent-keep-btn')?.addEventListener('click', () => resolveLateRentDecision(true));

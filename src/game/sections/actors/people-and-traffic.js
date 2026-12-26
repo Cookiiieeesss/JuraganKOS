@@ -2044,6 +2044,56 @@
       return true;
     }
 
+    function syncLevelUpRewardHud() {
+      const modal = document.getElementById('level-up-modal');
+      if (!modal) return false;
+      const currentLevel = getPlayerLevel(state.progression.xp);
+      const previousLevel = Math.max(1, Number(state.progression.rewardedLevel) || currentLevel);
+      if (state.menuOpen || !state.hasSessionStarted || currentLevel <= previousLevel) {
+        modal.classList.add('hidden');
+        return false;
+      }
+      const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
+      const titleEl = document.getElementById('level-up-title');
+      const copyEl = document.getElementById('level-up-copy');
+      const subEl = document.getElementById('level-up-sub');
+      const rewardEl = document.getElementById('level-up-reward');
+      const unlockedSlots = getUnlockedBusinessSlots(currentLevel);
+      if (titleEl) titleEl.textContent = `Naik Level ${currentLevel}!`;
+      if (copyEl) copyEl.textContent = `Selamat Anda naik level ${currentLevel}, silahkan klaim hadiah dibawah ini`;
+      if (subEl) {
+        const rangeLabel = previousLevel + 1 === currentLevel
+          ? `Hadiah level ${currentLevel}`
+          : `Akumulasi hadiah level ${previousLevel + 1}–${currentLevel}`;
+        subEl.textContent = `${rangeLabel} • Slot usaha terbuka: ${unlockedSlots}`;
+      }
+      if (rewardEl) rewardEl.textContent = `Rp ${fmtRp(levelReward)}`;
+      modal.classList.remove('hidden');
+      return true;
+    }
+
+    function claimLevelUpReward() {
+      const currentLevel = getPlayerLevel(state.progression.xp);
+      const previousLevel = Math.max(1, Number(state.progression.rewardedLevel) || currentLevel);
+      if (currentLevel <= previousLevel) {
+        document.getElementById('level-up-modal')?.classList.add('hidden');
+        return false;
+      }
+      const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
+      state.progression.rewardedLevel = currentLevel;
+      const desc = previousLevel + 1 === currentLevel
+        ? `Hadiah naik level ${currentLevel}`
+        : `Hadiah naik level ${previousLevel + 1}-${currentLevel}`;
+      if (levelReward > 0) recordTransaction(levelReward, desc, 'income', 'mission');
+      if (state.settings.audioOn) audio.cash();
+      document.getElementById('level-up-modal')?.classList.add('hidden');
+      showToast(`Hadiah naik level ${currentLevel} sebesar Rp ${fmtRp(levelReward)} berhasil diklaim.`, 'success');
+      scheduleAutoSave();
+      updateHUD();
+      if (state.missionHudOpen) renderMissionHud();
+      return true;
+    }
+
     function claimDailyMission(missionId) {
       const target = state.progression.missions.find((item) => item.id === missionId);
       if (!target?.completed || target.claimed) return;
@@ -2053,10 +2103,8 @@
       recordTransaction(target.reward, `Hadiah misi: ${target.title}`, 'income', 'mission');
       const currentLevel = getPlayerLevel(state.progression.xp);
       if (currentLevel > previousLevel) {
-        const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
-        state.progression.rewardedLevel = currentLevel;
-        if (levelReward > 0) recordTransaction(levelReward, `Hadiah naik level ${previousLevel + 1}-${currentLevel}`, 'income', 'mission');
-        showToast(`Level naik ke ${currentLevel}! Hadiah level Rp ${fmtRp(levelReward)} (naik 30% tiap level).`, 'success');
+        showToast(`Selamat Anda naik level ${currentLevel}! Silahkan klaim hadiah naik level.`, 'success');
+        syncLevelUpRewardHud();
       } else {
         state.progression.rewardedLevel = Math.max(previousLevel, currentLevel);
         showToast(`Hadiah Rp ${fmtRp(target.reward)} dan ${target.xpReward} XP berhasil diklaim.`, 'success');
@@ -2083,10 +2131,8 @@
       }
       const currentLevel = getPlayerLevel(state.progression.xp);
       if (currentLevel > previousLevel) {
-        const levelReward = calculateLevelUpRewardTotal(previousLevel, currentLevel);
-        state.progression.rewardedLevel = currentLevel;
-        if (levelReward > 0) recordTransaction(levelReward, `Hadiah naik level ${previousLevel + 1}-${currentLevel}`, 'income', 'mission');
-        showToast(`Berhasil klaim ${claimable.length} misi (Rp ${fmtRp(totalReward)}, +${totalXp} XP). Level naik ke ${currentLevel}! Hadiah level Rp ${fmtRp(levelReward)}.`, 'success');
+        showToast(`Berhasil klaim ${claimable.length} misi (Rp ${fmtRp(totalReward)}, +${totalXp} XP). Selamat Anda naik level ${currentLevel}! Silahkan klaim hadiah naik level.`, 'success');
+        syncLevelUpRewardHud();
       } else {
         state.progression.rewardedLevel = Math.max(previousLevel, currentLevel);
         showToast(`Berhasil klaim ${claimable.length} misi: Rp ${fmtRp(totalReward)} dan +${totalXp} XP.`, 'success');

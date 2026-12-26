@@ -50,8 +50,8 @@
         if (hudTopVisible && debtRect && debtRect.height > 0 && topRect) {
           const rowViewportTop = Math.ceil(debtRect.bottom + 6);
           const rowGap = window.innerWidth <= 640 ? 6 : 8;
-          const leftBound = topRect.left;
-          const rightBound = topRect.right;
+          const leftBound = topRect.left + (topEl.clientLeft || 0);
+          const rightBound = topRect.right - (topEl.clientLeft || 0);
           const occupied = [];
           if (collectRect && collectRect.width > 0) occupied.push([collectRect.left, collectRect.right]);
           if (claimRect && claimRect.width > 0) occupied.push([claimRect.left, claimRect.right]);
@@ -86,7 +86,7 @@
           tickerEl.style.left = `${Math.round(bestStart)}px`;
           tickerEl.style.right = 'auto';
           tickerEl.style.width = `${finalWidth}px`;
-          tickerEl.style.height = rowHeight > 0 ? `${Math.ceil(rowHeight)}px` : '';
+          tickerEl.style.height = rowHeight > 0 ? `${Math.max(28, Math.ceil(rowHeight))}px` : '';
           tickerEl.classList.toggle('ticker-compact', finalWidth < 220);
         } else {
           const fallbackTop = hudTopVisible && topRect ? Math.ceil(topRect.bottom + 8) : 76;

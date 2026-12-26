@@ -1955,6 +1955,7 @@
       if (state.phoneOpen) togglePhone(false);
       state.menuOpen = true;
       releaseGameScreenWakeLock();
+      document.getElementById('level-up-modal')?.classList.add('hidden');
       showGameHUD(false);
       refreshMenuSaveUI();
       document.getElementById('main-menu')?.classList.remove('hidden-fade');
@@ -1979,6 +1980,7 @@
       updateBadge();
       maybeShowDailyCheckIn();
       maybeApplyInitialGameView();
+      syncLevelUpRewardHud();
       if (state.randomEvents?.preman?.status === 'offered') {
         if (!state.npcs.some((npc) => npc.isPreman && npc.premanMode === 'demand')) {
           spawnPremanCrew({
