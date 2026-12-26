@@ -155,6 +155,23 @@ test('offline save anchors preserve the hidden start time and selected game spee
   assert.ok(source.includes('localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot))'));
 });
 
+test('returning from mobile screen-off or background resumes NPC movement and guards stalled loops', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('function ensureAnimationLoopRunning('));
+  assert.ok(source.includes('function handleAppEnterBackground('));
+  assert.ok(source.includes('function handleAppReturnForeground('));
+  assert.ok(source.includes('function resetNpcStuckTimersAfterResume('));
+  assert.ok(source.includes('function isBlockingTimePauseModalOpen('));
+  assert.ok(source.includes("window.addEventListener('pageshow'"));
+  assert.ok(source.includes("window.addEventListener('pagehide'"));
+  assert.ok(source.includes("document.addEventListener('resume'"));
+  assert.ok(source.includes("document.addEventListener('freeze'"));
+  assert.ok(source.includes("canvas?.addEventListener('webglcontextlost'"));
+  assert.ok(source.includes("canvas?.addEventListener('webglcontextrestored'"));
+  assert.match(source, /catch \(err\) \{\s*console\.error\('Gagal menyinkronkan waktu offline saat kembali ke game\.'/);
+  assert.match(source, /const rawDeltaSec = \(frameNow - lastTime\) \/ 1000;/);
+});
+
 test('save API preserves a valid offline anchor while updating the server save timestamp', async () => {
   const saveApi = await readFile(new URL('../api/save.js', import.meta.url), 'utf8');
   assert.ok(saveApi.includes("const offlineSinceMs = Date.parse(save.offlineSince || '')"));

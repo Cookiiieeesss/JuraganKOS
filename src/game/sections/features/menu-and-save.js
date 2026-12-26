@@ -154,10 +154,8 @@
       state.account = {
         id: player.id,
         name: player.name || (player.provider === 'google' ? 'Akun Google' : 'Guest'),
-        provider: player.provider,
-        supporterBillboardEligible: player.supporterBillboardEligible === true
+        provider: player.provider
       };
-      syncSupporterBillboard();
       state.clientIp = state.account.id;
       state.saveSource = 'database';
       state.cachedSaveData = player.save || null;
@@ -854,35 +852,109 @@
     let hiddenClockSpeed = 10;
     let menuPauseStartedAt = 0;
     let menuPauseSpeed = 10;
+    let handlingForegroundResume = false;
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        if (state.hasSessionStarted && !state.menuOpen && state.timeSpeed > 0 && !hiddenClockStartedAt) {
-          hiddenClockStartedAt = Date.now();
-          hiddenClockSpeed = state.timeSpeed;
-          state.timeSpeed = 0;
-          const offlineSnapshot = buildSaveData();
-          state.cachedSaveData = offlineSnapshot;
-          state.lastSavedAt = offlineSnapshot.savedAt;
-          state.cachedSaveNeedsSync = true;
-          try { localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot)); }
-          catch (err) { console.warn('Cadangan save lokal tidak dapat ditulis saat game ditinggalkan.', err); }
-          saveGameNow(false);
+    function isBlockingTimePauseModalOpen() {
+      const premanModal = document.getElementById('preman-demand-modal');
+      const premanOpen = Boolean(premanModal && !premanModal.classList.contains('hidden'))
+        || state.randomEvents?.preman?.status === 'offered';
+      return Boolean(
+        state.menuOpen
+        || state.pnlModalOpen
+        || state.rentModalOpen
+        || state.workModalOpen
+        || state.lateRentDecisionModalOpen
+        || premanOpen
+      );
+    }
+
+    function resetNpcStuckTimersAfterResume() {
+      const actors = [...(state.npcs || []), ...(state.villagers || [])];
+      for (let i = 0; i < actors.length; i++) {
+        const actor = actors[i];
+        if (!actor) continue;
+        actor.stuckTimer = 0;
+        actor.leavingStuckTime = 0;
+        actor.cleanupStuckTimer = 0;
+        actor.pathBlockedTime = 0;
+        actor.portalWaitTime = 0;
+        if (actor.lastPos && actor.mesh?.position) {
+          actor.lastPos.copy(actor.mesh.position);
         }
-        return;
       }
-      if (!hiddenClockStartedAt) return;
-      const startedAt = hiddenClockStartedAt;
-      const resumeSpeed = hiddenClockSpeed;
-      hiddenClockStartedAt = 0;
-      hiddenClockSpeed = 10;
-      advanceOfflineGameClock(startedAt, resumeSpeed);
-      if (state.hasSessionStarted && !state.menuOpen) {
-        setSpeed(resumeSpeed);
-        if (state.pendingMonthlyAdKey) openPnlModal(true);
+    }
+
+    function handleAppEnterBackground() {
+      if (state.hasSessionStarted && !state.menuOpen && state.timeSpeed > 0 && !hiddenClockStartedAt) {
+        hiddenClockStartedAt = Date.now();
+        hiddenClockSpeed = state.timeSpeed;
+        state.timeSpeed = 0;
+        const offlineSnapshot = buildSaveData();
+        state.cachedSaveData = offlineSnapshot;
+        state.lastSavedAt = offlineSnapshot.savedAt;
+        state.cachedSaveNeedsSync = true;
+        try { localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot)); }
+        catch (err) { console.warn('Cadangan save lokal tidak dapat ditulis saat game ditinggalkan.', err); }
         saveGameNow(false);
       }
+    }
+
+    function handleAppReturnForeground({ fromWatchdog = false, forceLoopRestart = false } = {}) {
+      if (handlingForegroundResume || document.hidden) return;
+      handlingForegroundResume = true;
+      let resumedFromHidden = false;
+      try {
+        if (hiddenClockStartedAt) {
+          resumedFromHidden = true;
+          const startedAt = hiddenClockStartedAt;
+          const resumeSpeed = hiddenClockSpeed > 0 ? hiddenClockSpeed : (state.settings.defaultSpeed || 10);
+          hiddenClockStartedAt = 0;
+          hiddenClockSpeed = 10;
+          try {
+            advanceOfflineGameClock(startedAt, resumeSpeed);
+          } catch (err) {
+            console.error('Gagal menyinkronkan waktu offline saat kembali ke game.', err);
+          }
+          if (state.hasSessionStarted && !state.menuOpen) {
+            if (state.pendingMonthlyAdKey) {
+              state.savedSpeedBeforePnl = resumeSpeed;
+              openPnlModal(true);
+            } else if (state.randomEvents?.preman?.status === 'offered') {
+              state.savedSpeedBeforePreman = resumeSpeed;
+              showPremanDemandModal();
+            } else if (!isBlockingTimePauseModalOpen()) {
+              setSpeed(resumeSpeed);
+            }
+          }
+        } else if (state.hasSessionStarted && !state.menuOpen && state.timeSpeed === 0 && !isBlockingTimePauseModalOpen()) {
+          setSpeed(state.settings.defaultSpeed || 10);
+        }
+
+        if (state.hasSessionStarted && !state.menuOpen) {
+          const loopStalled = Date.now() - lastFrameWallMs > 1000 || animationFrameId === null;
+          if (resumedFromHidden || fromWatchdog || forceLoopRestart || loopStalled) {
+            resetNpcStuckTimersAfterResume();
+            renderer.shadowMap.needsUpdate = true;
+            ensureAnimationLoopRunning({ resetTime: true });
+          }
+          if (resumedFromHidden) saveGameNow(false);
+        }
+      } finally {
+        handlingForegroundResume = false;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) handleAppEnterBackground();
+      else handleAppReturnForeground({ forceLoopRestart: true });
     });
+    window.addEventListener('pagehide', () => handleAppEnterBackground());
+    window.addEventListener('pageshow', () => {
+      if (state.hasSessionStarted && !document.hidden) handleAppReturnForeground({ forceLoopRestart: true });
+    });
+    document.addEventListener('freeze', () => handleAppEnterBackground());
+    document.addEventListener('resume', () => handleAppReturnForeground({ forceLoopRestart: true }));
+    window.addEventListener('focus', () => handleAppReturnForeground());
 
     function applySaveData(save) {
       if (!save || typeof save !== 'object') return false;
@@ -1714,10 +1786,7 @@
         state.timeSpeed = resumeSpeed;
       }
       state.menuOpen = false;
-      if (animationFrameId === null) {
-        lastTime = performance.now();
-        animationFrameId = requestAnimationFrame(animate);
-      }
+      ensureAnimationLoopRunning({ resetTime: true });
       document.getElementById('main-menu')?.classList.add('hidden-fade');
       showGameHUD(true);
       if (state.settings.ambienceOn) ambience.start();

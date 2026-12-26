@@ -601,5 +601,4 @@
       ctx.fillStyle = '#e2e8f0'; ctx.font = '600 22px Inter, sans-serif';
       ctx.fillText('Kamar Nyaman • WC Dalam • Aman', 256, 90);
       if (kosSignTexture) kosSignTexture.needsUpdate = true;
-      updateSupporterBillboardArtwork();
     }

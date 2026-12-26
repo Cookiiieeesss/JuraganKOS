@@ -12,17 +12,46 @@
     let lastHouseholdActivityHour = -1;
 
     let animationFrameId = null;
+    let lastFrameWallMs = Date.now();
+    let loopWatchdogId = null;
+
+    function ensureAnimationLoopRunning({ resetTime = true } = {}) {
+      if (state.menuOpen) return;
+      if (resetTime) lastTime = performance.now();
+      lastFrameWallMs = Date.now();
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      animationFrameId = requestAnimationFrame(animate);
+    }
+
+    if (!loopWatchdogId && typeof setInterval === 'function') {
+      loopWatchdogId = setInterval(() => {
+        if (document.hidden || state.menuOpen || !state.hasSessionStarted) return;
+        if (Date.now() - lastFrameWallMs > 1800) {
+          if (typeof handleAppReturnForeground === 'function') {
+            handleAppReturnForeground({ fromWatchdog: true });
+          } else {
+            ensureAnimationLoopRunning({ resetTime: true });
+          }
+        }
+      }, 2000);
+    }
 
     function animate(now) {
       animationFrameId = null;
+      const frameNow = Number.isFinite(now) ? now : performance.now();
       if (state.menuOpen) {
-        lastTime = now;
+        lastTime = frameNow;
         return;
       }
+      lastFrameWallMs = Date.now();
       animationFrameId = requestAnimationFrame(animate);
       try {
-        const realDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-        lastTime = now;
+        const rawDeltaSec = (frameNow - lastTime) / 1000;
+        const realDt = Number.isFinite(rawDeltaSec) ? Math.min(0.05, Math.max(0.001, rawDeltaSec)) : 0.016;
+        lastTime = frameNow;
 
         // Shader time selalu hidup
         const tSec = now * 0.001;

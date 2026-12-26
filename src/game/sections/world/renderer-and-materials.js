@@ -14,6 +14,17 @@
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
+    canvas?.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+    }, false);
+    canvas?.addEventListener('webglcontextrestored', () => {
+      renderer.shadowMap.needsUpdate = true;
+      if (typeof updateLighting === 'function') updateLighting(state.lightingTime, 0);
+      if (typeof ensureAnimationLoopRunning === 'function' && state.hasSessionStarted && !state.menuOpen) {
+        ensureAnimationLoopRunning({ resetTime: true });
+      }
+    }, false);
+
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0xc7dff2, 0.0042);
 
