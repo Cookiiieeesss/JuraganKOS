@@ -72,11 +72,13 @@ test('full Trash Center shows clickable Full HUD badge that opens Pak Darto Wass
   assert.match(source, /el\.textContent = '🗑️ Full';/);
 });
 
-test('billboard clears fence, faces camera angled left, blocks get neat parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
+test('billboard clears gapura & fence, faces camera angled left, blocks keep original white-line parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
   const { combined: source, html } = await loadGameSource();
-  assert.match(source, /adGroup\.position\.set\(-19\.6, 0\.02, 8\.25\);/);
-  assert.match(source, /adGroup\.rotation\.y = 0\.56;/);
+  assert.match(source, /adGroup\.position\.set\(-16\.5, 0\.02, 7\.65\);/);
+  assert.match(source, /adGroup\.rotation\.y = 0\.45;/);
   assert.match(source, /const MOTO_SLOT_SPACING = 1\.50;/);
+  assert.match(source, /new THREE\.PlaneGeometry\(0\.06, 1\.55\), pLineMat/);
+  assert.doesNotMatch(source, /pCurbMat|pStopMat|pPadMat/);
   assert.match(source, /const BLOCK_PARKING_Z_BY_ID = \{ A: 6\.20, B: -5\.90, C: -18\.85, D: -5\.90, E: -18\.85 \};/);
   assert.match(source, /function getRoomMotoSlotIndex\(rm\)/);
   assert.match(source, /const blockAreaLights = \[\];/);

@@ -805,79 +805,21 @@
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, FLOOR_Y + ROOM_HEIGHT, 6), MAT.trimWhite);
       pipe.position.set(totalW / 2 + 0.25, (FLOOR_Y + ROOM_HEIGHT) / 2, ROOM_DEPTH / 2 + 0.1); grp.add(pipe);
 
-      // Parkiran motor rapi khusus blok ini (slot berdampingan 1.50m, selaras 1:1 dengan MOTO_SLOTS sesuai jumlah kamar)
+      // Marka parkiran motor seperti tampilan awal (garis putih polos di atas conblock), tetap per blok sesuai jumlah kamar
       const parkingZLocal = (BLOCK_PARKING_Z_BY_ID[blockDef.id] ?? (blockDef.zCenter + 6.10)) - zC;
       const parkingGroup = new THREE.Group();
       parkingGroup.userData.npcCollisionIgnore = true;
       parkingGroup.position.set(-centerOffsetX, 0, parkingZLocal);
 
       const firstSlotX = -(MAX_ROOMS_PER_BLOCK - 1) / 2 * MOTO_SLOT_SPACING;
-      const lastSlotX = firstSlotX + (roomCount - 1) * MOTO_SLOT_SPACING;
-      const bayCenterX = (firstSlotX + lastSlotX) / 2;
-      const bayWidth = roomCount * MOTO_SLOT_SPACING + 0.34;
-      const bayDepth = 2.08;
-
-      const pLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 });
-      const pPadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88 });
-      const pCurbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 });
-      const pStopMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 });
-
-      const bayPad = new THREE.Mesh(new THREE.BoxGeometry(bayWidth, 0.03, bayDepth), pPadMat);
-      bayPad.position.set(bayCenterX, 0.032, 0);
-      bayPad.receiveShadow = true;
-      parkingGroup.add(bayPad);
-
-      // Kanstin beton rapi di kiri, kanan, dan sisi belakang bay parkir
-      const backCurb = new THREE.Mesh(new THREE.BoxGeometry(bayWidth + 0.16, 0.09, 0.12), pCurbMat);
-      backCurb.position.set(bayCenterX, 0.055, bayDepth / 2 + 0.02);
-      parkingGroup.add(backCurb);
-      [-bayWidth / 2 - 0.02, bayWidth / 2 + 0.02].forEach((cx) => {
-        const sideCurb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, bayDepth + 0.08), pCurbMat);
-        sideCurb.position.set(bayCenterX + cx, 0.05, 0);
-        parkingGroup.add(sideCurb);
-      });
-
-      // Garis pembatas slot putih tajam + wheel-stopper kuning di tiap slot
+      const pLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.8 });
       for (let i = 0; i <= roomCount; i++) {
         const dividerX = firstSlotX - MOTO_SLOT_SPACING / 2 + i * MOTO_SLOT_SPACING;
-        const divider = new THREE.Mesh(new THREE.PlaneGeometry(0.06, bayDepth - 0.34), pLineMat);
-        divider.rotation.x = -Math.PI / 2;
-        divider.position.set(dividerX, 0.050, 0.06);
-        parkingGroup.add(divider);
+        const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.55), pLineMat);
+        mark.rotation.x = -Math.PI / 2;
+        mark.position.set(dividerX, 0.045, 0);
+        parkingGroup.add(mark);
       }
-      for (let i = 0; i < roomCount; i++) {
-        const slotX = firstSlotX + i * MOTO_SLOT_SPACING;
-        const wheelStop = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.065, 0.11), pStopMat);
-        wheelStop.position.set(slotX, 0.065, bayDepth / 2 - 0.24);
-        parkingGroup.add(wheelStop);
-      }
-
-      // Garis header putih tipis & teks kecil "PARKIR MOTOR" di sisi masuk
-      const frontLine = new THREE.Mesh(new THREE.PlaneGeometry(bayWidth - 0.24, 0.06), pLineMat);
-      frontLine.rotation.x = -Math.PI / 2;
-      frontLine.position.set(bayCenterX, 0.050, -bayDepth / 2 + 0.12);
-      parkingGroup.add(frontLine);
-
-      // Rambu P biru-putih mungil di sudut kiri bay parkir
-      const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.48, 8), MAT.steel);
-      signPost.position.set(bayCenterX - bayWidth / 2 - 0.06, 0.74, bayDepth / 2 - 0.06);
-      parkingGroup.add(signPost);
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 128; pCanvas.height = 128;
-      const pCtx = pCanvas.getContext('2d');
-      if (pCtx) {
-        pCtx.fillStyle = '#0284c7'; pCtx.fillRect(0, 0, 128, 128);
-        pCtx.strokeStyle = '#ffffff'; pCtx.lineWidth = 10; pCtx.strokeRect(8, 8, 112, 112);
-        pCtx.fillStyle = '#ffffff'; pCtx.font = '900 84px Inter, sans-serif';
-        pCtx.textAlign = 'center'; pCtx.textBaseline = 'middle';
-        pCtx.fillText('P', 64, 68);
-      }
-      const pTex = new THREE.CanvasTexture(pCanvas);
-      pTex.colorSpace = THREE.SRGBColorSpace;
-      const pBoard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.04), new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.45 }));
-      pBoard.position.set(bayCenterX - bayWidth / 2 - 0.06, 1.56, bayDepth / 2 - 0.06);
-      parkingGroup.add(pBoard);
-
       grp.add(parkingGroup);
 
       // Penerangan teras & area parkiran yang memadai untuk blok yang sudah dibangun
