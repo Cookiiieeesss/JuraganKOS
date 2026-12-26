@@ -1789,7 +1789,7 @@
         const mesh = buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
         mesh.position.set(-70 + i * 28, 0.02, laneZ);
         mesh.rotation.y = dir === 1 ? 0 : Math.PI;
-        const hasVideotronTrailer = ACTIVE_MAP_ID === 'tangerang' && i === 2;
+        const hasVideotronTrailer = i === 2;
         if (hasVideotronTrailer) attachMobileVideotronTrailer(mesh);
         const headlight = i < 2 ? addVehicleHeadlight(mesh, true) : null;
         scene.add(mesh);
