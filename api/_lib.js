@@ -91,7 +91,7 @@ function parseBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
   if (!raw) return {};
-  if (Buffer.byteLength(raw) > 1024 * 1024) {
+  if (Buffer.byteLength(raw) > 2 * 1024 * 1024) {
     const error = new Error('Permintaan terlalu besar.');
     error.statusCode = 413;
     throw error;

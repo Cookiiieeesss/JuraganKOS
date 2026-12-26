@@ -119,6 +119,42 @@
       document.getElementById('npc-card-close')?.addEventListener('click', () => {
         document.getElementById('npc-card')?.classList.add('hidden');
         state.selectedNpc = null;
+        state.selectedRoomLabel = null;
+      });
+      const npcCardEl = document.getElementById('npc-card');
+      if (npcCardEl) {
+        let swipeStartX = 0;
+        let swipeStartY = 0;
+        npcCardEl.addEventListener('touchstart', (event) => {
+          const touch = event.touches?.[0];
+          if (!touch) return;
+          swipeStartX = touch.clientX;
+          swipeStartY = touch.clientY;
+        }, { passive: true });
+        npcCardEl.addEventListener('touchend', (event) => {
+          if (!state.selectedRoomLabel || npcCardEl.classList.contains('hidden')) return;
+          const touch = event.changedTouches?.[0];
+          if (!touch) return;
+          const dx = touch.clientX - swipeStartX;
+          const dy = touch.clientY - swipeStartY;
+          if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            navigateNpcCardRoom(dx < 0 ? 1 : -1);
+          }
+        }, { passive: true });
+      }
+      window.addEventListener('keydown', (event) => {
+        if (state.menuOpen || !state.selectedRoomLabel) return;
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+        const card = document.getElementById('npc-card');
+        if (!card || card.classList.contains('hidden')) return;
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          navigateNpcCardRoom(-1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          navigateNpcCardRoom(1);
+        }
       });
       document.getElementById('npc-follow-btn')?.addEventListener('click', () => {
         if (!state.selectedNpc) return;

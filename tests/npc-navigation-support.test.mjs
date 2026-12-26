@@ -49,7 +49,8 @@ test('game source is grouped by feature folders and assembled through the runtim
 test('NPC ground movement checks static geometry and rotated plot footprints', () => {
   assert.match(source, /function cacheNpcEnvironmentCollisionBoxes\(\)/);
   assert.match(source, /function isNpcGroundStepBlocked\(actor, from, to, allowedPlotId = null, mover = actor\?\.mesh\)/);
-  assert.match(source, /const hit = new THREE\.Mesh\(new THREE\.BoxGeometry\(0\.68, 1\.85, 0\.68/);
+  assert.match(source, /hit:\s*new THREE\.BoxGeometry\(0\.68, 1\.85, 0\.68\)/);
+  assert.match(source, /const hit = new THREE\.Mesh\(_npcSharedGeo\.hit, _npcSharedMat\.hit\);/);
   assert.match(source, /const isVehicleMover = mover !== actor\?\.mesh/);
   assert.match(source, /const bodyRadius = isVehicleMover \? 0\.62 : isRoomDoorwayTransit\(from, to, state\.rooms\) \? 0\.30 : 0\.34/);
   assert.match(source, /if \(plot\.mergedInto\) continue/);

@@ -1,34 +1,101 @@
     /* =====================================================================
-     * 11. KENDARAAN, TAS/KOPER & SAMPAH 3D NYATA
+     * 11. KENDARAAN, TAS/KOPER & SAMPAH 3D NYATA (SHARED GPU CACHE ULTRA DETAIL)
      * ===================================================================== */
+    const _vehiclePlateTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 40;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 128, 40);
+      g.strokeStyle = '#0f172a'; g.lineWidth = 4; g.strokeRect(2, 2, 124, 36);
+      g.fillStyle = '#0f172a'; g.font = '900 20px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('B 1928 KOS', 64, 21);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const _vehSharedMat = {
+      glass: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 }),
+      tire: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 }),
+      rim: new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.88 }),
+      bumper: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 }),
+      amber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.3 }),
+      taillight: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.35 }),
+      plate: new THREE.MeshStandardMaterial({ map: _vehiclePlateTex, roughness: 0.45 }),
+      cargo: new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.95 })
+    };
+    const _vehSharedGeo = {
+      tireCar: new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14),
+      rimCar: new THREE.CylinderGeometry(0.18, 0.18, 0.24, 8),
+      headlight: new THREE.BoxGeometry(0.08, 0.16, 0.30),
+      blinker: new THREE.BoxGeometry(0.06, 0.08, 0.12),
+      mirror: new THREE.BoxGeometry(0.14, 0.10, 0.18),
+      handle: new THREE.BoxGeometry(0.16, 0.035, 0.04),
+      plateCar: new THREE.BoxGeometry(0.03, 0.16, 0.52),
+      bumperCar: new THREE.BoxGeometry(0.18, 0.22, 1.78),
+      grille: new THREE.BoxGeometry(0.06, 0.22, 0.78),
+      motoBody: new THREE.BoxGeometry(0.42, 0.42, 1.35),
+      motoFloor: new THREE.BoxGeometry(0.38, 0.06, 0.48),
+      motoSeat: new THREE.BoxGeometry(0.34, 0.14, 0.72),
+      motoStem: new THREE.BoxGeometry(0.14, 0.66, 0.16),
+      motoBar: new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6),
+      motoWheel: new THREE.TorusGeometry(0.24, 0.065, 8, 14),
+      motoFender: new THREE.BoxGeometry(0.20, 0.06, 0.42),
+      motoExhaust: new THREE.CylinderGeometry(0.04, 0.045, 0.72, 8),
+      motoMirrorStem: new THREE.CylinderGeometry(0.01, 0.01, 0.18, 5),
+      motoMirrorHead: new THREE.BoxGeometry(0.10, 0.07, 0.025),
+      motoLamp: new THREE.BoxGeometry(0.18, 0.10, 0.08),
+      motoTail: new THREE.BoxGeometry(0.18, 0.08, 0.05),
+      motoPlate: new THREE.BoxGeometry(0.22, 0.10, 0.02)
+    };
+    _vehSharedGeo.tireCar.rotateX(Math.PI / 2);
+    _vehSharedGeo.rimCar.rotateX(Math.PI / 2);
+    _vehSharedGeo.motoBar.rotateZ(Math.PI / 2);
+    _vehSharedGeo.motoWheel.rotateY(Math.PI / 2);
+    _vehSharedGeo.motoExhaust.rotateX(Math.PI / 2);
+
     function buildCarMesh(colorHex = 0x1e3a8a, variant = 'mpv') {
       const g = new THREE.Group();
       const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.25, metalness: 0.58 });
-      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.85 });
-      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.88 });
       const len = variant === 'hatch' ? 3.6 : 4.25;
       const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.62, 1.72), bMat); body.position.y = 0.60; body.castShadow = true; g.add(body);
       const cabLen = variant === 'pickup' ? 1.65 : variant === 'sedan' ? 2.1 : 2.65;
       const cabX = variant === 'pickup' ? 0.45 : -0.15;
       const cabin = new THREE.Mesh(new THREE.BoxGeometry(cabLen, 0.56, 1.54), bMat); cabin.position.set(cabX, 1.15, 0); cabin.castShadow = true; g.add(cabin);
-      const winBand = new THREE.Mesh(new THREE.BoxGeometry(cabLen + 0.04, 0.36, 1.58), glassMat); winBand.position.set(cabX, 1.12, 0); g.add(winBand);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(cabLen + 0.04, 0.36, 1.58), _vehSharedMat.glass); winBand.position.set(cabX, 1.12, 0); g.add(winBand);
+      // Bumper depan & belakang, grille krom, plat nomor, spion & gagang pintu
+      const fBumper = new THREE.Mesh(_vehSharedGeo.bumperCar, _vehSharedMat.bumper); fBumper.position.set(len / 2 + 0.02, 0.38, 0); g.add(fBumper);
+      const rBumper = new THREE.Mesh(_vehSharedGeo.bumperCar, _vehSharedMat.bumper); rBumper.position.set(-len / 2 - 0.02, 0.38, 0); g.add(rBumper);
+      const grille = new THREE.Mesh(_vehSharedGeo.grille, _vehSharedMat.rim); grille.position.set(len / 2 + 0.03, 0.56, 0); g.add(grille);
+      const fPlate = new THREE.Mesh(_vehSharedGeo.plateCar, _vehSharedMat.plate); fPlate.position.set(len / 2 + 0.115, 0.39, 0); g.add(fPlate);
+      const rPlate = new THREE.Mesh(_vehSharedGeo.plateCar, _vehSharedMat.plate); rPlate.position.set(-len / 2 - 0.115, 0.39, 0); g.add(rPlate);
+      [-0.86, 0.86].forEach((sz) => {
+        const mir = new THREE.Mesh(_vehSharedGeo.mirror, bMat); mir.position.set(cabX + cabLen * 0.42, 1.02, sz); g.add(mir);
+        const h1 = new THREE.Mesh(_vehSharedGeo.handle, _vehSharedMat.rim); h1.position.set(cabX + 0.25, 0.78, sz * 1.01); g.add(h1);
+        if (variant !== 'pickup') {
+          const h2 = new THREE.Mesh(_vehSharedGeo.handle, _vehSharedMat.rim); h2.position.set(cabX - 0.48, 0.78, sz * 1.01); g.add(h2);
+        }
+      });
+      if (variant === 'mpv') {
+        [-0.58, 0.58].forEach((rz) => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(cabLen * 0.78, 0.045, 0.05), _vehSharedMat.rim);
+          rail.position.set(cabX, 1.46, rz); g.add(rail);
+        });
+      }
       if (variant === 'pickup') {
-        const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.42, 1.32), new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.95 }));
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.42, 1.32), _vehSharedMat.cargo);
         cargo.position.set(-1.1, 1.05, 0); g.add(cargo);
       }
       const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4c2, emissiveIntensity: 0.02 });
-      const tlMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.35 });
+      const tlMat = _vehSharedMat.taillight;
       [-0.58, 0.58].forEach((lz) => {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.30), hlMat); hl.position.set(len / 2 + 0.01, 0.65, lz); g.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.30), tlMat); tl.position.set(-len / 2 - 0.01, 0.68, lz); g.add(tl);
+        const hl = new THREE.Mesh(_vehSharedGeo.headlight, hlMat); hl.position.set(len / 2 + 0.01, 0.65, lz); g.add(hl);
+        const tl = new THREE.Mesh(_vehSharedGeo.headlight, tlMat); tl.position.set(-len / 2 - 0.01, 0.68, lz); g.add(tl);
+        const bl = new THREE.Mesh(_vehSharedGeo.blinker, _vehSharedMat.amber); bl.position.set(len / 2 + 0.015, 0.50, lz * 1.15); g.add(bl);
       });
       const wheels = [];
       const wx = len * 0.31;
       [[wx, 0.86], [wx, -0.86], [-wx, 0.86], [-wx, -0.86]].forEach(([px, pz]) => {
         const wg = new THREE.Group(); wg.position.set(px, 0.32, pz);
-        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14), tireMat); tire.rotation.x = Math.PI / 2; wg.add(tire);
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 8), rimMat); rim.rotation.x = Math.PI / 2; wg.add(rim);
+        const tire = new THREE.Mesh(_vehSharedGeo.tireCar, _vehSharedMat.tire); wg.add(tire);
+        const rim = new THREE.Mesh(_vehSharedGeo.rimCar, _vehSharedMat.rim); wg.add(rim);
         g.add(wg); wheels.push(wg);
       });
       g.userData = { wheels, hlMat, tlMat, headlightMaterial: hlMat, npcCollisionIgnore: true };
@@ -51,17 +118,25 @@
       g.userData.colorHex = colorHex;
       g.userData.npcCollisionIgnore = true;
       const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.45 });
-      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.35), bMat); body.position.set(0, 0.62, -0.05); body.castShadow = true; g.add(body);
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.72), tireMat); seat.position.set(0, 0.82, -0.18); g.add(seat);
-      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.66, 0.16), bMat); stem.position.set(0, 0.85, 0.46); stem.rotation.x = -0.22; g.add(stem);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), MAT.steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.15, 0.42); g.add(bar);
+      const body = new THREE.Mesh(_vehSharedGeo.motoBody, bMat); body.position.set(0, 0.62, -0.05); body.castShadow = true; g.add(body);
+      const deck = new THREE.Mesh(_vehSharedGeo.motoFloor, _vehSharedMat.bumper); deck.position.set(0, 0.42, 0.24); g.add(deck);
+      const seat = new THREE.Mesh(_vehSharedGeo.motoSeat, _vehSharedMat.tire); seat.position.set(0, 0.82, -0.18); g.add(seat);
+      const stem = new THREE.Mesh(_vehSharedGeo.motoStem, bMat); stem.position.set(0, 0.85, 0.46); stem.rotation.x = -0.22; g.add(stem);
+      const bar = new THREE.Mesh(_vehSharedGeo.motoBar, MAT.steel); bar.position.set(0, 1.15, 0.42); g.add(bar);
+      const fFender = new THREE.Mesh(_vehSharedGeo.motoFender, bMat); fFender.position.set(0, 0.56, 0.58); g.add(fFender);
+      const rFender = new THREE.Mesh(_vehSharedGeo.motoFender, _vehSharedMat.bumper); rFender.position.set(0, 0.56, -0.58); rFender.rotation.x = 0.28; g.add(rFender);
+      const exhaust = new THREE.Mesh(_vehSharedGeo.motoExhaust, _vehSharedMat.rim); exhaust.position.set(0.24, 0.34, -0.36); exhaust.rotation.x = -0.10; g.add(exhaust);
+      [-0.26, 0.26].forEach((mx) => {
+        const mStem = new THREE.Mesh(_vehSharedGeo.motoMirrorStem, MAT.steel); mStem.position.set(mx, 1.24, 0.42); mStem.rotation.z = mx > 0 ? -0.28 : 0.28; g.add(mStem);
+        const mHead = new THREE.Mesh(_vehSharedGeo.motoMirrorHead, _vehSharedMat.bumper); mHead.position.set(mx * 1.18, 1.32, 0.42); g.add(mHead);
+      });
       [0.58, -0.58].forEach((wz) => {
-        const w = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 8, 14), tireMat); w.rotation.y = Math.PI / 2; w.position.set(0, 0.28, wz); w.castShadow = true; g.add(w);
+        const w = new THREE.Mesh(_vehSharedGeo.motoWheel, _vehSharedMat.tire); w.position.set(0, 0.28, wz); w.castShadow = true; g.add(w);
       });
       const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff5c0, emissiveIntensity: 0.02 });
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.08), lampMat);
-      lamp.position.set(0, 0.98, 0.56); g.add(lamp);
+      const lamp = new THREE.Mesh(_vehSharedGeo.motoLamp, lampMat); lamp.position.set(0, 0.98, 0.56); g.add(lamp);
+      const tail = new THREE.Mesh(_vehSharedGeo.motoTail, _vehSharedMat.taillight); tail.position.set(0, 0.78, -0.74); g.add(tail);
+      const plate = new THREE.Mesh(_vehSharedGeo.motoPlate, _vehSharedMat.plate); plate.position.set(0, 0.62, -0.78); g.add(plate);
       g.userData.headlightMaterial = lampMat;
       return g;
     }
@@ -118,6 +193,16 @@
       countPlate.position.set(0, 0.41, 0.616); center.add(countPlate);
       const sideRim = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.10, 0.10), MAT.steel);
       sideRim.position.set(0, 1.31, 0.62); center.add(sideRim);
+      [[-0.64, -0.44], [0.64, -0.44], [-0.64, 0.44], [0.64, 0.44]].forEach(([wx, wz]) => {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 8), _vehSharedMat.tire);
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.11, wz); center.add(wheel);
+      });
+      [-0.48, 0.48].forEach((hx) => {
+        const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.09), MAT.steel);
+        hinge.position.set(hx, 1.24, -0.61); center.add(hinge);
+      });
+      const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.05), MAT.chrome);
+      handleBar.position.set(0, 1.06, -0.66); center.add(handleBar);
       const fullBadge = new THREE.Mesh(
         new THREE.SphereGeometry(0.14, 10, 8),
         new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.4, roughness: 0.25 })
@@ -659,8 +744,62 @@
     }
 
     /* =====================================================================
-     * 12. MANUSIA 3D ARTIKULASI, PENCAHAYAAN, & RUTINITAS
+     * 12. MANUSIA 3D ARTIKULASI, PENCAHAYAAN, & RUTINITAS (ULTRA DETAIL SHARED)
      * ===================================================================== */
+    const _npcSharedGeo = {
+      thigh: new THREE.BoxGeometry(0.14, 0.38, 0.16),
+      shin: new THREE.BoxGeometry(0.13, 0.33, 0.14),
+      shoe: new THREE.BoxGeometry(0.17, 0.08, 0.30),
+      sole: new THREE.BoxGeometry(0.175, 0.028, 0.31),
+      torso: new THREE.BoxGeometry(0.38, 0.54, 0.22),
+      belt: new THREE.BoxGeometry(0.39, 0.055, 0.235),
+      collar: new THREE.BoxGeometry(0.22, 0.055, 0.19),
+      vestStripe: new THREE.BoxGeometry(0.395, 0.045, 0.232),
+      neck: new THREE.CylinderGeometry(0.058, 0.065, 0.11, 8),
+      armUpper: new THREE.BoxGeometry(0.11, 0.27, 0.11),
+      armLower: new THREE.BoxGeometry(0.095, 0.20, 0.095),
+      hand: new THREE.BoxGeometry(0.09, 0.085, 0.09),
+      head: new THREE.SphereGeometry(0.17, 14, 12),
+      ear: new THREE.SphereGeometry(0.032, 6, 6),
+      nose: new THREE.BoxGeometry(0.03, 0.045, 0.038),
+      eye: new THREE.SphereGeometry(0.022, 6, 6),
+      brow: new THREE.BoxGeometry(0.055, 0.012, 0.015),
+      helmet: new THREE.SphereGeometry(0.20, 12, 10),
+      visor: new THREE.BoxGeometry(0.26, 0.095, 0.10),
+      capTop: new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      capBrim: new THREE.BoxGeometry(0.24, 0.028, 0.16),
+      hijab: new THREE.SphereGeometry(0.195, 10, 10),
+      hijabDrape: new THREE.BoxGeometry(0.30, 0.18, 0.16),
+      hair: new THREE.SphereGeometry(0.18, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      hairBack: new THREE.BoxGeometry(0.28, 0.16, 0.12),
+      mask: new THREE.BoxGeometry(0.24, 0.10, 0.08),
+      broom: new THREE.CylinderGeometry(0.018, 0.018, 1.25, 5),
+      bowl: new THREE.CylinderGeometry(0.11, 0.075, 0.08, 10),
+      food: new THREE.CylinderGeometry(0.095, 0.095, 0.02, 10),
+      gameProp: new THREE.BoxGeometry(0.15, 0.035, 0.09),
+      bagBody: new THREE.BoxGeometry(0.17, 0.20, 0.12),
+      bagHandle: new THREE.TorusGeometry(0.052, 0.012, 5, 10, Math.PI),
+      hit: new THREE.BoxGeometry(0.68, 1.85, 0.68)
+    };
+    const _npcSharedMat = {
+      eye: new THREE.MeshBasicMaterial({ color: 0x1c1917 }),
+      sole: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 }),
+      belt: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.15 }),
+      hair: new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 }),
+      visor: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.85, transparent: true, opacity: 0.78 }),
+      reflect: new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0x84cc16, emissiveIntensity: 0.25, roughness: 0.4 }),
+      mask: new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }),
+      food: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 }),
+      game: new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.85 }),
+      bag: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.8 }),
+      bagHandle: new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }),
+      hit: new THREE.MeshBasicMaterial({ visible: false })
+    };
+    const NPC_SHARED_GEOMETRIES = new Set([
+      ...Object.values(_vehSharedGeo),
+      ...Object.values(_npcSharedGeo)
+    ]);
+
     function createRealisticHuman(opts = {}) {
       const {
         name = 'Warga', role = 'Warga', room = '-', job = '-',
@@ -677,78 +816,96 @@
 
       const legL = new THREE.Group(); legL.position.set(-0.10, 0.72, 0);
       const kneeL = new THREE.Group(); kneeL.position.y = -0.38;
-      const legLM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.16), pantMat); legLM.position.y = -0.19; legLM.castShadow = true; legL.add(legLM);
-      const shinLM = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.33, 0.14), pantMat); shinLM.position.y = -0.16; shinLM.castShadow = true; kneeL.add(shinLM);
-      const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.30), MAT.woodDark); shoeL.position.set(0, -0.34, 0.055); shoeL.castShadow = true; kneeL.add(shoeL); legL.add(kneeL);
+      const legLM = new THREE.Mesh(_npcSharedGeo.thigh, pantMat); legLM.position.y = -0.19; legLM.castShadow = true; legL.add(legLM);
+      const shinLM = new THREE.Mesh(_npcSharedGeo.shin, pantMat); shinLM.position.y = -0.16; shinLM.castShadow = true; kneeL.add(shinLM);
+      const shoeL = new THREE.Mesh(_npcSharedGeo.shoe, MAT.woodDark); shoeL.position.set(0, -0.33, 0.055); shoeL.castShadow = true; kneeL.add(shoeL);
+      const soleL = new THREE.Mesh(_npcSharedGeo.sole, _npcSharedMat.sole); soleL.position.set(0, -0.375, 0.055); kneeL.add(soleL);
+      legL.add(kneeL);
       const legR = new THREE.Group(); legR.position.set(0.10, 0.72, 0);
       const kneeR = new THREE.Group(); kneeR.position.y = -0.38;
-      const legRM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.16), pantMat); legRM.position.y = -0.19; legRM.castShadow = true; legR.add(legRM);
-      const shinRM = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.33, 0.14), pantMat); shinRM.position.y = -0.16; shinRM.castShadow = true; kneeR.add(shinRM);
-      const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.30), MAT.woodDark); shoeR.position.set(0, -0.34, 0.055); shoeR.castShadow = true; kneeR.add(shoeR); legR.add(kneeR);
+      const legRM = new THREE.Mesh(_npcSharedGeo.thigh, pantMat); legRM.position.y = -0.19; legRM.castShadow = true; legR.add(legRM);
+      const shinRM = new THREE.Mesh(_npcSharedGeo.shin, pantMat); shinRM.position.y = -0.16; shinRM.castShadow = true; kneeR.add(shinRM);
+      const shoeR = new THREE.Mesh(_npcSharedGeo.shoe, MAT.woodDark); shoeR.position.set(0, -0.33, 0.055); shoeR.castShadow = true; kneeR.add(shoeR);
+      const soleR = new THREE.Mesh(_npcSharedGeo.sole, _npcSharedMat.sole); soleR.position.set(0, -0.375, 0.055); kneeR.add(soleR);
+      legR.add(kneeR);
       root.add(legL, legR);
 
       const bodyRig = new THREE.Group(); root.add(bodyRig);
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), sMat); torso.position.y = 0.99; torso.castShadow = true; bodyRig.add(torso);
+      const torso = new THREE.Mesh(_npcSharedGeo.torso, sMat); torso.position.y = 0.99; torso.castShadow = true; bodyRig.add(torso);
+      const belt = new THREE.Mesh(_npcSharedGeo.belt, _npcSharedMat.belt); belt.position.y = 0.74; bodyRig.add(belt);
+      const collar = new THREE.Mesh(_npcSharedGeo.collar, isStaff ? MAT.steel : MAT.trimWhite); collar.position.y = 1.26; bodyRig.add(collar);
+      const neck = new THREE.Mesh(_npcSharedGeo.neck, skMat); neck.position.y = 1.31; bodyRig.add(neck);
+      if (isStaff) {
+        const stripe = new THREE.Mesh(_npcSharedGeo.vestStripe, _npcSharedMat.reflect); stripe.position.y = 1.00; bodyRig.add(stripe);
+      }
+
       const armL = new THREE.Group(); armL.position.set(-0.26, 1.22, 0);
-      const armLM = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), sMat); armLM.position.y = -0.22; armLM.castShadow = true; armL.add(armLM);
+      const armLUp = new THREE.Mesh(_npcSharedGeo.armUpper, sMat); armLUp.position.y = -0.13; armLUp.castShadow = true; armL.add(armLUp);
+      const armLLo = new THREE.Mesh(_npcSharedGeo.armLower, hijab || isStaff ? sMat : skMat); armLLo.position.y = -0.34; armL.add(armLLo);
+      const handL = new THREE.Mesh(_npcSharedGeo.hand, skMat); handL.position.y = -0.455; armL.add(handL);
       const armR = new THREE.Group(); armR.position.set(0.26, 1.22, 0);
-      const armRM = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), sMat); armRM.position.y = -0.22; armRM.castShadow = true; armR.add(armRM);
+      const armRUp = new THREE.Mesh(_npcSharedGeo.armUpper, sMat); armRUp.position.y = -0.13; armRUp.castShadow = true; armR.add(armRUp);
+      const armRLo = new THREE.Mesh(_npcSharedGeo.armLower, hijab || isStaff ? sMat : skMat); armRLo.position.y = -0.34; armR.add(armRLo);
+      const handR = new THREE.Mesh(_npcSharedGeo.hand, skMat); handR.position.y = -0.455; armR.add(handR);
       bodyRig.add(armL, armR);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), skMat); head.position.y = 1.45; head.castShadow = true; bodyRig.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
+      const head = new THREE.Mesh(_npcSharedGeo.head, skMat); head.position.y = 1.45; head.castShadow = true; bodyRig.add(head);
+      const nose = new THREE.Mesh(_npcSharedGeo.nose, skMat); nose.position.set(0, 1.43, 0.165); bodyRig.add(nose);
       [-0.06, 0.06].forEach((ex) => {
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat); e.position.set(ex, 1.46, 0.15); bodyRig.add(e);
+        const e = new THREE.Mesh(_npcSharedGeo.eye, _npcSharedMat.eye); e.position.set(ex, 1.46, 0.15); bodyRig.add(e);
+        const brow = new THREE.Mesh(_npcSharedGeo.brow, _npcSharedMat.hair); brow.position.set(ex, 1.505, 0.145); bodyRig.add(brow);
       });
+      if (!helmet && !hijab) {
+        [-0.17, 0.17].forEach((erx) => {
+          const ear = new THREE.Mesh(_npcSharedGeo.ear, skMat); ear.position.set(erx, 1.44, 0.0); bodyRig.add(ear);
+        });
+      }
 
       if (helmet) {
-        const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 10), new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.25 }));
+        const hMesh = new THREE.Mesh(_npcSharedGeo.helmet, new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.25 }));
         hMesh.position.y = 1.48; bodyRig.add(hMesh);
+        const visor = new THREE.Mesh(_npcSharedGeo.visor, _npcSharedMat.visor); visor.position.set(0, 1.45, 0.155); bodyRig.add(visor);
       } else if (cap) {
-        const cTop = new THREE.Mesh(new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.7 }));
-        cTop.position.y = 1.48; bodyRig.add(cTop);
-        const cBrim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.16), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.7 }));
-        cBrim.position.set(0, 1.50, 0.16); bodyRig.add(cBrim);
+        const capMat = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.7 });
+        const cTop = new THREE.Mesh(_npcSharedGeo.capTop, capMat); cTop.position.y = 1.48; bodyRig.add(cTop);
+        const cBrim = new THREE.Mesh(_npcSharedGeo.capBrim, capMat); cBrim.position.set(0, 1.50, 0.16); bodyRig.add(cBrim);
       } else if (hijab) {
-        const hj = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 10), sMat); hj.position.set(0, 1.45, -0.02); bodyRig.add(hj);
+        const hj = new THREE.Mesh(_npcSharedGeo.hijab, sMat); hj.position.set(0, 1.45, -0.02); bodyRig.add(hj);
+        const hjDrape = new THREE.Mesh(_npcSharedGeo.hijabDrape, sMat); hjDrape.position.set(0, 1.28, 0.04); bodyRig.add(hjDrape);
       } else {
-        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 }));
-        hair.position.y = 1.47; bodyRig.add(hair);
+        const hair = new THREE.Mesh(_npcSharedGeo.hair, _npcSharedMat.hair); hair.position.y = 1.47; bodyRig.add(hair);
+        if (gender === 'F') {
+          const hairBack = new THREE.Mesh(_npcSharedGeo.hairBack, _npcSharedMat.hair); hairBack.position.set(0, 1.36, -0.11); bodyRig.add(hairBack);
+        }
       }
 
       if (isThief) {
-        const mask = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.08), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
+        const mask = new THREE.Mesh(_npcSharedGeo.mask, _npcSharedMat.mask);
         mask.position.set(0, 1.40, 0.14); bodyRig.add(mask);
       }
 
-      // Sapu untuk menyapu sampah / halaman
-      const broom = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 5), MAT.bamboo);
+      const broom = new THREE.Mesh(_npcSharedGeo.broom, MAT.bamboo);
       broom.position.set(0.08, -0.35, 0.22); broom.rotation.x = 0.5; broom.visible = (activity === 'sweep');
       armR.add(broom);
 
-      // Mangkuk makan (tampil saat aktivitas 'eat')
       const eatProp = new THREE.Group();
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.075, 0.08, 10), MAT.ceramicWhite);
+      const bowl = new THREE.Mesh(_npcSharedGeo.bowl, MAT.ceramicWhite);
       eatProp.add(bowl);
-      const food = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 }));
+      const food = new THREE.Mesh(_npcSharedGeo.food, _npcSharedMat.food);
       food.position.y = 0.036; eatProp.add(food);
       eatProp.position.set(0, -0.44, 0.12);
       eatProp.visible = false;
       armL.add(eatProp);
 
-      // HP / gamepad menyala (tampil saat aktivitas 'game')
-      const gameProp = new THREE.Mesh(
-        new THREE.BoxGeometry(0.15, 0.035, 0.09),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.85 })
-      );
+      const gameProp = new THREE.Mesh(_npcSharedGeo.gameProp, _npcSharedMat.game);
       gameProp.position.set(0, -0.40, 0.16);
       gameProp.visible = false;
       armR.add(gameProp);
 
       const shoppingBag = new THREE.Group();
-      const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.20, 0.12), new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.8 }));
+      const bagBody = new THREE.Mesh(_npcSharedGeo.bagBody, _npcSharedMat.bag);
       bagBody.position.y = -0.39;
-      const bagHandle = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.012, 5, 10, Math.PI), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+      const bagHandle = new THREE.Mesh(_npcSharedGeo.bagHandle, _npcSharedMat.bagHandle);
       bagHandle.position.set(0, -0.27, 0.012);
       shoppingBag.add(bagBody, bagHandle);
       shoppingBag.visible = false;
@@ -757,14 +914,14 @@
       // Pentungan satpam tidak lagi dipakai untuk patroli malam.
       const flashlight = null;
 
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.85, 0.68), new THREE.MeshBasicMaterial({ visible: false }));
+      const hit = new THREE.Mesh(_npcSharedGeo.hit, _npcSharedMat.hit);
       hit.position.y = 0.92; root.add(hit);
 
       const npc = {
         id: uid('npc'), name, role, room, job, gender, shirt, skin, hijab,
         activity, roomLabel, isTenant, isStaff, isThief, isGuest, mood, habit, dayOff,
         lastChoreDay: -99, choreCooldownUntil: 0,
-        rentArrears: 0, rentDecisionPending: false,
+        rentArrears: 0, rentArrearsCount: 0, rentDecisionPending: false,
         currentActivityLabel: activity === 'sweep' ? 'Menyapu 🧹' : activity === 'ride' ? 'Naik Motor 🛵' : 'Santai',
         mesh: root, hitMesh: hit, legL, legR, kneeL, kneeR, armL, armR, bodyRig, broom, eatProp, gameProp, shoppingBag, flashlight,
         luggageGroup: null,
@@ -788,12 +945,16 @@
       return npc;
     }
 
-    const NPC_SHARED_MATERIALS = new Set(Object.values(MAT).filter((value) => value?.isMaterial));
+    const NPC_SHARED_MATERIALS = new Set([
+      ...Object.values(MAT).filter((value) => value?.isMaterial),
+      ...Object.values(_vehSharedMat).filter((value) => value?.isMaterial),
+      ...Object.values(_npcSharedMat).filter((value) => value?.isMaterial)
+    ]);
 
     function removeNpcCleanly(npc) {
       if (!npc) return;
       if (!npc.resourcesDisposed) {
-        disposeOwnedSceneResources([npc.motoGroup, npc.mesh], NPC_SHARED_MATERIALS);
+        disposeOwnedSceneResources([npc.motoGroup, npc.mesh], NPC_SHARED_MATERIALS, NPC_SHARED_GEOMETRIES);
         npc.resourcesDisposed = true;
       }
       if (npc.motoGroup && npc.motoGroup.parent) npc.motoGroup.parent.remove(npc.motoGroup);
@@ -4089,6 +4250,7 @@
             partner.nextRentBillDay = host.nextRentBillDay;
             partner.rentDayIndex = host.rentDayIndex || 0;
             partner.rentArrears = 0;
+            partner.rentArrearsCount = 0;
             partner.rentDecisionPending = false;
             partner.routineState = 'idle';
             partner.currentActivityLabel = `Pindah bersama ke ${hostRoom.label}`;
@@ -4515,6 +4677,7 @@
       const firstDayRent = getRentInstallmentAmount(rm.rentPrice, 0);
       npc.rentDayIndex = 1;
       npc.rentArrears = 0;
+      npc.rentArrearsCount = 0;
       npc.rentDecisionPending = false;
       rm.tenant = npc;
       state.pendingRentBills.push({
@@ -4723,6 +4886,7 @@
       );
       parcel.position.copy(boundary);
       parcel.castShadow = true;
+      parcel.userData.npcCollisionIgnore = true;
       scene.add(parcel);
       return parcel;
     }
@@ -4754,6 +4918,17 @@
     function cancelActiveFoodDelivery() {
       const delivery = state.activeFoodDelivery;
       if (!delivery) return;
+      const room = state.rooms.find((candidate) => candidate.label === delivery.roomLabel);
+      const tenant = room?.tenant?.id === delivery.tenantId ? room.tenant : null;
+      if (tenant?.foodDeliveryState) {
+        tenant.foodDeliveryState = '';
+        tenant.foodOrderName = '';
+        tenant.foodPickupReturnRoute = null;
+        if (tenant.routineState === 'food_delivery') {
+          tenant.routineState = 'idle';
+          tenant.walkQueue = buildPathToRoom(tenant.mesh.position, room);
+        }
+      }
       removeFoodParcel(delivery);
       if (delivery.courierNpc) removeNpcCleanly(delivery.courierNpc);
       state.activeFoodDelivery = null;
@@ -4762,7 +4937,11 @@
     function triggerFoodDelivery() {
       if (state.activeFoodDelivery) return;
       const candidates = state.rooms.filter((room) =>
-        room.tenant && room.tenant.motoState === 'resident' && !room.tenant.foodDeliveryState
+        room.tenant
+        && room.tenant.motoState === 'resident'
+        && !room.tenant.foodDeliveryState
+        && !room.cleaningActive
+        && room.tenant.routineState !== 'out'
       );
       if (candidates.length === 0) return;
 
@@ -4947,6 +5126,10 @@
       delivery.pickupDelay -= dt;
       if (delivery.pickupDelay > 0) return;
       const tenant = room.tenant;
+      if (tenant.motoState !== 'resident' || room.cleaningActive) {
+        delivery.pickupDelay = 1.5;
+        return;
+      }
       delivery.phase = 'to_post';
       tenant.foodDeliveryState = 'to_post';
       tenant.foodOrderName = delivery.foodName;
@@ -4955,7 +5138,7 @@
       tenant.currentActivityLabel = delivery.pickupMethod === 'meet-at-foundation'
         ? 'Berjalan menjemput Ojol di batas fondasi Pos Security'
         : 'Berjalan mengambil pesanan di batas Pos Security';
-      const pickupRoute = buildPathToSecurityPost(room, tenant.mesh.position);
+      const pickupRoute = buildPathToSecurityPost(room, tenant.mesh.position, tenant);
       tenant.foodPickupReturnRoute = pickupRoute.slice(0, -1).reverse().map((point) => point.clone());
       tenant.foodPickupReturnRoute.push(room.insidePos.clone());
       tenant.walkQueue = pickupRoute;
@@ -4972,6 +5155,14 @@
 
     function updateTenantFoodDelivery(tenant, room, dt) {
       const delivery = state.activeFoodDelivery;
+      if (!delivery || delivery.tenantId !== tenant.id) {
+        tenant.foodDeliveryState = '';
+        tenant.foodOrderName = '';
+        tenant.foodPickupReturnRoute = null;
+        tenant.routineState = 'idle';
+        tenant.walkQueue = buildPathToRoom(tenant.mesh.position, room);
+        return;
+      }
       tenant.mesh.rotation.x = 0;
       if (tenant.foodDeliveryState === 'collecting') {
         tenant.activity = 'idle';

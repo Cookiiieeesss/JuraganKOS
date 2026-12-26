@@ -289,9 +289,10 @@
       }
       const lateRooms = state.rooms.filter((r) => r.tenant?.rentDecisionPending);
       lateRooms.forEach((lateRoom) => {
+        const lateCount = getTenantArrearsCount(lateRoom.tenant);
         alerts.push({
           key: `late:${lateRoom.label}`,
-          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) menunggak Rp ${fmtRp(lateRoom.tenant.rentArrears)} — putuskan di Wassap!`,
+          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) menunggak Rp ${fmtRp(lateRoom.tenant.rentArrears)}${lateCount > 0 ? ` (${lateCount}× menunggak)` : ''} — putuskan di Wassap!`,
           action: () => openLateRentChat(lateRoom.label)
         });
       });
@@ -566,28 +567,32 @@
         const sat = rm.tenant ? getTenantSatisfaction(rm) : 0;
         const isCoupleRoom = Boolean(rm.tenant && rm.coTenant);
         const coupleBadge = isCoupleRoom ? ' 💑' : '';
-        const sig = `${rm.label}|${rm.bankSeized ? 1 : 0}|${isCoupleRoom ? 1 : 0}|${hasPendingRent ? pendingRent.amount : 0}|${hasPendingRent ? pendingRent.count : 0}|${hasWarn ? 1 : 0}|${rm.tenant ? rm.tenant.name : ''}|${rm.coTenant ? rm.coTenant.name : ''}|${sat}`;
+        const arrearsActive = Boolean(rm.tenant?.rentDecisionPending || (Number(rm.tenant?.rentArrears) || 0) > 0);
+        const arrearsCount = rm.tenant ? getTenantArrearsCount(rm.tenant) : 0;
+        const sig = `${rm.label}|${rm.bankSeized ? 1 : 0}|${isCoupleRoom ? 1 : 0}|${hasPendingRent ? pendingRent.amount : 0}|${hasPendingRent ? pendingRent.count : 0}|${hasWarn ? 1 : 0}|${arrearsActive ? arrearsCount : 0}|${rm.tenant ? rm.tenant.name : ''}|${rm.coTenant ? rm.coTenant.name : ''}|${sat}`;
         if (el.dataset.sig !== sig) {
           el.dataset.sig = sig;
           const roomName = el.children[0];
           const rentAmount = el.children[1];
-          el.className = hasPendingRent ? 'room-tag rent-due' : (rm.bankSeized || hasWarn) ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+          el.className = hasPendingRent ? 'room-tag rent-due' : (rm.bankSeized || hasWarn || arrearsActive) ? 'room-tag warn' : rm.tenant ? 'room-tag occupied' : 'room-tag';
+          const arrearsTag = arrearsActive ? ` • ⏰ ${arrearsCount}×` : '';
           roomName.textContent = hasPendingRent
-            ? `${rm.label}${coupleBadge} • COLLECT`
+            ? `${rm.label}${coupleBadge} • COLLECT${arrearsTag}`
             : rm.tenant
-              ? `${rm.label}${coupleBadge} • ${sat}%${hasWarn ? ' ⚠️' : ''}`
+              ? `${rm.label}${coupleBadge} • ${sat}%${hasWarn ? ' ⚠️' : ''}${arrearsTag}`
               : `${rm.label} • Kosong`;
           if (rm.bankSeized) roomName.textContent = `${rm.label} • Disita Bank`;
           rentAmount.textContent = hasPendingRent ? `Rp ${fmtRp(pendingRent.amount)}` : '';
           rentAmount.classList.toggle('hidden', rm.bankSeized || !hasPendingRent);
           if (rm.bankSeized) rentAmount.textContent = '';
           const coupleNote = isCoupleRoom ? ` · Menikah & tinggal bersama (${rm.tenant.name} & ${rm.coTenant.name})` : '';
+          const arrearsNote = arrearsCount > 0 ? ` · Menunggak ${arrearsCount}×` : '';
           el.title = rm.bankSeized
             ? `${rm.label} · Disita Bank (Rp ${fmtRp(rm.seizedValue || RAB_PER_ROOM)}) · tap untuk lihat & tebus`
             : hasPendingRent
-              ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap untuk collect Rp ${fmtRp(pendingRent.amount)} & lihat detail${coupleNote}`
+              ? `${rm.label} · ${pendingRent.count} tagihan siap dibayar · tap untuk collect Rp ${fmtRp(pendingRent.amount)} & lihat detail${coupleNote}${arrearsNote}`
               : rm.tenant
-                ? `${rm.label} · ${rm.tenant.name}${coupleNote} · Kepuasan ${sat}% · tap untuk lihat penghuni & aset`
+                ? `${rm.label} · ${rm.tenant.name}${coupleNote}${arrearsNote} · Kepuasan ${sat}% · tap untuk lihat penghuni & aset`
                 : `${rm.label} · Kosong · tap untuk lihat aset kamar`;
           el.setAttribute('aria-label', el.title);
         }
@@ -608,15 +613,91 @@
       updateTrashCenterLabels(minY, maxY, vw, vh);
     }
 
+    function getNavigableKosRooms() {
+      return [...state.rooms].sort((a, b) => String(a.label || '').localeCompare(String(b.label || ''), 'id', { numeric: true }));
+    }
+
+    function openNpcCardForRoom(targetRoom, currentBlockId = null) {
+      if (!targetRoom) return;
+      state.followNpc = null;
+      if (currentBlockId && targetRoom.blockId && targetRoom.blockId !== currentBlockId) {
+        focusBlock(targetRoom.blockId, false);
+      }
+      showNpcCard(targetRoom.tenant || targetRoom.coTenant || null, targetRoom);
+    }
+
+    function navigateNpcCardRoom(direction) {
+      const rooms = getNavigableKosRooms();
+      if (rooms.length < 2) return;
+      const currentLabel = state.selectedRoomLabel || state.selectedNpc?.roomLabel || null;
+      const currentIndex = rooms.findIndex((item) => item.label === currentLabel);
+      if (currentIndex < 0) return;
+      const currentBlockId = rooms[currentIndex]?.blockId || null;
+      const nextIndex = (currentIndex + direction + rooms.length) % rooms.length;
+      openNpcCardForRoom(rooms[nextIndex], currentBlockId);
+    }
+
+    function jumpNpcCardRoom(targetLabel) {
+      const rooms = getNavigableKosRooms();
+      const targetRoom = rooms.find((item) => item.label === targetLabel);
+      if (!targetRoom) return;
+      const currentLabel = state.selectedRoomLabel || state.selectedNpc?.roomLabel || null;
+      const currentBlockId = rooms.find((item) => item.label === currentLabel)?.blockId || null;
+      openNpcCardForRoom(targetRoom, currentBlockId);
+    }
+
     function showNpcCard(npc, roomOverride = null) {
       const rm = roomOverride || (npc?.roomLabel ? state.rooms.find((r) => r.label === npc.roomLabel) : null);
       if (!npc && !rm) return;
       closeAllSideCards();
       if (window.innerWidth < 820 && state.phoneOpen) togglePhone(false);
       state.selectedNpc = npc || null;
+      state.selectedRoomLabel = rm?.label || null;
       const card = document.getElementById('npc-card');
       if (!card) return;
       const activeNpc = npc || null;
+
+      const roomNav = document.getElementById('npc-room-nav');
+      const roomPrevBtn = document.getElementById('npc-room-prev-btn');
+      const roomNextBtn = document.getElementById('npc-room-next-btn');
+      const roomNavLabel = document.getElementById('npc-room-nav-label');
+      const roomPills = document.getElementById('npc-room-pills');
+      if (roomNav && roomPrevBtn && roomNextBtn && roomNavLabel) {
+        const navRooms = rm ? getNavigableKosRooms() : [];
+        const navIndex = rm ? navRooms.findIndex((item) => item.label === rm.label) : -1;
+        if (navIndex >= 0 && navRooms.length > 0) {
+          const canStep = navRooms.length > 1;
+          const prevRoom = navRooms[(navIndex - 1 + navRooms.length) % navRooms.length];
+          const nextRoom = navRooms[(navIndex + 1) % navRooms.length];
+          roomNav.classList.remove('hidden');
+          roomNavLabel.textContent = `Kamar ${rm.label} (${navIndex + 1}/${navRooms.length})`;
+          roomPrevBtn.textContent = canStep ? `‹ ${prevRoom.label}` : '‹ -';
+          roomNextBtn.textContent = canStep ? `${nextRoom.label} ›` : '- ›';
+          roomPrevBtn.disabled = !canStep;
+          roomNextBtn.disabled = !canStep;
+          roomPrevBtn.setAttribute('aria-label', canStep ? `Geser ke kamar ${prevRoom.label}` : 'Tidak ada kamar lain');
+          roomNextBtn.setAttribute('aria-label', canStep ? `Geser ke kamar ${nextRoom.label}` : 'Tidak ada kamar lain');
+          roomPrevBtn.onclick = () => navigateNpcCardRoom(-1);
+          roomNextBtn.onclick = () => navigateNpcCardRoom(1);
+          if (roomPills) {
+            const sameBlockRooms = navRooms.filter((item) => item.blockId === rm.blockId);
+            roomPills.innerHTML = sameBlockRooms.map((item) => {
+              const active = item.label === rm.label;
+              const pillArrears = item.tenant?.rentDecisionPending;
+              const pillDot = item.bankSeized ? 'bg-rose-400' : pillArrears ? 'bg-amber-400' : item.tenant ? 'bg-emerald-400' : 'bg-slate-500';
+              return `<button type="button" data-npc-jump-room="${escapeHtml(item.label)}" class="game-btn shrink-0 rounded-lg px-2 py-0.5 text-[9.5px] font-extrabold border inline-flex items-center gap-1 ${active ? 'bg-sky-400 text-slate-950 border-sky-200' : 'bg-slate-800/90 text-slate-200 border-white/10 hover:bg-slate-700'}"><span class="h-1.5 w-1.5 rounded-full ${pillDot}"></span>${escapeHtml(item.label)}</button>`;
+            }).join('');
+            roomPills.querySelectorAll('[data-npc-jump-room]').forEach((btn) => {
+              btn.onclick = () => jumpNpcCardRoom(btn.dataset.npcJumpRoom);
+            });
+          }
+        } else {
+          roomNav.classList.add('hidden');
+          roomPrevBtn.onclick = null;
+          roomNextBtn.onclick = null;
+          if (roomPills) roomPills.innerHTML = '';
+        }
+      }
       document.getElementById('npc-card-name').textContent = activeNpc ? activeNpc.name : `Kamar ${rm.label}`;
       document.getElementById('npc-card-role').textContent = activeNpc
         ? activeNpc.role
@@ -650,6 +731,8 @@
             .filter((bill) => bill.roomLabel === rm.label)
             .reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
           const arrears = activeNpc ? Math.max(0, Number(activeNpc.rentArrears) || 0) : 0;
+          const arrearsCount = getTenantArrearsCount(activeNpc);
+          const arrearsActive = Boolean(activeNpc?.rentDecisionPending || arrears > 0);
           const motorText = rm.motorTheftPending ? 'Hilang ⚠️' : rm.parkedMoto ? 'Terparkir ✓' : 'Tidak ada';
           const statusText = rm.bankSeized
             ? 'Disita Bank 🔒'
@@ -663,6 +746,9 @@
               ? `${rm.trashPiles.length} titik ⚠️`
               : 'Bersih ✓';
           const redeemCost = Math.max(1, Number(rm.seizedValue) || RAB_PER_ROOM);
+          const arrearsValueText = arrears > 0
+            ? `Rp ${fmtRp(arrears)}${arrearsCount > 0 ? ` (${arrearsCount}×)` : ''}`
+            : (arrearsCount > 0 ? `Rp 0 (${arrearsCount}×)` : 'Rp 0');
           roomInfoBox.classList.remove('hidden');
           roomInfoBox.innerHTML = `
             <div class="text-slate-300">Tarif: <b class="text-amber-300">Rp ${fmtRp(rm.rentPrice)}/bln</b></div>
@@ -670,7 +756,8 @@
             <div class="text-slate-300">Sewa harian: <b class="${pendingSum > 0 ? 'text-emerald-300' : 'text-slate-200'}">${pendingSum > 0 ? `Rp ${fmtRp(pendingSum)} siap` : 'Lunas'}</b></div>
             <div class="text-slate-300 text-right">Kebersihan: <b class="${(rm.trashPiles?.length || block?.trashCenterFull) ? 'text-rose-300' : 'text-emerald-300'}">${trashText}</b></div>
             <div class="text-slate-300">Motor: <b class="${rm.motorTheftPending ? 'text-rose-300' : 'text-sky-200'}">${motorText}</b></div>
-            <div class="text-slate-300 text-right">Tunggakan: <b class="${arrears > 0 ? 'text-rose-300' : 'text-emerald-300'}">${arrears > 0 ? `Rp ${fmtRp(arrears)}` : 'Rp 0'}</b></div>
+            <div class="text-slate-300 text-right">Tunggakan: <b class="${arrears > 0 ? 'text-rose-300' : arrearsCount > 0 ? 'text-amber-300' : 'text-emerald-300'}">${arrearsValueText}</b></div>
+            ${arrearsCount > 0 ? `<div class="col-span-2 mt-0.5 rounded-lg ${arrearsActive ? 'bg-rose-950/70 border border-rose-400/40 text-rose-200' : 'bg-amber-950/50 border border-amber-400/30 text-amber-200'} px-2 py-1 text-[9.5px] font-bold flex items-center justify-between gap-2"><span>${arrearsActive ? '⏰ Sedang Menunggak' : '📋 Riwayat Tunggakan'}</span><b class="tabular-nums">${arrearsCount}× menunggak</b></div>` : ''}
             ${rm.bankSeized ? `<button type="button" data-npc-redeem="${escapeHtml(rm.label)}" class="game-btn col-span-2 mt-1 w-full rounded-lg bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-[10px] font-extrabold text-white">🔓 Tebus Sitaan • Rp ${fmtRp(redeemCost)}</button>` : ''}
           `;
           roomInfoBox.querySelectorAll('[data-npc-redeem]').forEach((btn) => {
@@ -1318,8 +1405,12 @@
           if (!chat.isGroup && state.rooms.some((room) => room.motorTheftPending && room.tenant?.id === chat.id)) {
             return { isPriority: true, needsAction: true, label: 'Motor Hilang' };
           }
-          if (!chat.isGroup && state.rooms.some((room) => room.tenant?.rentDecisionPending && room.tenant?.id === chat.id)) {
-            return { isPriority: true, needsAction: true, label: 'Menunggak' };
+          const arrearsChatRoom = !chat.isGroup
+            ? state.rooms.find((room) => room.tenant?.rentDecisionPending && room.tenant?.id === chat.id)
+            : null;
+          if (arrearsChatRoom) {
+            const arrearsCount = getTenantArrearsCount(arrearsChatRoom.tenant);
+            return { isPriority: true, needsAction: true, label: arrearsCount > 0 ? `Menunggak ${arrearsCount}×` : 'Menunggak' };
           }
           if (chat.id === 'wedding-rental' && state.randomEvents?.wedding?.status === 'offered') {
             return { isPriority: true, needsAction: true, label: 'Sewa Lahan' };
@@ -1569,7 +1660,7 @@
                   </div>`).join('')}
             </div>
             ${arrearsRoom ? `<div class="shrink-0 border-t border-rose-200 bg-rose-50 px-2 py-2">
-              <div class="mb-1.5 text-[10px] font-bold text-rose-950">⚠ Prioritas — Tunggakan sewa kamar ${escapeHtml(arrearsRoom.label)}: Rp ${fmtRp(arrearsRoom.tenant?.rentArrears || 0)}</div>
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">⚠ Prioritas — Tunggakan sewa kamar ${escapeHtml(arrearsRoom.label)}: Rp ${fmtRp(arrearsRoom.tenant?.rentArrears || 0)} • Sudah ${getTenantArrearsCount(arrearsRoom.tenant)}× menunggak</div>
               <div class="grid grid-cols-2 gap-1.5">
                 <button data-arrears-keep="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500">Pertahankan</button>
                 <button data-arrears-evict="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Usir Penyewa</button>
@@ -1782,7 +1873,7 @@
                     </div>
                     ${rm.bankSeized ? `<button data-redeem-room="${rm.label}" class="game-btn w-full rounded-xl bg-rose-600 hover:bg-rose-500 px-2.5 py-2 text-[10px] font-extrabold text-white">🔓 Tebus Sitaan Bank • Rp ${fmtRp(redeemCost)}</button>` : ''}
                     ${rm.tenant && rm.coTenant ? `<div class="rounded-lg border border-rose-400/35 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100">💍 Menikah • Tinggal Bersama: ${escapeHtml(rm.tenant.name)} &amp; ${escapeHtml(rm.coTenant.name)}${rm.cohabitSurcharge > 0 ? ` <span class="text-amber-200">(+25%: +Rp ${fmtRp(rm.cohabitSurcharge)})</span>` : ''}</div>` : ''}
-                    ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div></div>` : ''}
+                    ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div>${getTenantArrearsCount(rm.tenant) > 0 ? `<div class="col-span-2 rounded-lg border ${rm.tenant.rentDecisionPending ? 'border-rose-400/35 bg-rose-950/45 text-rose-200' : 'border-amber-400/30 bg-amber-950/40 text-amber-200'} px-2 py-1 font-bold flex items-center justify-between gap-1"><span>${rm.tenant.rentDecisionPending ? '⏰ Sedang Menunggak' : '📋 Riwayat Tunggakan'}</span><span>${getTenantArrearsCount(rm.tenant)}× menunggak</span></div>` : ''}</div>` : ''}
                     <div class="grid grid-cols-2 gap-1.5">
                       ${Object.entries(UPGRADE_DEFS).map(([k, d]) => {
                         const lv = getRoomAssetLevel(rm.upgrades?.[k]);

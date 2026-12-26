@@ -67,7 +67,7 @@ test('save requests are serialized and portal checks use segment geometry in the
   assert.match(source, /if \(requestVersion === saveRequestVersion\)[\s\S]{0,240}state\.cachedSaveData = result\.save \|\| payload/);
   assert.match(source, /segmentCrossesGatePortal\(pos, target, PORTAL_Z, GATE_CENTER_X, 3\.5\)/);
   assert.match(source, /window\.addEventListener\('online',[\s\S]{0,180}state\.cachedSaveNeedsSync/);
-  assert.match(source, /disposeOwnedSceneResources\(\[npc\.motoGroup, npc\.mesh\], NPC_SHARED_MATERIALS\)/);
+  assert.match(source, /disposeOwnedSceneResources\(\[npc\.motoGroup, npc\.mesh\], NPC_SHARED_MATERIALS(?:, NPC_SHARED_GEOMETRIES)?\)/);
   assert.match(source, /const overlapsOtherVehicle = \(position, yaw, halfLength, halfWidth\)/);
   assert.match(source, /for \(const npc of state\.npcs \|\| \[\]\)[\s\S]{0,180}npc\.motoGroup/);
 });

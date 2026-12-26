@@ -183,6 +183,20 @@
           const localZ = dx * entry.sin + dz * entry.cos;
           if (Math.abs(localX) < entry.halfWidth + bodyRadius && Math.abs(localZ) < entry.halfDepth + bodyRadius) return true;
         }
+        if (actor?.isTenant && !isTenantAllowedAtSecurityPost(actor) && !isVehicleMover) {
+          const pad = bodyRadius;
+          const minX = SECURITY_POST_RESTRICTED_ZONE.minX - pad;
+          const maxX = SECURITY_POST_RESTRICTED_ZONE.maxX + pad;
+          const minZ = SECURITY_POST_RESTRICTED_ZONE.minZ - pad;
+          const maxZ = SECURITY_POST_RESTRICTED_ZONE.maxZ + pad;
+          if (x > minX && x < maxX && z > minZ && z < maxZ) {
+            const startedInside = from.x > minX && from.x < maxX && from.z > minZ && from.z < maxZ;
+            if (!startedInside) return true;
+            const centerX = (minX + maxX) / 2;
+            const centerZ = (minZ + maxZ) / 2;
+            if (Math.hypot(x - centerX, z - centerZ) <= Math.hypot(from.x - centerX, from.z - centerZ) + 0.015) return true;
+          }
+        }
         if (isNonTenantNpc(actor)) {
           for (const box of KOS_EXCLUSION_BOXES) {
             const pad = bodyRadius;
@@ -2134,12 +2148,28 @@
 
       if (valid.length === 0) return;
 
+      const trunkTex = makeCanvasTex(128, 128, (g, w, h) => {
+        const rnd = makeRng(4401);
+        g.fillStyle = '#5c4028'; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 90; i++) {
+          g.fillStyle = i % 2 ? 'rgba(38,24,12,0.28)' : 'rgba(130,96,60,0.18)';
+          g.fillRect(rnd() * w, 0, 1 + rnd() * 3, h);
+        }
+      }, 1, 2, false);
+      const leafTex = makeCanvasTex(128, 128, (g, w, h) => {
+        const rnd = makeRng(4402);
+        g.fillStyle = '#d9f99d'; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 160; i++) {
+          g.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.26)' : i % 3 === 1 ? 'rgba(20,83,45,0.22)' : 'rgba(132,204,22,0.22)';
+          g.beginPath(); g.arc(rnd() * w, rnd() * h, 4 + rnd() * 8, 0, Math.PI * 2); g.fill();
+        }
+      }, 1, 1, false);
       const trunkGeo = new THREE.CylinderGeometry(0.09, 0.19, 2.9, 8);
       const branchGeo = new THREE.CylinderGeometry(0.028, 0.075, 1.65, 5);
       const leafGeo = new THREE.IcosahedronGeometry(0.78, 1);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.94 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: trunkTex, roughness: 0.94 });
       const branchMat = new THREE.MeshStandardMaterial({ color: 0x4f3825, roughness: 0.92 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, roughness: 0.86 });
 
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, valid.length);
       const branches = new THREE.InstancedMesh(branchGeo, branchMat, valid.length * 4);

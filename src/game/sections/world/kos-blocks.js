@@ -363,7 +363,19 @@
         doorLeaf.position.set(0.38, 1.03, 0); doorLeaf.castShadow = true; doorPivot.add(doorLeaf);
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), MAT.brass);
         knob.position.set(0.66, 0.98, 0.05); doorPivot.add(knob);
+        const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.16, 0.014), MAT.steel);
+        kickPlate.position.set(0.38, 0.12, 0.032); doorPivot.add(kickPlate);
         roomGroup.add(doorPivot);
+        const doorMat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.025, 0.36), MAT.woodDark);
+        doorMat.position.set(-0.55, FLOOR_Y + 0.068, fZ + 0.42); roomGroup.add(doorMat);
+        const plinthTrim = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH - 0.14, 0.09, 0.03), MAT.woodDark);
+        plinthTrim.position.set(0, FLOOR_Y + 0.095, -ROOM_DEPTH / 2 + 0.11); roomGroup.add(plinthTrim);
+        const lightSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.02), MAT.trimWhite);
+        lightSwitch.position.set(-0.18, FLOOR_Y + 1.24, fZ - 0.09); roomGroup.add(lightSwitch);
+        const switchBtn = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.055, 0.012), MAT.steel);
+        switchBtn.position.set(-0.18, FLOOR_Y + 1.24, fZ - 0.102); roomGroup.add(switchBtn);
+        const rainGutter = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH + 0.04, 0.06, 0.08), MAT.steel);
+        rainGutter.position.set(0, FLOOR_Y + ROOM_HEIGHT + 0.01, fZ + 1.32); roomGroup.add(rainGutter);
 
         // Jendela berongga 4 sisi + gorden samping + kaca bening transparan agar interior terlihat jelas!
         const glassMat = makeWindowGlassMat();

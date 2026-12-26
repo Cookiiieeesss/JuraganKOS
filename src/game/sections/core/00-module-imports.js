@@ -50,7 +50,12 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       regenerateMovementToken,
       syncMovementTokenProgress
     } from '/src/features/traffic/movement-token.mjs';
-    import { createSerialOperationQueue } from '/src/features/save/save-support.mjs';
+    import {
+      compactSaveForStorage,
+      createSerialOperationQueue,
+      isSuspiciousProgressReset,
+      shouldPreferIncomingSave
+    } from '/src/features/save/save-support.mjs';
     import { disposeOwnedSceneResources } from '/src/features/rendering/dispose-owned-resources.mjs';
     import {
       appendConversationMessage,

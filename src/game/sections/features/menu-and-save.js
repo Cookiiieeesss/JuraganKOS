@@ -7,6 +7,40 @@
     function localSaveStorageKey(ip = state.clientIp) {
       return `juragankos_save_${safeIpKey(ip)}`;
     }
+    function localSaveBackupStorageKey(ip = state.clientIp) {
+      return `juragankos_save_backup_${safeIpKey(ip)}`;
+    }
+    function readLocalSaveSafely(key) {
+      if (!key) return null;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        return parsed && typeof parsed === 'object' && parsed.economy && typeof parsed.economy === 'object'
+          ? parsed
+          : null;
+      } catch (err) {
+        console.warn('Cadangan save lokal tidak dapat dibaca:', key, err);
+        return null;
+      }
+    }
+    function writeLocalSaveSafely(key, payload) {
+      if (!key || !payload || typeof payload !== 'object') return false;
+      try {
+        localStorage.setItem(key, JSON.stringify(payload));
+        return true;
+      } catch (err) {
+        try {
+          const compact = compactSaveForStorage(payload, { dropRecoveryBackup: true, maxChatsMessages: 30 });
+          if (compact) {
+            localStorage.setItem(key, JSON.stringify(compact));
+            return true;
+          }
+        } catch (compactErr) {
+          console.warn('Cadangan save lokal ringkas juga gagal ditulis.', compactErr);
+        }
+        console.warn('Cadangan save lokal tidak dapat ditulis.', err);
+        return false;
+      }
+    }
     function localSettingsStorageKey(ip = state.clientIp) {
       return `juragankos_settings_${safeIpKey(ip)}`;
     }
@@ -169,18 +203,20 @@
       }
       const legacySaveKey = legacyIp ? `juragankos_save_${safeIpKey(legacyIp)}` : null;
       for (const key of [localSaveStorageKey(), legacySaveKey].filter(Boolean)) {
-        try {
-          const localSave = JSON.parse(localStorage.getItem(key) || 'null');
-          if (!localSave || typeof localSave !== 'object') continue;
-          const localTimestamp = Date.parse(localSave.savedAt || '') || 0;
-          const remoteTimestamp = Date.parse(state.lastSavedAt || '') || 0;
-          if (!state.cachedSaveData || localTimestamp > remoteTimestamp) {
-            state.cachedSaveData = localSave;
-            state.lastSavedAt = localSave.savedAt || null;
-            state.cachedSaveNeedsSync = true;
-          }
-        } catch (err) {
-          console.warn('Cadangan save lokal tidak dapat dibaca.', err);
+        const localSave = readLocalSaveSafely(key);
+        if (!localSave) continue;
+        if (shouldPreferIncomingSave(localSave, state.cachedSaveData)) {
+          state.cachedSaveData = localSave;
+          state.lastSavedAt = localSave.savedAt || null;
+          state.cachedSaveNeedsSync = true;
+        }
+      }
+      if (!state.cachedSaveData) {
+        const backupSave = readLocalSaveSafely(localSaveBackupStorageKey());
+        if (backupSave) {
+          state.cachedSaveData = backupSave;
+          state.lastSavedAt = backupSave.savedAt || null;
+          state.cachedSaveNeedsSync = true;
         }
       }
       try {
@@ -459,6 +495,7 @@
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
           rentArrears: Math.max(0, Number(rm.tenant.rentArrears) || 0),
+          rentArrearsCount: Math.max(0, Math.floor(Number(rm.tenant.rentArrearsCount) || 0)),
           rentDecisionPending: Boolean(rm.tenant.rentDecisionPending),
           lastArrearsDay: Math.max(0, Number(rm.tenant.lastArrearsDay) || 0)
         } : null,
@@ -480,7 +517,9 @@
           lastChoreDay: rm.coTenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.coTenant.choreCooldownUntil || 0,
           rentArrears: Math.max(0, Number(rm.coTenant.rentArrears) || 0),
+          rentArrearsCount: Math.max(0, Math.floor(Number(rm.coTenant.rentArrearsCount) || 0)),
           rentDecisionPending: Boolean(rm.coTenant.rentDecisionPending),
+          lastArrearsDay: Math.max(0, Number(rm.coTenant.lastArrearsDay) || 0),
           isCohabitant: true
         } : null
       }));
@@ -680,21 +719,38 @@
         if (state.account?.id !== accountId) return false;
         const payload = buildSaveData();
         const storageKey = localSaveStorageKey();
+        const backupKey = localSaveBackupStorageKey();
+        const existingLocal = readLocalSaveSafely(storageKey);
+        const allowForceReplace = Boolean(state.forceNextSaveReplace);
+        if (!allowForceReplace && existingLocal && isSuspiciousProgressReset(payload, existingLocal)) {
+          console.warn('Menahan penyimpanan lokal/server karena progres tampak mundur/kosong.');
+          if (showFeedback) {
+            showToast('Save ditahan otomatis untuk melindungi progres sebelumnya.', 'warn');
+          }
+          return false;
+        }
+        if (existingLocal && (!isSuspiciousProgressReset(existingLocal, payload) || allowForceReplace)) {
+          writeLocalSaveSafely(backupKey, existingLocal);
+        }
         if (requestVersion === saveRequestVersion) {
           state.cachedSaveData = payload;
           state.lastSavedAt = payload.savedAt;
         }
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(payload));
-        } catch (err) {
-          console.warn('Cadangan save lokal tidak dapat ditulis.', err);
-        }
+        writeLocalSaveSafely(storageKey, payload);
 
         try {
           let response = null;
           let result = {};
           let lastError = null;
-          const serializedPayload = JSON.stringify(payload);
+          let uploadPayload = allowForceReplace ? { ...payload, forceReplace: true } : payload;
+          let serializedPayload = JSON.stringify(uploadPayload);
+          if (serializedPayload.length > 1_650_000) {
+            const compacted = compactSaveForStorage(payload, { dropRecoveryBackup: true, maxChatsMessages: 35 });
+            if (compacted) {
+              uploadPayload = allowForceReplace ? { ...compacted, forceReplace: true } : compacted;
+              serializedPayload = JSON.stringify(uploadPayload);
+            }
+          }
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
               response = await fetchWithTimeout(apiEndpoint('/api/save'), {
@@ -703,6 +759,15 @@
                 body: serializedPayload
               }, 20000);
               result = await response.json().catch(() => ({}));
+              if (response.status === 409 && result.preservedSave) {
+                state.cachedSaveData = result.preservedSave;
+                state.lastSavedAt = result.preservedSave.savedAt || state.lastSavedAt;
+                state.cachedSaveNeedsSync = false;
+                writeLocalSaveSafely(backupKey, result.preservedSave);
+                showToast(result.error || 'Progres lama di server dipertahankan agar tidak hilang.', 'warn');
+                refreshMenuSaveUI();
+                return false;
+              }
               if (!response.ok) {
                 const httpError = new Error(result.error || ('Save gagal (HTTP ' + response.status + ').'));
                 if ([502, 503, 504].includes(response.status) && attempt === 0) {
@@ -725,6 +790,7 @@
           }
           if (lastError) throw lastError;
           if (state.account?.id !== accountId) return false;
+          if (allowForceReplace) state.forceNextSaveReplace = false;
 
           if (result.googleBonusGranted) {
             const savedGold = Number(result.save?.economy?.gold);
@@ -737,11 +803,7 @@
             state.cachedSaveNeedsSync = false;
             state.lastSavedAt = result.savedAt || state.cachedSaveData.savedAt || payload.savedAt;
             state.cachedSaveData.savedAt = state.lastSavedAt;
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(state.cachedSaveData));
-            } catch (err) {
-              console.warn('Cadangan save lokal tidak dapat ditulis.', err);
-            }
+            writeLocalSaveSafely(storageKey, state.cachedSaveData);
             state.saveFailureNotified = false;
           }
         } catch (err) {
@@ -777,8 +839,10 @@
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
           if (state.account?.id !== accountId) return false;
-          try { localStorage.removeItem(storageKey); }
-          catch (err) { console.warn('Cadangan save lokal tidak dapat dihapus.', err); }
+          try {
+            localStorage.removeItem(storageKey);
+            localStorage.removeItem(localSaveBackupStorageKey());
+          } catch (err) { console.warn('Cadangan save lokal tidak dapat dihapus.', err); }
           if (requestVersion === saveRequestVersion) {
             state.cachedSaveData = null;
             state.lastSavedAt = null;
@@ -913,7 +977,22 @@
         state.lastSavedAt = offlineSnapshot.savedAt;
         state.cachedSaveNeedsSync = true;
         try { localStorage.setItem(localSaveStorageKey(), JSON.stringify(offlineSnapshot)); }
-        catch (err) { console.warn('Cadangan save lokal tidak dapat ditulis saat game ditinggalkan.', err); }
+        catch (err) { writeLocalSaveSafely(localSaveStorageKey(), offlineSnapshot); }
+        writeLocalSaveSafely(localSaveBackupStorageKey(), offlineSnapshot);
+        try {
+          if (state.account && typeof fetch === 'function') {
+            const compactBody = JSON.stringify(compactSaveForStorage(offlineSnapshot, { dropRecoveryBackup: true, maxChatsMessages: 25 }) || offlineSnapshot);
+            if (compactBody.length <= 60_000) {
+              fetch(apiEndpoint('/api/save'), {
+                method: 'POST',
+                credentials: 'include',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: compactBody
+              }).catch(() => {});
+            }
+          }
+        } catch (_) {}
         saveGameNow(false);
       }
     }
@@ -973,6 +1052,14 @@
     });
     document.addEventListener('freeze', () => handleAppEnterBackground());
     document.addEventListener('resume', () => handleAppReturnForeground({ forceLoopRestart: true }));
+    window.addEventListener('beforeunload', () => {
+      if (!state.hasSessionStarted || !state.account) return;
+      try {
+        const snapshot = buildSaveData();
+        writeLocalSaveSafely(localSaveStorageKey(), snapshot);
+        writeLocalSaveSafely(localSaveBackupStorageKey(), snapshot);
+      } catch (_) {}
+    });
     window.addEventListener('focus', () => handleAppReturnForeground());
 
     function applySaveData(save) {
@@ -1390,6 +1477,9 @@
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
               npc.rentDecisionPending = Boolean(st.rentDecisionPending);
+              npc.rentArrearsCount = Number.isFinite(Number(st.rentArrearsCount))
+                ? Math.max(0, Math.floor(Number(st.rentArrearsCount)))
+                : ((npc.rentDecisionPending || npc.rentArrears > 0) ? 1 : 0);
               npc.lastArrearsDay = Math.max(0, Number(st.lastArrearsDay) || 0);
               npc.motoState = 'resident';
               npc.mesh.position.copy(rm.insidePos);
@@ -1443,6 +1533,9 @@
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
               npc.rentDecisionPending = Boolean(st.rentDecisionPending);
+              npc.rentArrearsCount = Number.isFinite(Number(st.rentArrearsCount))
+                ? Math.max(0, Math.floor(Number(st.rentArrearsCount)))
+                : ((npc.rentDecisionPending || npc.rentArrears > 0) ? 1 : 0);
               npc.lastArrearsDay = Math.max(0, Number(st.lastArrearsDay) || 0);
               npc.isCohabitant = true;
               npc.maritalStatus = 'married_cohabiting';
@@ -1876,15 +1969,20 @@
       }
 
       if (state.hasSessionStarted) {
+        try { writeLocalSaveSafely(localSaveBackupStorageKey(), buildSaveData()); } catch (_) {}
         sessionStorage.setItem('jk_new_kos_name', name);
         sessionStorage.setItem('jk_autostart_new', '1');
         window.location.reload();
         return;
       }
 
+      if (state.cachedSaveData) {
+        writeLocalSaveSafely(localSaveBackupStorageKey(), state.cachedSaveData);
+      }
       updateKosSignboard(name);
       sessionStorage.removeItem('jk_new_kos_name');
       state.hasSessionStarted = true;
+      state.forceNextSaveReplace = true;
       state.cachedSaveData = null;
       state.lastSavedAt = null;
       grantWelcomeGoldBonus();

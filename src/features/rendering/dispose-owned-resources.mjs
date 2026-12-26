@@ -1,4 +1,4 @@
-export function disposeOwnedSceneResources(roots, sharedMaterials = new Set()) {
+export function disposeOwnedSceneResources(roots, sharedMaterials = new Set(), sharedGeometries = new Set()) {
   const visitedObjects = new Set();
   const ownedGeometries = new Set();
   const ownedMaterials = new Set();
@@ -17,7 +17,7 @@ export function disposeOwnedSceneResources(roots, sharedMaterials = new Set()) {
   const visit = (object) => {
     if (!object || visitedObjects.has(object)) return;
     visitedObjects.add(object);
-    if (object.geometry) ownedGeometries.add(object.geometry);
+    if (object.geometry && !sharedGeometries.has(object.geometry)) ownedGeometries.add(object.geometry);
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
       if (!material || sharedMaterials.has(material)) continue;

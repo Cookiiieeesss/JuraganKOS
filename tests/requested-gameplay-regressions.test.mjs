@@ -256,6 +256,24 @@ test('warned tenants always reply, kavling houses light up brightly at night, an
   assert.ok(source.includes('action: () => openLateRentChat(lateRoom.label)'));
 });
 
+test('tenant card supports stepping between rooms and tracks arrears count across UI and saves', async () => {
+  const { combined: source, html: indexHtml } = await loadGameSource();
+  assert.ok(indexHtml.includes('id="npc-room-nav"'));
+  assert.ok(indexHtml.includes('id="npc-room-prev-btn"'));
+  assert.ok(indexHtml.includes('id="npc-room-next-btn"'));
+  assert.ok(source.includes('function getNavigableKosRooms()'));
+  assert.ok(source.includes('function navigateNpcCardRoom(direction)'));
+  assert.ok(source.includes('state.selectedRoomLabel = rm?.label || null;'));
+  assert.ok(source.includes('roomPrevBtn.onclick = () => navigateNpcCardRoom(-1);'));
+  assert.ok(source.includes('roomNextBtn.onclick = () => navigateNpcCardRoom(1);'));
+  assert.ok(source.includes('function getTenantArrearsCount(tenant)'));
+  assert.ok(source.includes('tenant.rentArrearsCount = Math.max(0, Math.floor(Number(tenant.rentArrearsCount) || 0)) + 1;'));
+  assert.ok(source.includes('rentArrearsCount: Math.max(0, Math.floor(Number(rm.tenant.rentArrearsCount) || 0)),'));
+  assert.ok(source.includes('rentArrearsCount: Math.max(0, Math.floor(Number(rm.coTenant.rentArrearsCount) || 0)),'));
+  assert.ok(source.includes('${arrearsCount}× menunggak'));
+  assert.ok(source.includes('Sudah ${getTenantArrearsCount(arrearsRoom.tenant)}× menunggak'));
+});
+
 test('preman spawns 3D NPCs and scales to expert tier at level 3 with security interception', async () => {
   const { combined: source } = await loadGameSource();
   assert.ok(source.includes('function isExpertThreatTier('));
@@ -321,4 +339,77 @@ test('gate sidewalk removes the black RFID post, courier sends no Wassap chats, 
   assert.match(source, /const camSmooth = 1 - Math\.exp\(-7\.5 \* realDt\);/);
   assert.match(source, /if \(!state\.menuOpen\) updateRoomLabels\(\);/);
   assert.match(source, /!sc\.id\.startsWith\('ojol-'\)/);
+});
+
+test('resident card navigation pills/swipe, arrears count display, security-post route guard, save hardening, and shared ultra detailing', async () => {
+  const { combined: source, html } = await loadGameSource();
+  const saveApi = await readFile(new URL('../api/save.js', import.meta.url), 'utf8');
+  const saveLib = await readFile(new URL('../src/features/save/save-support.mjs', import.meta.url), 'utf8');
+  const saveMod = await import('../src/features/save/save-support.mjs');
+
+  // 1. Card penghuni navigasi antar kamar (C03 <-> C04) + pill blok + swipe + keyboard
+  assert.ok(html.includes('id="npc-room-pills"'));
+  assert.ok(source.includes('function openNpcCardForRoom('));
+  assert.ok(source.includes('function jumpNpcCardRoom('));
+  assert.ok(source.includes('data-npc-jump-room='));
+  assert.ok(source.includes("event.key === 'ArrowLeft'"));
+  assert.ok(source.includes("event.key === 'ArrowRight'"));
+
+  // 2. Informasi jumlah kali menunggak muncul di card, label kamar, KosBank, dan Wassap
+  assert.ok(source.includes('Menunggak ${arrearsCount}×'));
+  assert.ok(source.includes('${getTenantArrearsCount(rm.tenant)}× menunggak'));
+  assert.ok(source.includes("const arrearsTag = arrearsActive ? ` • ⏰ ${arrearsCount}×` : '';"));
+  assert.ok(source.includes('lastArrearsDay: Math.max(0, Number(rm.coTenant.lastArrearsDay) || 0)'));
+
+  // 3. Penyewa dilarang masuk rute/zona Pos Security kecuali saat mengambil pesanan
+  assert.ok(source.includes('const SECURITY_POST_RESTRICTED_ZONE ='));
+  assert.ok(source.includes('function isTenantAllowedAtSecurityPost('));
+  assert.ok(source.includes('if (tenant && !isTenantAllowedAtSecurityPost(tenant)) return [];'));
+  assert.ok(source.includes('if (actor?.isTenant && !isTenantAllowedAtSecurityPost(actor) && !isVehicleMover)'));
+  assert.ok(source.includes('parcel.userData.npcCollisionIgnore = true;'));
+  assert.ok(source.includes('const pickupRoute = buildPathToSecurityPost(room, tenant.mesh.position, tenant);'));
+
+  // 4. Proteksi anti-kehilangan save di client & server
+  const advancedSave = {
+    savedAt: '2026-12-26T10:00:00.000Z',
+    time: { day: 18, gameRunId: 'run-a' },
+    economy: { money: 95_000_000, gold: 20, transactions: Array(10).fill({ amount: 1000 }) },
+    security: { securityLevel: 2 },
+    rooms: Array.from({ length: 8 }, (_, idx) => ({ label: `A0${idx + 1}`, tenant: { name: 'A' }, upgrades: { kasur: 2 } })),
+    kavlingPlots: [{ num: 1, status: 'built' }],
+    progression: { xp: 400 }
+  };
+  const freshOverwrite = {
+    savedAt: '2026-12-26T10:05:00.000Z',
+    time: { day: 1, gameRunId: 'run-b' },
+    economy: { money: 25_000_000, gold: 10, transactions: [] },
+    security: { securityLevel: 0 },
+    rooms: Array.from({ length: 4 }, (_, idx) => ({ label: `A0${idx + 1}`, tenant: null, upgrades: {} })),
+    kavlingPlots: [],
+    progression: { xp: 0 }
+  };
+  assert.equal(saveMod.isSuspiciousProgressReset(freshOverwrite, advancedSave), true);
+  assert.equal(saveMod.shouldPreferIncomingSave(freshOverwrite, advancedSave), false);
+  assert.equal(saveMod.shouldPreferIncomingSave({ ...advancedSave, savedAt: '2026-12-26T10:10:00.000Z' }, advancedSave), true);
+  const compacted = saveMod.compactSaveForStorage({
+    ...advancedSave,
+    chats: [{ id: 'c1', avatar: 'x'.repeat(500), messages: Array.from({ length: 80 }, (_, i) => ({ text: String(i) })) }]
+  });
+  assert.equal(compacted.chats[0].avatar, '');
+  assert.equal(compacted.chats[0].messages.length, 40);
+  assert.ok(saveLib.includes('export function isSuspiciousProgressReset('));
+  assert.ok(saveApi.includes('isSuspiciousOverwrite(save, previousSave)'));
+  assert.ok(saveApi.includes('save.recoveryBackup = snapshot;'));
+  assert.ok(saveApi.includes('2 * 1024 * 1024'));
+  assert.ok(source.includes('localSaveBackupStorageKey'));
+  assert.ok(source.includes('writeLocalSaveSafely'));
+  assert.ok(source.includes('response.status === 409 && result.preservedSave'));
+
+  // 5. Ultra detailing NPC & kendaraan dengan shared geometry/material
+  assert.ok(source.includes('const _vehSharedGeo = {'));
+  assert.ok(source.includes('const _npcSharedGeo = {'));
+  assert.ok(source.includes('const NPC_SHARED_GEOMETRIES = new Set(['));
+  assert.ok(source.includes('disposeOwnedSceneResources([npc.motoGroup, npc.mesh], NPC_SHARED_MATERIALS, NPC_SHARED_GEOMETRIES)'));
+  assert.ok(source.includes('_vehiclePlateTex'));
+  assert.ok(source.includes('const rainGutter ='));
 });

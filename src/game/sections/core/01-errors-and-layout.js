@@ -207,11 +207,18 @@
 
     // Batas ketat area kos & kotak halangan agar NPC selain penyewa tidak masuk/menembus tembok
     const KOS_COMPLEX_BOUNDS = { minX: -21.6, maxX: 23.6, minZ: -33.8, maxZ: 10.1 };
+    const SECURITY_POST_RESTRICTED_ZONE = { minX: 6.1, maxX: 11.4, minZ: 5.5, maxZ: 9.35 };
     const KOS_EXCLUSION_BOXES = [
       KOS_COMPLEX_BOUNDS,
       { minX: 6.1, maxX: 9.1, minZ: 5.4, maxZ: 8.2 },
       { minX: 19.6, maxX: 21.6, minZ: -31.5, maxZ: -29.5 }
     ];
+    function isTenantAllowedAtSecurityPost(actor) {
+      return Boolean(
+        actor?.isTenant
+        && ['to_post', 'collecting', 'returning'].includes(actor.foodDeliveryState)
+      );
+    }
 
     function isInsideKosExclusion(pos, pad = 0) {
       return KOS_EXCLUSION_BOXES.some((box) =>
@@ -383,7 +390,16 @@
       return pts;
     }
 
-    function buildPathToSecurityPost(rm, fromPos) {
+    function buildPathToSecurityPost(rm, fromPos, tenant = null) {
+      if (tenant && !isTenantAllowedAtSecurityPost(tenant)) return [];
+      const start = fromPos || rm?.terracePos;
+      if (start && start.z > PORTAL_Z) {
+        return [
+          new THREE.Vector3(GATE_CENTER_X, 0.08, 11.20),
+          new THREE.Vector3(GATE_CENTER_X, 0.06, PORTAL_EXIT_STOP_Z),
+          getFoodDeliveryBoundaryPoint(0.06)
+        ];
+      }
       const pts = buildPathFromRoomToInnerGate(rm, fromPos);
       pts.push(
         new THREE.Vector3(GATE_CENTER_X, 0.06, PORTAL_EXIT_STOP_Z),
