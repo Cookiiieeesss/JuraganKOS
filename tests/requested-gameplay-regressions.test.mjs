@@ -37,11 +37,20 @@ test('only Tangerang road traffic carries a readable Pasang Iklan Disini videotr
   assert.ok(source.includes('const hasVideotronTrailer = i === 2;'));
   assert.ok(source.includes("ctx.fillText('Pasang Iklan Disini'"));
   assert.ok(source.includes('function attachMobileVideotronTrailer(carMesh)'));
-  assert.ok(source.includes('const boxBody = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.54, 1.48), housingMat);'));
+  assert.ok(source.includes('const boxBody = new THREE.Mesh(new THREE.BoxGeometry(3.45, 1.88, 2.06), housingMat);'));
   assert.ok(source.includes('const rearScreen = new THREE.Mesh('));
   assert.ok(source.includes('speed: hasVideotronTrailer ? rand(4.2, 5.4) : rand(7.5, 12.5),'));
   assert.ok(source.includes('trafficHalfLength: hasVideotronTrailer ? 5.0 : undefined'));
   assert.ok(spacing.includes('Number.isFinite(customLength) ? Math.max(baseLength, customLength) : baseLength'));
+});
+
+test('screen wake lock stays active while playing and releases when leaving the game', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes("navigator.wakeLock"));
+  assert.ok(source.includes("wakeLockApi.request('screen')"));
+  assert.ok(source.includes('function shouldKeepScreenAwake()'));
+  assert.ok(source.includes('return Boolean(state.hasSessionStarted && !state.menuOpen && !document.hidden);'));
+  assert.ok(source.includes('function releaseGameScreenWakeLock()'));
 });
 
 test('married tenants declining +25% cohabitation move out and arrears eviction settles owed rent', async () => {

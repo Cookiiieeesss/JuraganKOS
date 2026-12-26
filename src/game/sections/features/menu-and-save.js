@@ -970,7 +970,48 @@
       }
     }
 
+    let _screenWakeLock = null;
+    let _screenWakeLockPending = false;
+
+    function shouldKeepScreenAwake() {
+      return Boolean(state.hasSessionStarted && !state.menuOpen && !document.hidden);
+    }
+
+    async function requestGameScreenWakeLock() {
+      if (!shouldKeepScreenAwake()) return false;
+      if (_screenWakeLock && !_screenWakeLock.released) return true;
+      if (_screenWakeLockPending) return false;
+      const wakeLockApi = typeof navigator !== 'undefined' ? navigator.wakeLock : null;
+      if (!wakeLockApi || typeof wakeLockApi.request !== 'function') return false;
+      _screenWakeLockPending = true;
+      try {
+        const sentinel = await wakeLockApi.request('screen');
+        if (!shouldKeepScreenAwake()) {
+          try { await sentinel.release(); } catch (_) {}
+          return false;
+        }
+        _screenWakeLock = sentinel;
+        sentinel.addEventListener?.('release', () => {
+          if (_screenWakeLock === sentinel) _screenWakeLock = null;
+        }, { once: true });
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        _screenWakeLockPending = false;
+      }
+    }
+
+    function releaseGameScreenWakeLock() {
+      const sentinel = _screenWakeLock;
+      _screenWakeLock = null;
+      if (sentinel && !sentinel.released) {
+        sentinel.release?.().catch?.(() => {});
+      }
+    }
+
     function handleAppEnterBackground() {
+      releaseGameScreenWakeLock();
       if (state.hasSessionStarted && !state.menuOpen && state.timeSpeed > 0 && !hiddenClockStartedAt) {
         hiddenClockStartedAt = Date.now();
         hiddenClockSpeed = state.timeSpeed;
@@ -1032,6 +1073,7 @@
         }
 
         if (state.hasSessionStarted && !state.menuOpen) {
+          requestGameScreenWakeLock();
           const loopStalled = Date.now() - lastFrameWallMs > 1000 || animationFrameId === null;
           if (resumedFromHidden || fromWatchdog || forceLoopRestart || loopStalled) {
             resetNpcStuckTimersAfterResume();
@@ -1056,6 +1098,7 @@
     document.addEventListener('freeze', () => handleAppEnterBackground());
     document.addEventListener('resume', () => handleAppReturnForeground({ forceLoopRestart: true }));
     window.addEventListener('beforeunload', () => {
+      releaseGameScreenWakeLock();
       if (!state.hasSessionStarted || !state.account) return;
       try {
         const snapshot = buildSaveData();
@@ -1064,6 +1107,13 @@
       } catch (_) {}
     });
     window.addEventListener('focus', () => handleAppReturnForeground());
+    const ensureWakeLockOnGesture = () => {
+      if (shouldKeepScreenAwake() && (!_screenWakeLock || _screenWakeLock.released)) {
+        requestGameScreenWakeLock();
+      }
+    };
+    window.addEventListener('pointerdown', ensureWakeLockOnGesture, { passive: true });
+    window.addEventListener('touchstart', ensureWakeLockOnGesture, { passive: true });
 
     function applySaveData(save) {
       if (!save || typeof save !== 'object') return false;
@@ -1904,6 +1954,7 @@
       closeAllSideCards();
       if (state.phoneOpen) togglePhone(false);
       state.menuOpen = true;
+      releaseGameScreenWakeLock();
       showGameHUD(false);
       refreshMenuSaveUI();
       document.getElementById('main-menu')?.classList.remove('hidden-fade');
@@ -1919,6 +1970,7 @@
         state.timeSpeed = resumeSpeed;
       }
       state.menuOpen = false;
+      requestGameScreenWakeLock();
       ensureAnimationLoopRunning({ resetTime: true });
       document.getElementById('main-menu')?.classList.add('hidden-fade');
       showGameHUD(true);

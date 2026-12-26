@@ -104,148 +104,187 @@
 
     function createVideotronTexture(mirrored = false) {
       const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 280;
+      canvas.width = 1024;
+      canvas.height = 480;
       const ctx = canvas.getContext('2d');
       if (mirrored) {
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
       }
-      ctx.fillStyle = '#07111f';
+      ctx.fillStyle = '#050d1a';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#0f2435';
-      ctx.fillRect(18, 18, canvas.width - 36, canvas.height - 36);
+      ctx.fillStyle = '#0d2238';
+      ctx.fillRect(22, 22, canvas.width - 44, canvas.height - 44);
       ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+      ctx.lineWidth = 16;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
       ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(28, 28, canvas.width - 56, canvas.height - 56);
+      ctx.lineWidth = 5;
+      ctx.strokeRect(38, 38, canvas.width - 76, canvas.height - 76);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.shadowColor = '#22d3ee';
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '900 47px Arial, sans-serif';
-      ctx.fillText('Pasang Iklan Disini', canvas.width / 2, canvas.height / 2 + 4, canvas.width - 72);
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 84px Arial, sans-serif';
+      ctx.fillText('Pasang Iklan Disini', canvas.width / 2, canvas.height / 2 + 4, canvas.width - 104);
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#facc15';
-      ctx.fillRect(218, 222, 204, 7);
+      ctx.fillRect(312, 376, 400, 12);
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       return texture;
     }
 
     function attachMobileVideotronTrailer(carMesh) {
-      const trailer = new THREE.Group();
-      trailer.userData.npcCollisionIgnore = true;
-      carMesh.add(trailer);
-
-      const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.62 });
-      const housingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.44, metalness: 0.55 });
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.30, metalness: 0.80 });
+      // Truk Videotron seukuran truk sampah (panjang 5.15m, lebar 2.06m, bodi box 3.45×1.88×2.06m, roda Ø0.84m)
+      carMesh.userData.npcCollisionIgnore = true;
+      const cabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.30, metalness: 0.38 });
+      const housingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.56 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 });
       const hazardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.48, metalness: 0.15 });
+      const glassMat = _vehSharedMat.glass;
+      const truckTireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14);
+      truckTireGeo.rotateX(Math.PI / 2);
+      const truckRimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.30, 8);
+      truckRimGeo.rotateX(Math.PI / 2);
 
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.20, 1.58), deckMat);
-      deck.position.set(-3.50, 0.56, 0);
-      deck.castShadow = true;
-      deck.receiveShadow = true;
-      trailer.add(deck);
+      // Sasis baja penuh seukuran truk sampah (+X = depan)
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(5.15, 0.32, 2.05), MAT.steel);
+      chassis.position.set(0, 0.52, 0);
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      carMesh.add(chassis);
 
-      const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.20), frameMat);
-      hitch.position.set(-2.06, 0.50, 0);
-      trailer.add(hitch);
+      // Kabin depan truk videotron
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.54, 1.98), cabMat);
+      cab.position.set(1.74, 1.41, 0);
+      cab.castShadow = true;
+      cab.receiveShadow = true;
+      carMesh.add(cab);
 
-      // Kotak bodi videotron tertutup (LED box enclosure)
-      const boxBody = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.54, 1.48), housingMat);
-      boxBody.position.set(-3.50, 1.43, 0);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.58, 1.76), glassMat);
+      windshield.position.set(2.52, 1.70, 0);
+      carMesh.add(windshield);
+      [-1.0, 1.0].forEach((sz) => {
+        const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.52, 0.06), glassMat);
+        sideWin.position.set(1.88, 1.68, sz);
+        carMesh.add(sideWin);
+      });
+      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 2.06), _vehSharedMat.bumper);
+      frontBumper.position.set(2.58, 0.46, 0);
+      carMesh.add(frontBumper);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 1.12), frameMat);
+      grille.position.set(2.56, 0.90, 0);
+      carMesh.add(grille);
+
+      // Lampu depan & belakang truk
+      const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4c2, emissiveIntensity: 0.08 });
+      [-0.68, 0.68].forEach((lz) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 0.34), hlMat);
+        hl.position.set(2.56, 0.84, lz);
+        carMesh.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 0.34), _vehSharedMat.taillight);
+        tl.position.set(-2.59, 0.72, lz);
+        carMesh.add(tl);
+      });
+
+      // Kotak bodi videotron raksasa tertutup seukuran bak truk sampah
+      const boxBody = new THREE.Mesh(new THREE.BoxGeometry(3.45, 1.88, 2.06), housingMat);
+      boxBody.position.set(-0.84, 1.62, 0);
       boxBody.castShadow = true;
       boxBody.receiveShadow = true;
-      trailer.add(boxBody);
+      carMesh.add(boxBody);
 
-      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.08, 1.58), frameMat);
-      roofCap.position.set(-3.50, 2.23, 0);
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.10, 2.16), frameMat);
+      roofCap.position.set(-0.84, 2.60, 0);
       roofCap.castShadow = true;
-      trailer.add(roofCap);
+      carMesh.add(roofCap);
 
-      // Lis sudut aluminium & bumper belakang agar jelas berbentuk kotak
-      [-4.87, -2.13].forEach((cx) => {
-        [-0.75, 0.75].forEach((cz) => {
-          const corner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.60, 0.08), frameMat);
-          corner.position.set(cx, 1.43, cz);
-          trailer.add(corner);
+      // Lis sudut aluminium & bumper hazard belakang
+      [-2.57, 0.89].forEach((cx) => {
+        [-1.04, 1.04].forEach((cz) => {
+          const corner = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.96, 0.10), frameMat);
+          corner.position.set(cx, 1.62, cz);
+          carMesh.add(corner);
         });
       });
-      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 1.56), hazardMat);
-      rearBumper.position.set(-4.95, 0.48, 0);
-      trailer.add(rearBumper);
-      [-0.54, 0.54].forEach((lz) => {
-        const tl = new THREE.Mesh(_vehSharedGeo.headlight, _vehSharedMat.taillight);
-        tl.position.set(-4.89, 0.66, lz);
-        trailer.add(tl);
-      });
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 2.08), hazardMat);
+      rearBumper.position.set(-2.62, 0.48, 0);
+      carMesh.add(rearBumper);
 
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.13, 0.16, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.5 })
+      );
+      beacon.position.set(1.70, 2.26, 0);
+      carMesh.add(beacon);
+
+      // Layar LED besar kiri & kanan agar teks sangat jelas terbaca
       const plainTexture = createVideotronTexture(false);
       const mirroredTexture = createVideotronTexture(true);
       const sideScreens = [
-        { z: 0.755, rotation: 0, texture: plainTexture },
-        { z: -0.755, rotation: Math.PI, texture: mirroredTexture }
+        { z: 1.045, rotation: 0, texture: plainTexture },
+        { z: -1.045, rotation: Math.PI, texture: mirroredTexture }
       ];
       for (const side of sideScreens) {
         const screen = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.48, 1.28),
+          new THREE.PlaneGeometry(3.26, 1.64),
           new THREE.MeshStandardMaterial({
             map: side.texture,
             emissiveMap: side.texture,
             emissive: 0xffffff,
-            emissiveIntensity: 1.22,
-            roughness: 0.45
+            emissiveIntensity: 1.28,
+            roughness: 0.42
           })
         );
-        screen.position.set(-3.50, 1.43, side.z);
+        screen.position.set(-0.84, 1.62, side.z);
         screen.rotation.y = side.rotation;
         screen.userData.npcCollisionIgnore = true;
-        trailer.add(screen);
+        carMesh.add(screen);
 
-        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 0.07), frameMat);
-        topFrame.position.set(-3.50, 2.11, side.z);
-        trailer.add(topFrame);
-        const bottomFrame = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 0.07), frameMat);
-        bottomFrame.position.set(-3.50, 0.75, side.z);
-        trailer.add(bottomFrame);
+        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.09, 0.08), frameMat);
+        topFrame.position.set(-0.84, 2.48, side.z);
+        carMesh.add(topFrame);
+        const bottomFrame = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.09, 0.08), frameMat);
+        bottomFrame.position.set(-0.84, 0.76, side.z);
+        carMesh.add(bottomFrame);
       }
 
-      // Panel LED kecil di sisi belakang kotak videotron
+      // Panel LED belakang kotak videotron
       const rearScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.24, 0.86),
+        new THREE.PlaneGeometry(1.78, 1.28),
         new THREE.MeshStandardMaterial({
           map: plainTexture,
           emissiveMap: plainTexture,
           emissive: 0xffffff,
-          emissiveIntensity: 1.15,
-          roughness: 0.45
+          emissiveIntensity: 1.22,
+          roughness: 0.42
         })
       );
-      rearScreen.position.set(-4.885, 1.46, 0);
+      rearScreen.position.set(-2.58, 1.66, 0);
       rearScreen.rotation.y = -Math.PI / 2;
       rearScreen.userData.npcCollisionIgnore = true;
-      trailer.add(rearScreen);
+      carMesh.add(rearScreen);
 
-      const trailerWheels = [];
-      [-4.05, -2.95].forEach((x) => {
-        const wheel = new THREE.Group();
-        wheel.position.set(x, 0.31, 0.83);
-        wheel.add(new THREE.Mesh(_vehSharedGeo.tireCar, _vehSharedMat.tire));
-        wheel.add(new THREE.Mesh(_vehSharedGeo.rimCar, _vehSharedMat.rim));
-        trailer.add(wheel);
-        trailerWheels.push(wheel);
-        const farWheel = wheel.clone();
-        farWheel.position.z = -0.83;
-        trailer.add(farWheel);
-        trailerWheels.push(farWheel);
+      const wheels = [];
+      [[1.55, 0.98], [1.55, -0.98], [-1.35, 0.98], [-1.35, -0.98]].forEach(([wx, wz]) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, 0.42, wz);
+        wg.add(new THREE.Mesh(truckTireGeo, _vehSharedMat.tire));
+        wg.add(new THREE.Mesh(truckRimGeo, _vehSharedMat.rim));
+        carMesh.add(wg);
+        wheels.push(wg);
       });
-      carMesh.userData.wheels.push(...trailerWheels);
-      return trailer;
+      carMesh.userData = {
+        ...carMesh.userData,
+        wheels,
+        hlMat,
+        tlMat: _vehSharedMat.taillight,
+        headlightMaterial: hlMat,
+        npcCollisionIgnore: true
+      };
+      return carMesh;
     }
 
     function addVehicleHeadlight(mesh, isCar) {
@@ -1855,11 +1894,12 @@
       for (let i = 0; i < 6; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
         const laneZ = dir === 1 ? 18.15 : 14.95;
-        const mesh = buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
+        const hasVideotronTrailer = i === 2;
+        const mesh = hasVideotronTrailer
+          ? attachMobileVideotronTrailer(new THREE.Group())
+          : buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
         mesh.position.set(-70 + i * 28, 0.02, laneZ);
         mesh.rotation.y = dir === 1 ? 0 : Math.PI;
-        const hasVideotronTrailer = i === 2;
-        if (hasVideotronTrailer) attachMobileVideotronTrailer(mesh);
         const headlight = i < 2 ? addVehicleHeadlight(mesh, true) : null;
         scene.add(mesh);
         state.vehicles.push({
