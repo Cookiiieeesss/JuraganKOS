@@ -529,6 +529,7 @@
         }
 
         controls.update();
+        updateNightLightVisibility(camera);
         updateRainVisual(realDt);
         // Adaptive FPS Governor: pertahankan ketajaman Ultra High selama FPS lancar,
         // lalu turunkan resolusi bertahap secara halus bila perangkat mulai berat agar motion bebas patah.

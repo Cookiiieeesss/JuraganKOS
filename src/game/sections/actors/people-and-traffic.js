@@ -1015,6 +1015,40 @@
       exposure: 1.06
     };
 
+    const _nightLightFrustum = new THREE.Frustum();
+    const _nightLightViewProjection = new THREE.Matrix4();
+    const _nightLightWorldPosition = new THREE.Vector3();
+    const _nightLightInfluenceSphere = new THREE.Sphere();
+
+    function updateNightLightCandidate(light) {
+      if (!light) return;
+      if (!light.userData.nightEnabled) {
+        light.visible = false;
+        return;
+      }
+      if (!(light.distance > 0)) {
+        light.visible = true;
+        return;
+      }
+      light.getWorldPosition(_nightLightWorldPosition);
+      _nightLightInfluenceSphere.center.copy(_nightLightWorldPosition);
+      _nightLightInfluenceSphere.radius = light.distance;
+      light.visible = _nightLightFrustum.intersectsSphere(_nightLightInfluenceSphere);
+    }
+
+    function updateNightLightVisibility(camera) {
+      if (!camera) return;
+      camera.updateMatrixWorld();
+      _nightLightViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _nightLightFrustum.setFromProjectionMatrix(_nightLightViewProjection);
+
+      for (let i = 0; i < streetLampLights.length; i++) updateNightLightCandidate(streetLampLights[i]);
+      for (let i = 0; i < blockAreaLights.length; i++) updateNightLightCandidate(blockAreaLights[i]);
+      for (let i = 0; i < kampungRoadLights.length; i++) updateNightLightCandidate(kampungRoadLights[i]);
+      for (let i = 0; i < kampungHouseLights.length; i++) updateNightLightCandidate(kampungHouseLights[i]);
+      for (let i = 0; i < state.vehicles.length; i++) updateNightLightCandidate(state.vehicles[i].headlight);
+    }
+
     const OVERCAST_LIGHT_COLORS = {
       zenith: new THREE.Color(0x596a79),
       horizon: new THREE.Color(0x929da6),
@@ -1154,24 +1188,28 @@
         const lampOn = lampInt > 0.05;
         for (let i = 0; i < streetLampLights.length; i++) {
           streetLampLights[i].intensity = lampInt;
+          streetLampLights[i].userData.nightEnabled = lampOn;
           streetLampLights[i].visible = lampOn;
         }
         const blockInt = 58 * nightLight;
         const blockOn = blockInt > 0.05;
         for (let i = 0; i < blockAreaLights.length; i++) {
           blockAreaLights[i].intensity = blockInt;
+          blockAreaLights[i].userData.nightEnabled = blockOn;
           blockAreaLights[i].visible = blockOn;
         }
         const kInt = 52 * nightLight;
         const kOn = kInt > 0.05;
         for (let i = 0; i < kampungRoadLights.length; i++) {
           kampungRoadLights[i].intensity = kInt;
+          kampungRoadLights[i].userData.nightEnabled = kOn;
           kampungRoadLights[i].visible = kOn;
         }
         const hInt = 68 * nightLight;
         const hOn = hInt > 0.05;
         for (let i = 0; i < kampungHouseLights.length; i++) {
           kampungHouseLights[i].intensity = hInt;
+          kampungHouseLights[i].userData.nightEnabled = hOn;
           kampungHouseLights[i].visible = hOn;
         }
         for (let i = 0; i < state.vehicles.length; i++) {
@@ -1179,6 +1217,7 @@
           if (vehicle.headlight) {
             const hi = vehicle.headlight.userData.nightIntensity * nightLight;
             vehicle.headlight.intensity = hi;
+            vehicle.headlight.userData.nightEnabled = hi > 0.05;
             vehicle.headlight.visible = hi > 0.05;
           }
           if (vehicle.mesh.userData.headlightMaterial) vehicle.mesh.userData.headlightMaterial.emissiveIntensity = 0.02 + 1.35 * nightLight;
