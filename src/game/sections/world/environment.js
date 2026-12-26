@@ -1182,38 +1182,94 @@
     houseLampMats.push(_housePorchBulbMat);
     const _houseGlowPoolTex = makeCanvasTex(128, 128, (g, w, h) => {
       const grad = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
-      grad.addColorStop(0, 'rgba(255, 232, 163, 0.95)');
-      grad.addColorStop(0.45, 'rgba(251, 191, 36, 0.42)');
+      grad.addColorStop(0, 'rgba(255, 224, 130, 0.72)');
+      grad.addColorStop(0.45, 'rgba(251, 191, 36, 0.28)');
       grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
       g.clearRect(0, 0, w, h);
       g.fillStyle = grad;
       g.fillRect(0, 0, w, h);
     }, 1, 1, true);
-    const _houseGlowPoolGeo = new THREE.PlaneGeometry(6.8, 5.2);
+    const _houseGlowPoolGeo = new THREE.PlaneGeometry(7.6, 6.0);
     const _houseGlowPoolMat = new THREE.MeshBasicMaterial({
       map: _houseGlowPoolTex,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
-      blending: THREE.AdditiveBlending
+      blending: THREE.NormalBlending
     });
     houseGlowMats.push(_houseGlowPoolMat);
+    const _porchBulbTransforms = [];
+    const _porchGlowTransforms = [];
+    const _porchDummy = new THREE.Object3D();
+    let _housePorchBulbsInst = null;
+    let _housePorchGlowsInst = null;
     function attachHousePorchNightLight(mesh, detailed = false, isTwoStory = false) {
-      const bulb = new THREE.Mesh(_housePorchBulbGeo, _housePorchBulbMat);
-      bulb.position.set(detailed ? -0.95 : -0.9, 2.38, detailed ? 2.58 : 2.48);
-      bulb.userData.npcCollisionIgnore = true;
-      mesh.add(bulb);
-      const glow = new THREE.Mesh(_houseGlowPoolGeo, _houseGlowPoolMat);
-      glow.rotation.x = -Math.PI / 2;
-      glow.position.set(0, 0.08, detailed ? 3.55 : 3.25);
-      glow.userData.npcCollisionIgnore = true;
-      glow.renderOrder = 2;
-      mesh.add(glow);
+      const rot = mesh.rotation?.y || 0;
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const px = mesh.position?.x || 0;
+      const pz = mesh.position?.z || 0;
+      const pushLocal = (list, lx, ly, lz, sx = 1, sy = 1) => {
+        list.push({
+          x: px + lx * cos + lz * sin,
+          y: ly,
+          z: pz - lx * sin + lz * cos,
+          rot,
+          sx,
+          sy
+        });
+      };
+      pushLocal(_porchBulbTransforms, detailed ? -0.95 : -0.9, 2.38, detailed ? 2.58 : 2.48);
+      pushLocal(_porchGlowTransforms, 0, 0.08, detailed ? 3.55 : 3.25, detailed ? 1.18 : 1.0, detailed ? 1.15 : 1.0);
       if (isTwoStory) {
-        const upperBulb = new THREE.Mesh(_housePorchBulbGeo, _housePorchBulbMat);
-        upperBulb.position.set(0, 4.78, 2.56);
-        upperBulb.userData.npcCollisionIgnore = true;
-        mesh.add(upperBulb);
+        pushLocal(_porchBulbTransforms, 0, 4.78, 2.56);
+      }
+    }
+    function buildHousePorchNightLightInstances() {
+      if (_housePorchBulbsInst) {
+        scene.remove(_housePorchBulbsInst);
+        _housePorchBulbsInst = null;
+      }
+      if (_housePorchGlowsInst) {
+        scene.remove(_housePorchGlowsInst);
+        _housePorchGlowsInst = null;
+      }
+      if (_porchBulbTransforms.length > 0) {
+        _housePorchBulbsInst = new THREE.InstancedMesh(_housePorchBulbGeo, _housePorchBulbMat, _porchBulbTransforms.length);
+        _housePorchBulbsInst.castShadow = false;
+        _housePorchBulbsInst.receiveShadow = false;
+        _housePorchBulbsInst.frustumCulled = false;
+        _housePorchBulbsInst.userData.npcCollisionIgnore = true;
+        _porchDummy.rotation.order = 'XYZ';
+        for (let i = 0; i < _porchBulbTransforms.length; i++) {
+          const item = _porchBulbTransforms[i];
+          _porchDummy.position.set(item.x, item.y, item.z);
+          _porchDummy.rotation.set(0, item.rot, 0);
+          _porchDummy.scale.set(item.sx, item.sy, 1);
+          _porchDummy.updateMatrix();
+          _housePorchBulbsInst.setMatrixAt(i, _porchDummy.matrix);
+        }
+        _housePorchBulbsInst.instanceMatrix.needsUpdate = true;
+        scene.add(_housePorchBulbsInst);
+      }
+      if (_porchGlowTransforms.length > 0) {
+        _housePorchGlowsInst = new THREE.InstancedMesh(_houseGlowPoolGeo, _houseGlowPoolMat, _porchGlowTransforms.length);
+        _housePorchGlowsInst.castShadow = false;
+        _housePorchGlowsInst.receiveShadow = false;
+        _housePorchGlowsInst.frustumCulled = false;
+        _housePorchGlowsInst.renderOrder = 2;
+        _housePorchGlowsInst.userData.npcCollisionIgnore = true;
+        _porchDummy.rotation.order = 'YXZ';
+        for (let i = 0; i < _porchGlowTransforms.length; i++) {
+          const item = _porchGlowTransforms[i];
+          _porchDummy.position.set(item.x, item.y, item.z);
+          _porchDummy.rotation.set(-Math.PI / 2, item.rot, 0);
+          _porchDummy.scale.set(item.sx, item.sy, 1);
+          _porchDummy.updateMatrix();
+          _housePorchGlowsInst.setMatrixAt(i, _porchDummy.matrix);
+        }
+        _housePorchGlowsInst.instanceMatrix.needsUpdate = true;
+        scene.add(_housePorchGlowsInst);
       }
     }
     // Shared geometry agar 400+ kavling kampung & 56 gapura tetap enteng (FPS tinggi)
@@ -1409,11 +1465,15 @@
       return g;
     }
 
+    const _householdWinGeo = new THREE.PlaneGeometry(0.72, 0.54);
+    const _householdWinDayMat = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.22, roughness: 0.75 });
+    const _householdWinDuskMat = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.45, roughness: 0.75 });
+    const _householdWinNightMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffc56b, emissiveIntensity: 1.95, roughness: 0.75 });
     function addHouseholdActivityWindow(mesh, detailed) {
-      const material = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.12, roughness: 0.75 });
-      const windowMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.54), material);
+      const windowMesh = new THREE.Mesh(_householdWinGeo, _householdWinDayMat);
       windowMesh.position.set(1.25, 1.62, detailed ? 2.53 : 2.03);
       windowMesh.visible = false;
+      windowMesh.userData.npcCollisionIgnore = true;
       mesh.add(windowMesh);
       return windowMesh;
     }
@@ -1422,6 +1482,8 @@
       const variants = ['limasan', 'pelana', 'tingkat', 'joglo', 'warung', 'betawi'];
       state.kavlingPlots = [];
       kavlingClickables.length = 0;
+      _porchBulbTransforms.length = 0;
+      _porchGlowTransforms.length = 0;
 
       KAMPUNG_V_ROADS.forEach((rx) => {
         const vRoad = new THREE.Mesh(new THREE.PlaneGeometry(KAMPUNG_ROAD_W, 124.1), MAT.kampungRoad);
@@ -1501,13 +1563,6 @@
           : createLiteKampungHouse(twoStory);
         h.position.set(x, 0, z); h.rotation.y = rot; scene.add(h);
         attachHousePorchNightLight(h, detailed, twoStory);
-        if (detailed && kampungHouseLights.length < 10 && Math.abs(x - 1) <= 44 && z >= -42 && z <= 12) {
-          const houseLight = new THREE.PointLight(0xffd996, 0, 18, 1.65);
-          houseLight.visible = false;
-          houseLight.position.set(x, 2.75, z);
-          scene.add(houseLight);
-          kampungHouseLights.push(houseLight);
-        }
         const householdWindow = addHouseholdActivityWindow(h, detailed);
 
         const pId = uid('kav');
@@ -1588,6 +1643,21 @@
         { z: -192.0, rot: 0,       allowDet: false, pair: 6 }
       ];
       backCols.forEach((col, cIdx) => backRows.forEach((row) => col.xs.forEach((hx) => addPlot(hx, row.z, row.rot, col.det && row.allowDet, vc++, null, `back_${cIdx}_${row.pair}`))));
+
+      // Gunakan 3 lampu perimeter berjangkauan luas agar rumah kavling kiri, kanan, dan belakang tetap terang tanpa membebani shader.
+      [
+        [-35.7, 3.8, -8.0],
+        [37.7, 3.8, -8.0],
+        [1.0, 3.8, -42.5]
+      ].forEach(([lx, ly, lz]) => {
+        if (kampungHouseLights.length >= 3) return;
+        const houseLight = new THREE.PointLight(0xffd996, 0, 36, 1.35);
+        houseLight.visible = false;
+        houseLight.position.set(lx, ly, lz);
+        scene.add(houseLight);
+        kampungHouseLights.push(houseLight);
+      });
+      buildHousePorchNightLightInstances();
 
       markRandomUrgentKavlingSale();
       buildKampungAlunAlun();
@@ -1924,8 +1994,11 @@
         const activeWindow = nightTime || ((plot.num * 7 + state.day + plot.householdOffset) % 5 !== 0);
         if (plot.householdWindow) {
           plot.householdWindow.visible = activeWindow;
-          plot.householdWindow.material.emissiveIntensity = nightTime ? 1.85 : daytime ? 0.22 : 0.45;
-          plot.householdWindow.material.color.setHex(nightTime ? 0xffe08a : 0x51422d);
+          plot.householdWindow.material = nightTime
+            ? _householdWinNightMat
+            : daytime
+              ? _householdWinDayMat
+              : _householdWinDuskMat;
         }
       }
     }

@@ -82,7 +82,8 @@ test('rendering and HUD updates include performance optimizations', async () => 
   assert.ok(source.includes('renderer.shadowMap.type = THREE.PCFShadowMap;'));
   assert.ok(source.includes('renderer.shadowMap.autoUpdate = false;'));
   assert.doesNotMatch(source, /Math\.min\(maxTextureSize,\s*4096\)/);
-  assert.ok(source.includes('shadowTimer >= 0.066'));
+  assert.ok(source.includes('const shadowInterval = isCompactDevice() ? 0.22 : 0.14;'));
+  assert.ok(source.includes('shadowTimer >= shadowInterval'));
   assert.ok(source.includes('streetLampLights[i].visible = lampOn;'));
   assert.ok(source.includes('kampungRoadLights[i].visible = kOn;'));
   assert.ok(source.includes('light.visible = false;'));

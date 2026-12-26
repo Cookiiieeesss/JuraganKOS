@@ -293,17 +293,10 @@
       const level = q || state.settings.graphicsQuality || 'ultra';
       const maxTextureSize = renderer.capabilities?.maxTextureSize || 2048;
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() || 4);
-      const targetShadowSize = level === 'low' || level === 'med'
+      const targetShadowSize = (level === 'low' || level === 'med' || isCompactDevice())
         ? 1024
         : Math.min(maxTextureSize, 2048);
-      const dpr = window.devicePixelRatio || 1;
-      const targetPixelRatio = level === 'low'
-        ? 1
-        : level === 'med'
-          ? Math.min(dpr, 1.25)
-          : level === 'high'
-            ? Math.min(dpr, 1.5)
-            : Math.min(dpr, 1.75);
+      const targetPixelRatio = getTargetPixelRatio(level);
       const pixelRatioChanged = Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001;
       if (pixelRatioChanged) renderer.setPixelRatio(targetPixelRatio);
       if (sunLight.shadow.mapSize.x !== targetShadowSize || sunLight.shadow.mapSize.y !== targetShadowSize) {

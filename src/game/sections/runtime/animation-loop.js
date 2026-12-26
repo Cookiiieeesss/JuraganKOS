@@ -531,7 +531,8 @@
         controls.update();
         updateRainVisual(realDt);
         shadowTimer += realDt;
-        if (shadowTimer >= 0.066) {
+        const shadowInterval = isCompactDevice() ? 0.22 : 0.14;
+        if (shadowTimer >= shadowInterval) {
           shadowTimer = 0;
           renderer.shadowMap.needsUpdate = true;
         }

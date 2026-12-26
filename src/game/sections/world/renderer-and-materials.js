@@ -3,8 +3,20 @@
      * ===================================================================== */
     setStatus('Menyiapkan fitur game...', 22);
     const canvas = document.getElementById('game-canvas');
+    const isCompactDevice = () => (
+      window.innerWidth <= 768 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    );
+    const getTargetPixelRatio = (level = 'ultra') => {
+      const dpr = window.devicePixelRatio || 1;
+      const compact = isCompactDevice();
+      if (level === 'low') return 1;
+      if (level === 'med') return Math.min(dpr, compact ? 1.0 : 1.2);
+      if (level === 'high') return Math.min(dpr, compact ? 1.1 : 1.35);
+      return Math.min(dpr, compact ? 1.25 : 1.5);
+    };
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(getTargetPixelRatio('ultra'));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -129,6 +141,10 @@
         controls.minDistance = pinned;
         controls.maxDistance = pinned;
       }
+      const targetPixelRatio = getTargetPixelRatio(state.settings?.graphicsQuality || 'ultra');
+      if (Math.abs(renderer.getPixelRatio() - targetPixelRatio) > 0.001) {
+        renderer.setPixelRatio(targetPixelRatio);
+      }
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -141,7 +157,8 @@
     const sunLight = new THREE.DirectionalLight(0xfff7e2, 2.25);
     sunLight.position.set(34, 48, 30);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
+    const initialShadowSize = isCompactDevice() ? 1024 : 2048;
+    sunLight.shadow.mapSize.set(initialShadowSize, initialShadowSize);
     sunLight.shadow.camera.near = 5;
     sunLight.shadow.camera.far = 165;
     sunLight.shadow.camera.left = -52;

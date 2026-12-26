@@ -966,9 +966,9 @@
       if (scene.fog) scene.fog.color.copy(_curLight.horizon);
 
       const lampGlow = _curLight.night * 1.85;
-      const winGlow = _curLight.night * 2.15;
-      const porchBulbGlow = _curLight.night * 2.4;
-      const porchGlowOpacity = _curLight.night * 0.55;
+      const winGlow = _curLight.night * 2.45;
+      const porchBulbGlow = _curLight.night * 2.6;
+      const porchGlowOpacity = _curLight.night * 0.48;
       const nightRamp = Math.max(0, Math.min(1, (_curLight.night - 0.08) / 0.78));
       const nightLight = nightRamp * nightRamp * (3 - 2 * nightRamp);
       if (Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.004) {
@@ -1004,7 +1004,7 @@
           kampungRoadLights[i].intensity = kInt;
           kampungRoadLights[i].visible = kOn;
         }
-        const hInt = 44 * nightLight;
+        const hInt = 68 * nightLight;
         const hOn = hInt > 0.05;
         for (let i = 0; i < kampungHouseLights.length; i++) {
           kampungHouseLights[i].intensity = hInt;
@@ -1444,7 +1444,7 @@
         const mesh = buildCarMesh(carColors[i % carColors.length], variants[i % variants.length]);
         mesh.position.set(-70 + i * 28, 0.02, laneZ);
         mesh.rotation.y = dir === 1 ? 0 : Math.PI;
-        const headlight = addVehicleHeadlight(mesh, true);
+        const headlight = i < 2 ? addVehicleHeadlight(mesh, true) : null;
         scene.add(mesh);
         state.vehicles.push({ mesh, dir, speed: rand(7.5, 12.5), isCar: true, headlight });
       }
