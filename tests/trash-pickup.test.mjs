@@ -22,16 +22,17 @@ test('Trash Center supports random-day overflow, full indicator, and resident co
 test('Wassap includes Pak Darto trash collector contact with selective block pickup and scheduled reply', async () => {
   const { combined: source } = await loadGameSource();
   assert.match(source, /const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';/);
-  assert.match(source, /const TRASH_PICKUP_COST = 1_000_000;/);
+  assert.match(source, /const TRASH_PICKUP_COST_PER_BLOCK = 500_000;/);
+  assert.match(source, /function calculateTrashPickupCost\(blockCount = 0\)/);
   assert.match(source, /name: 'Pak Darto · Tukang Sampah'/);
   assert.match(source, /function getFullTrashCenterBlocks\(\)/);
   assert.match(source, /function formatBlockIdList\(ids = \[\]\)/);
   assert.match(source, /function requestTrashPickup\(\)/);
-  assert.match(source, /if \(state\.money < TRASH_PICKUP_COST\)/);
-  assert.match(source, /recordTransaction\(-TRASH_PICKUP_COST, `Jasa angkut sampah Trash Center \$\{blockText\}`, 'expense', 'opex'\);/);
+  assert.match(source, /if \(state\.money < pickupCost\)/);
+  assert.match(source, /recordTransaction\(-pickupCost, `Jasa angkut sampah Trash Center \$\{blockText\} \(\$\{fullBlocks\.length\} TC\)`, 'expense', 'opex'\);/);
   assert.match(source, /data-trash-pickup="request"/);
   assert.match(source, /Ambil Sampah/);
-  assert.match(source, /Biaya Rp \$\{fmtRp\(TRASH_PICKUP_COST\)\}/);
+  assert.match(source, /Biaya Rp \$\{fmtRp\(pickupCost\)\}/);
   assert.match(source, /Tim sampah akan datang pada \$\{schedDateText\} jam \$\{schedClockText\} untuk mengambil sampah Trash Center \$\{blockText\}/);
   assert.match(source, /if \(chat\.id === TRASH_COLLECTOR_CHAT_ID\)/);
 });
@@ -73,8 +74,8 @@ test('full Trash Center shows clickable Full HUD badge that opens Pak Darto Wass
 
 test('billboard clears fence, faces camera angled left, blocks get neat parking and night lighting, NPCs reroute without teleport, and Ruang Studio splash plays first', async () => {
   const { combined: source, html } = await loadGameSource();
-  assert.match(source, /adGroup\.position\.set\(-8\.5, 0\.02, 8\.45\);/);
-  assert.match(source, /adGroup\.rotation\.y = 0\.52;/);
+  assert.match(source, /adGroup\.position\.set\(-19\.6, 0\.02, 8\.25\);/);
+  assert.match(source, /adGroup\.rotation\.y = 0\.56;/);
   assert.match(source, /const MOTO_SLOT_SPACING = 1\.50;/);
   assert.match(source, /const BLOCK_PARKING_Z_BY_ID = \{ A: 6\.20, B: -5\.90, C: -18\.85, D: -5\.90, E: -18\.85 \};/);
   assert.match(source, /function getRoomMotoSlotIndex\(rm\)/);
@@ -90,4 +91,15 @@ test('billboard clears fence, faces camera angled left, blocks get neat parking 
   assert.match(source, /splashWriteText/);
   assert.match(source, /splashStrokeDraw/);
   assert.match(source, /dismissSplash\(\);/);
+});
+
+test('important actionable messages render in a clickable running text ticker below the HUD', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(html, /id="hud-action-ticker"/);
+  assert.match(html, /id="hud-action-ticker-track"/);
+  assert.match(source, /@keyframes hudTickerScroll/);
+  assert.match(source, /function getPendingActionAlerts\(\)/);
+  assert.match(source, /function updateActionTicker\(\)/);
+  assert.match(source, /updateActionTicker\(\);/);
+  assert.match(source, /tickerEl\.style\.top =/);
 });

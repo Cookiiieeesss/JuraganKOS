@@ -750,6 +750,35 @@
       border-color: #fef08a;
       filter: brightness(1.1);
     }
+    @keyframes hudTickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    #hud-action-ticker {
+      min-height: 28px;
+      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55), inset 0 1px rgba(254, 243, 199, 0.14);
+    }
+    #hud-action-ticker:not(.hidden) {
+      display: flex;
+    }
+    #hud-action-ticker:hover .hud-ticker-track,
+    #hud-action-ticker:focus-visible .hud-ticker-track {
+      animation-play-state: paused;
+    }
+    .hud-ticker-track {
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+      will-change: transform;
+      animation: hudTickerScroll 22s linear infinite;
+    }
+    .hud-ticker-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      padding-right: 36px;
+      flex-shrink: 0;
+    }
     .hud-safe-top { top: var(--hud-top-safe); }
     .hud-safe-bottom { bottom: var(--hud-bottom-safe); }
     @media (max-width: 640px) {

@@ -27,13 +27,19 @@
           collectAllRentEl.style.width = `${Math.floor(monthlyRect.width)}px`;
         }
       }
-      const topH = topEl && !topEl.classList.contains('hidden')
+      let topH = topEl && !topEl.classList.contains('hidden')
         ? Math.ceil(Math.max(
           topEl.getBoundingClientRect().bottom,
           debtSummaryEl?.getBoundingClientRect().bottom || 0,
           collectAllRentEl?.getBoundingClientRect().bottom || 0
         ) + 8)
         : 76;
+      const tickerEl = document.getElementById('hud-action-ticker');
+      if (tickerEl && !tickerEl.classList.contains('hidden')) {
+        tickerEl.style.top = `${Math.max(54, Math.min(340, topH))}px`;
+        const tickerRect = tickerEl.getBoundingClientRect();
+        if (tickerRect.height > 0) topH = Math.ceil(tickerRect.bottom + 8);
+      }
       const botH = botEl && !botEl.classList.contains('hidden') ? Math.ceil(viewportHeight - botEl.getBoundingClientRect().top + 8) : 76;
       const topSafe = Math.max(54, Math.min(360, topH));
       const botSafe = Math.max(54, Math.min(200, botH));
@@ -202,8 +208,140 @@
             ? 'w-1.5 h-1.5 rounded-full bg-emerald-400'
             : 'w-1.5 h-1.5 rounded-full bg-amber-400';
       });
+      updateActionTicker();
       updateConstructionHUD();
       if (safeBoundsDirty) syncHudSafeBounds();
+    }
+
+    function getPendingActionAlerts() {
+      const alerts = [];
+      const fullTrash = getFullTrashCenterBlocks();
+      const trashPickup = state.randomEvents?.trashPickup;
+      const pickupBusy = trashPickup && trashPickup.status !== 'idle';
+      if (fullTrash.length && !pickupBusy) {
+        const tcCost = calculateTrashPickupCost(fullTrash.length);
+        alerts.push({
+          key: `tc:${fullTrash.map((b) => b.id).join(',')}:${tcCost}`,
+          text: `🗑️ Trash Center ${formatBlockIdList(fullTrash.map((b) => b.id))} PENUH! Panggil Tukang Sampah (Rp ${fmtRp(tcCost)})`,
+          action: () => openTrashCollectorChat()
+        });
+      }
+      const theftRoom = state.rooms.find((r) => r.motorTheftPending && r.tenant);
+      if (theftRoom) {
+        alerts.push({
+          key: `theft:${theftRoom.label}`,
+          text: `🚨 Motor ${theftRoom.tenant.name} (${theftRoom.label}) hilang! Pilih Ganti Rugi atau Biarkan Pindah di Wassap`,
+          action: () => {
+            state.phoneApp = 'wassap';
+            state.activeChatId = theftRoom.tenant.id;
+            state.whatsappView = 'chat';
+            togglePhone(true);
+          }
+        });
+      }
+      const wedding = state.randomEvents?.wedding;
+      if (wedding?.status === 'offered') {
+        alerts.push({
+          key: `wedding:${wedding.id}`,
+          text: `💒 Tawaran sewa halaman hajatan Rp 20.000.000,- menunggu jawaban di Wassap!`,
+          action: () => {
+            state.phoneApp = 'wassap';
+            state.activeChatId = 'wedding-rental';
+            state.whatsappView = 'chat';
+            togglePhone(true);
+          }
+        });
+      }
+      const romance = state.randomEvents?.romance;
+      if (romance && ['pending_choice', 'marriage_decision'].includes(romance.status) && romance.chatId) {
+        alerts.push({
+          key: `romance:${romance.id}:${romance.status}`,
+          text: romance.status === 'marriage_decision'
+            ? '💍 Pasangan penyewa ingin menikah & tinggal bersama (+25% sewa) — ambil keputusan di Wassap!'
+            : '💗 Cerita hati penyewa menunggu tanggapanmu di Wassap!',
+          action: () => {
+            state.phoneApp = 'wassap';
+            state.activeChatId = romance.chatId;
+            state.whatsappView = 'chat';
+            togglePhone(true);
+          }
+        });
+      }
+      if (state.randomEvents?.preman?.status === 'offered') {
+        alerts.push({
+          key: `preman:${state.randomEvents.preman.id}`,
+          text: `⚠️ Preman meminta jatah Rp ${fmtRp(PREMAN_DEMAND_AMOUNT)} di gerbang — ambil keputusan segera!`,
+          action: () => showPremanDemandModal()
+        });
+      }
+      const lateRoom = state.rooms.find((r) => r.tenant?.rentDecisionPending);
+      if (lateRoom) {
+        alerts.push({
+          key: `late:${lateRoom.label}`,
+          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) terlambat bayar — putuskan di Tagihan!`,
+          action: () => openRentModal(false)
+        });
+      }
+      const seizedRooms = state.rooms.filter((r) => r.bankSeized);
+      if (seizedRooms.length) {
+        alerts.push({
+          key: `seized:${seizedRooms.map((r) => r.label).join(',')}`,
+          text: `🔒 Kamar ${seizedRooms.map((r) => r.label).join(', ')} Disita Bank — tebus di KosBank → Kamar`,
+          action: () => {
+            state.phoneApp = 'bank';
+            state.bankTab = 'kamar';
+            togglePhone(true);
+          }
+        });
+      }
+      return alerts;
+    }
+
+    function updateActionTicker() {
+      const tickerEl = document.getElementById('hud-action-ticker');
+      const trackEl = document.getElementById('hud-action-ticker-track');
+      if (!tickerEl || !trackEl) return;
+      const topEl = document.getElementById('hud-top');
+      if (state.menuOpen || (topEl && topEl.classList.contains('hidden'))) {
+        if (!tickerEl.classList.contains('hidden')) {
+          tickerEl.classList.add('hidden');
+          tickerEl.dataset.sig = '';
+        }
+        return;
+      }
+      const alerts = getPendingActionAlerts();
+      if (!alerts.length) {
+        if (!tickerEl.classList.contains('hidden')) {
+          tickerEl.classList.add('hidden');
+          tickerEl.dataset.sig = '';
+          syncHudSafeBounds();
+        }
+        return;
+      }
+      const sig = alerts.map((a) => a.key).join('|');
+      const wasHidden = tickerEl.classList.contains('hidden');
+      if (tickerEl.dataset.sig !== sig) {
+        tickerEl.dataset.sig = sig;
+        const segmentHtml = alerts.map((a) => `<span>${escapeHtml(a.text)}</span>`).join('<span class="text-rose-400">•</span>');
+        trackEl.innerHTML = `<span class="hud-ticker-seg">${segmentHtml}</span><span class="hud-ticker-seg" aria-hidden="true">${segmentHtml}</span>`;
+        const totalChars = alerts.reduce((sum, a) => sum + a.text.length, 0);
+        const durSec = Math.max(14, Math.min(38, Math.round(totalChars * 0.2)));
+        trackEl.style.animationDuration = `${durSec}s`;
+      }
+      tickerEl.onclick = () => {
+        const current = getPendingActionAlerts();
+        if (current[0]?.action) current[0].action();
+      };
+      tickerEl.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const current = getPendingActionAlerts();
+          if (current[0]?.action) current[0].action();
+        }
+      };
+      tickerEl.classList.remove('hidden');
+      tickerEl.title = `Klik untuk menindaklanjuti: ${alerts[0].text}`;
+      if (wasHidden) syncHudSafeBounds();
     }
 
     function updateBadge() {
@@ -407,7 +545,7 @@
           if (el.dataset.vis !== '0') { el.dataset.vis = '0'; el.style.display = 'none'; }
           return;
         }
-        if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.display = 'block'; }
+        if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.display = 'flex'; }
         el.dataset.roomLabel = rm.label;
         const hasWarn = rm.guestViolation || rm.trashPiles.length > 0;
         const pendingRent = pendingByRoom.get(rm.label);
@@ -1224,7 +1362,8 @@
           const isBusy = trashPickup && trashPickup.status !== 'idle';
           const targetIds = isBusy ? (trashPickup.targetBlockIds || []) : fullTrashBlocks.map((b) => b.id);
           const targetLabel = targetIds.length ? formatBlockIdList(targetIds) : '';
-          let statusLine = `Semua Trash Center bersih. (Biaya panggil Rp ${fmtRp(TRASH_PICKUP_COST)})`;
+          const pickupCost = calculateTrashPickupCost(fullTrashBlocks.length);
+          let statusLine = `Semua Trash Center bersih. (Biaya Rp ${fmtRp(TRASH_PICKUP_COST_PER_BLOCK)}/TC)`;
           if (isBusy) {
             const sd = getGameDay(trashPickup.scheduledGameMinutes || state.gameMinutes);
             const sm = Math.floor((sd - 1) / DAYS_PER_MONTH) + 1;
@@ -1233,11 +1372,11 @@
               ? `Terjadwal ${fmtShortDate(sm, sdom)} ${fmtDayClock(trashPickup.scheduledGameMinutes)} (${targetLabel})`
               : `Tim sampah sedang ${trashPickup.status === 'collecting' ? 'mengangkut' : 'dalam perjalanan'} (${targetLabel})`;
           } else if (fullTrashBlocks.length) {
-            statusLine = `Trash Center penuh: ${targetLabel} • Biaya Rp ${fmtRp(TRASH_PICKUP_COST)}`;
+            statusLine = `Trash Center penuh: ${targetLabel} (${fullTrashBlocks.length} TC) • Biaya Rp ${fmtRp(pickupCost)}`;
           }
           return `<div class="shrink-0 border-t border-emerald-200 bg-emerald-50 px-3 py-2">
             <div class="mb-1.5 text-[10px] font-bold ${fullTrashBlocks.length && !isBusy ? 'text-rose-800' : 'text-emerald-950'}">${escapeHtml(statusLine)}</div>
-            <button data-trash-pickup="request" ${!fullTrashBlocks.length || isBusy ? 'disabled' : ''} class="game-btn w-full rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-400">${isBusy ? '🚛 Tim Sampah Terjadwal' : fullTrashBlocks.length ? `🚛 Ambil Sampah (${escapeHtml(targetLabel)}) • Rp ${fmtRp(TRASH_PICKUP_COST)}` : '🚛 Ambil Sampah (Tidak Ada yang Penuh)'}</button>
+            <button data-trash-pickup="request" ${!fullTrashBlocks.length || isBusy ? 'disabled' : ''} class="game-btn w-full rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-400">${isBusy ? '🚛 Tim Sampah Terjadwal' : fullTrashBlocks.length ? `🚛 Ambil Sampah (${escapeHtml(targetLabel)}) • Rp ${fmtRp(pickupCost)}` : '🚛 Ambil Sampah (Tidak Ada yang Penuh)'}</button>
           </div>`;
         })() : '';
         const weddingChoiceOpen = ch.id === 'wedding-rental' && weddingEvent?.status === 'offered';
@@ -1480,7 +1619,7 @@
                       return `<div class="flex items-center justify-between gap-2 rounded-xl border ${active ? 'border-emerald-400/25 bg-emerald-950/35' : 'border-white/10 bg-slate-950/40'} px-2.5 py-2">
                         <div class="min-w-0">
                           <div class="text-[10px] font-bold text-white">${block.name} ${active ? `<span class="text-[8.5px] text-amber-300">• Lv ${tcLv}/${MAX_TRASH_CENTER_LEVEL}</span>` : ''}</div>
-                          <div class="text-[9px] ${active ? (block.trashCenterFull ? 'text-rose-300 font-bold' : 'text-emerald-300') : 'text-slate-400'}">${active ? (block.trashCenterFull ? `PENUH! (${block.trashCenterCount || 0}/${tcCap}) • Panggil Tukang Sampah (Rp ${fmtRp(TRASH_PICKUP_COST)})` : `Terpasang • ${block.trashCenterCount || 0}/${tcCap} kantong`) : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
+                          <div class="text-[9px] ${active ? (block.trashCenterFull ? 'text-rose-300 font-bold' : 'text-emerald-300') : 'text-slate-400'}">${active ? (block.trashCenterFull ? `PENUH! (${block.trashCenterCount || 0}/${tcCap}) • Angkut Rp ${fmtRp(TRASH_PICKUP_COST_PER_BLOCK)}/TC` : `Terpasang • ${block.trashCenterCount || 0}/${tcCap} kantong`) : available ? `Rp ${fmtRp(TRASH_CENTER_INSTALL_COST)}` : 'Bangun kamar dulu'}</div>
                           ${nextTc ? `<div class="text-[8.5px] text-sky-300/90 mt-0.5">Upgrade Lv ${nextTc.level}: ${nextTc.capacity} kantong • Rp ${fmtRp(nextTc.cost)}</div>` : ''}
                         </div>
                         ${!active

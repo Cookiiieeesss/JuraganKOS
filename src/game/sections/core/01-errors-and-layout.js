@@ -244,7 +244,10 @@
 
     const TRASH_CENTER_FULL_CAPACITY = 6;
     const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';
-    const TRASH_PICKUP_COST = 1_000_000;
+    const TRASH_PICKUP_COST_PER_BLOCK = 500_000;
+    function calculateTrashPickupCost(blockCount = 0) {
+      return Math.max(0, Math.floor(Number(blockCount) || 0)) * TRASH_PICKUP_COST_PER_BLOCK;
+    }
     const TRASH_CENTER_UPGRADES = [
       { level: 1, capacity: 6, label: '660 L (Standar)', cost: 3_600_000, refillMinDays: 3, refillMaxDays: 6 },
       { level: 2, capacity: 12, label: '1.200 L (Jumbo)', cost: 5_500_000, refillMinDays: 6, refillMaxDays: 10 },

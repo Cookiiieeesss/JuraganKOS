@@ -234,7 +234,7 @@
           avatar: '',
           messages: [{
             from: 'them', sender: 'Pak Darto · Tukang Sampah',
-            text: `Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya panggil Rp ${fmtRp(TRASH_PICKUP_COST)}). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.`,
+            text: `Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya Rp ${fmtRp(TRASH_PICKUP_COST_PER_BLOCK)} per TC, diakumulasi sesuai jumlah TC penuh). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.`,
             time: fmtStamp(),
             gameMinutes: Number(state.gameMinutes) || 0,
             timestamp: Number(state.gameMinutes) || 0
@@ -292,11 +292,12 @@
         showToast('Tim sampah sudah dijadwalkan atau sedang bertugas.', 'warn');
         return false;
       }
-      if (state.money < TRASH_PICKUP_COST) {
-        showToast(`Saldo Kas tidak cukup! Butuh Rp ${fmtRp(TRASH_PICKUP_COST)} untuk memanggil Tukang Sampah.`, 'danger');
+      const targetBlockIds = fullBlocks.map((b) => b.id);
+      const pickupCost = calculateTrashPickupCost(fullBlocks.length);
+      if (state.money < pickupCost) {
+        showToast(`Saldo Kas tidak cukup! Butuh Rp ${fmtRp(pickupCost)} untuk memanggil Tukang Sampah (${fullBlocks.length} TC × Rp ${fmtRp(TRASH_PICKUP_COST_PER_BLOCK)}).`, 'danger');
         return false;
       }
-      const targetBlockIds = fullBlocks.map((b) => b.id);
       const blockText = formatBlockIdList(targetBlockIds);
       const nowMins = Math.max(0, Number(state.gameMinutes) || START_MINUTES);
       const hourNow = getDayMinutes(nowMins) / 60;
@@ -314,19 +315,19 @@
       const schedDateText = fmtShortDate(schedMonth, schedDom);
       const schedClockText = fmtDayClock(schedMins);
 
-      recordTransaction(-TRASH_PICKUP_COST, `Jasa angkut sampah Trash Center ${blockText}`, 'expense', 'opex');
+      recordTransaction(-pickupCost, `Jasa angkut sampah Trash Center ${blockText} (${fullBlocks.length} TC)`, 'expense', 'opex');
       const chat = ensureTrashCollectorChat();
       addChatMessage(
         chat,
         'Juragan',
-        `Pak Darto, tolong ambil sampah di Trash Center ${blockText} ya, sudah penuh. Biaya Rp ${fmtRp(TRASH_PICKUP_COST)} sudah saya siapkan.`,
+        `Pak Darto, tolong ambil sampah di Trash Center ${blockText} ya, sudah penuh (${fullBlocks.length} TC). Biaya Rp ${fmtRp(pickupCost)} sudah saya siapkan.`,
         'me',
         `trash-req:${state.day}:${Math.floor(nowMins)}`
       );
       addChatMessage(
         chat,
         'Pak Darto · Tukang Sampah',
-        `Siap Pak Juragan! Tim sampah akan datang pada ${schedDateText} jam ${schedClockText} untuk mengambil sampah Trash Center ${blockText}. Mobil sampah akan berhenti di area sewa lahan/parkir. Biaya Rp ${fmtRp(TRASH_PICKUP_COST)} sudah diterima.`,
+        `Siap Pak Juragan! Tim sampah akan datang pada ${schedDateText} jam ${schedClockText} untuk mengambil sampah Trash Center ${blockText}. Mobil sampah akan berhenti di area sewa lahan/parkir. Biaya Rp ${fmtRp(pickupCost)} (${fullBlocks.length} TC) sudah diterima.`,
         'them',
         `trash-reply:${state.day}:${Math.floor(nowMins)}`
       );
@@ -339,7 +340,7 @@
         crewPhase: 'to-bin',
         crewTimer: 0
       };
-      showToast(`🚛 Jadwal angkut sampah ${blockText}: ${schedDateText} jam ${schedClockText} (-Rp ${fmtRp(TRASH_PICKUP_COST)}).`, 'success');
+      showToast(`🚛 Jadwal angkut sampah ${blockText}: ${schedDateText} jam ${schedClockText} (-Rp ${fmtRp(pickupCost)}).`, 'success');
       updateHUD();
       renderPhoneIfOpen();
       scheduleAutoSave();

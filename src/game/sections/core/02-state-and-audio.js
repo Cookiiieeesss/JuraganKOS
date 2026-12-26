@@ -141,7 +141,7 @@
         {
           id: 'trash-collector', contactId: 'trash-collector', category: 'operations',
           name: 'Pak Darto · Tukang Sampah', isGroup: false, unread: 0, avatar: '',
-          messages: [{ from: 'them', sender: 'Pak Darto · Tukang Sampah', text: 'Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya. Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.', time: 'H1 07:00' }]
+          messages: [{ from: 'them', sender: 'Pak Darto · Tukang Sampah', text: 'Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya Rp 500.000,- per TC, diakumulasi sesuai jumlah TC penuh). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.', time: 'H1 07:00' }]
         },
         {
           id: 'developer-support', name: 'Developer Juragan Kos', isGroup: false, unread: 1, avatar: '', priority: true,

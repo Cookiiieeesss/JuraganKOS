@@ -1049,9 +1049,9 @@
           lamp.position.set(lx, 7.67, 0.80);
           adGroup.add(lamp);
         });
-        // Diposisikan di dalam halaman depan (z = 8.45) dan diputar serong ke kiri menghadap tegak lurus kamera player (+30°)
-        adGroup.position.set(-8.5, 0.02, 8.45);
-        adGroup.rotation.y = 0.52;
+        // Diposisikan di pojok kiri depan komplek kos (bersih dari tembok/pagar, tidak menghalangi Blok A & parkiran)
+        adGroup.position.set(-19.6, 0.02, 8.25);
+        adGroup.rotation.y = 0.56;
         scene.add(adGroup);
       })();
 
