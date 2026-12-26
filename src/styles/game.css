@@ -200,6 +200,54 @@
     .hud-collect-all-rent:hover { border-color: rgba(167, 243, 208, 0.7); filter: brightness(1.08); }
     .hud-collect-all-rent:focus-visible { outline: 2px solid #a7f3d0; outline-offset: 2px; }
     .hud-collect-all-rent:active { transform: scale(0.985); }
+    .hud-claim-all-missions {
+      position: absolute;
+      top: calc(100% + 60px);
+      left: 0;
+      z-index: 1;
+      pointer-events: auto;
+      width: calc((min(560px, 100%) - 16px) / 3);
+      min-width: 0;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 9px;
+      border: 1px solid rgba(251, 191, 36, 0.56);
+      border-radius: 12px;
+      background: linear-gradient(115deg, rgba(120, 53, 15, 0.97), rgba(180, 83, 9, 0.96));
+      color: #fefce8;
+      box-shadow: 0 8px 18px rgba(69, 26, 3, 0.36), inset 0 1px rgba(255, 255, 255, 0.12);
+      font-size: 10px;
+      font-weight: 800;
+      text-align: left;
+    }
+    .hud-claim-all-label {
+      display: flex;
+      max-width: 100%;
+      align-items: center;
+      gap: 4px;
+      overflow: hidden;
+      color: #fde68a;
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    #hud-mission-claim-total {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .hud-claim-all-missions:not(.hidden) { display: flex; }
+    .hud-claim-all-missions:hover { border-color: rgba(254, 240, 138, 0.8); filter: brightness(1.08); }
+    .hud-claim-all-missions:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+    .hud-claim-all-missions:active { transform: scale(0.985); }
     .hud-missions-panel {
       position: fixed;
       top: 0;
@@ -229,6 +277,14 @@
       }
       .hud-collect-all-label { font-size: 7.5px; letter-spacing: 0.02em; }
       #hud-rent-bill-total { font-size: 9.5px; }
+      .hud-claim-all-missions {
+        top: calc(100% + 56px);
+        padding: 5px 8px;
+        border-radius: 10px;
+        font-size: 9.5px;
+      }
+      .hud-claim-all-label { font-size: 7.5px; letter-spacing: 0.02em; }
+      #hud-mission-claim-total { font-size: 9.5px; }
       .hud-missions-panel { width: min(370px, calc(100vw - 16px)); max-height: min(44vh, 360px); }
     }
     #hud-monthly-payment,

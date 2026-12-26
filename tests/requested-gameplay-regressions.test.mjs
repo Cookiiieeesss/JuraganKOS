@@ -55,10 +55,16 @@ test('screen wake lock stays active while playing and releases when leaving the 
 
 test('daily missions panel provides a Claim All button and handler', async () => {
   const { combined: source } = await loadGameSource();
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const styles = await readFile(new URL('../src/styles/game.css', import.meta.url), 'utf8');
   assert.ok(source.includes('function claimAllDailyMissions()'));
   assert.ok(source.includes('id="hud-missions-claim-all"'));
   assert.ok(source.includes('Klaim All (${claimableMissions.length} misi)'));
   assert.ok(source.includes('claimAllDailyMissions();'));
+  assert.match(html, /id="hud-claim-all-missions"/);
+  assert.match(styles, /\.hud-claim-all-missions\s*\{/);
+  assert.ok(source.includes("const taxCardEl = document.getElementById('hud-tax-card');"));
+  assert.ok(source.includes("document.getElementById('hud-claim-all-missions')?.addEventListener('click', () => claimAllDailyMissions());"));
 });
 
 test('married tenants declining +25% cohabitation move out and arrears eviction settles owed rent', async () => {

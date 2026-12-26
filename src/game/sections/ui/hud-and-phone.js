@@ -16,23 +16,36 @@
       if (phoneInputFocused && state.phoneBaseViewportHeight - viewportHeight > 120) return;
       const debtSummaryEl = document.getElementById('hud-debt-summary');
       const monthlyDebtCardEl = document.getElementById('hud-monthly-debt-card');
+      const taxCardEl = document.getElementById('hud-tax-card');
       const collectAllRentEl = document.getElementById('hud-collect-all-rent');
+      const claimAllMissionsEl = document.getElementById('hud-claim-all-missions');
       const missionHudEl = document.getElementById('hud-missions-panel');
-      if (debtSummaryEl && collectAllRentEl && topEl && !topEl.classList.contains('hidden')) {
+      if (debtSummaryEl && topEl && !topEl.classList.contains('hidden')) {
         const debtRect = debtSummaryEl.getBoundingClientRect();
-        if (debtRect.height > 0) {
-          collectAllRentEl.style.top = `${Math.ceil(debtSummaryEl.offsetTop + debtRect.height + 6)}px`;
+        const topRect = topEl.getBoundingClientRect();
+        const buttonTop = debtRect.height > 0 ? `${Math.ceil(debtSummaryEl.offsetTop + debtRect.height + 6)}px` : '';
+        if (collectAllRentEl) {
+          if (buttonTop) collectAllRentEl.style.top = buttonTop;
+          const monthlyRect = monthlyDebtCardEl?.getBoundingClientRect();
+          if (monthlyRect && monthlyRect.width > 0) {
+            collectAllRentEl.style.width = `${Math.floor(monthlyRect.width)}px`;
+          }
         }
-        const monthlyRect = monthlyDebtCardEl?.getBoundingClientRect();
-        if (monthlyRect && monthlyRect.width > 0) {
-          collectAllRentEl.style.width = `${Math.floor(monthlyRect.width)}px`;
+        if (claimAllMissionsEl) {
+          if (buttonTop) claimAllMissionsEl.style.top = buttonTop;
+          const taxRect = taxCardEl?.getBoundingClientRect();
+          if (taxRect && taxRect.width > 0) {
+            claimAllMissionsEl.style.left = `${Math.round(taxRect.left - topRect.left - (topEl.clientLeft || 0))}px`;
+            claimAllMissionsEl.style.width = `${Math.floor(taxRect.width)}px`;
+          }
         }
       }
       let topH = topEl && !topEl.classList.contains('hidden')
         ? Math.ceil(Math.max(
           topEl.getBoundingClientRect().bottom,
           debtSummaryEl?.getBoundingClientRect().bottom || 0,
-          collectAllRentEl?.getBoundingClientRect().bottom || 0
+          collectAllRentEl && !collectAllRentEl.classList.contains('hidden') ? collectAllRentEl.getBoundingClientRect().bottom : 0,
+          claimAllMissionsEl && !claimAllMissionsEl.classList.contains('hidden') ? claimAllMissionsEl.getBoundingClientRect().bottom : 0
         ) + 8)
         : 76;
       const tickerEl = document.getElementById('hud-action-ticker');
@@ -45,6 +58,7 @@
         const missionAnchorBottom = Math.max(
           debtSummaryEl?.getBoundingClientRect().bottom || 0,
           collectAllRentEl && !collectAllRentEl.classList.contains('hidden') ? collectAllRentEl.getBoundingClientRect().bottom : 0,
+          claimAllMissionsEl && !claimAllMissionsEl.classList.contains('hidden') ? claimAllMissionsEl.getBoundingClientRect().bottom : 0,
           tickerEl && !tickerEl.classList.contains('hidden') ? tickerEl.getBoundingClientRect().bottom : 0
         );
         missionHudEl.style.top = `${Math.ceil(missionAnchorBottom + 8)}px`;
@@ -200,6 +214,25 @@
         const totalEl = document.getElementById('hud-rent-bill-total');
         if (countEl) countEl.textContent = `(${pendingRentCount})`;
         if (totalEl) totalEl.textContent = `Rp ${fmtRp(pendingRentTotal)}`;
+      }
+      const claimAllMissionsButton = document.getElementById('hud-claim-all-missions');
+      const claimableMissions = state.progression.missions.filter((item) => item?.completed && !item.claimed);
+      const claimableMissionCount = claimableMissions.length;
+      const claimableMissionTotal = claimableMissions.reduce((sum, item) => sum + Math.max(0, Number(item.reward) || 0), 0);
+      const claimableMissionXp = claimableMissions.reduce((sum, item) => sum + Math.max(0, Number(item.xpReward) || 0), 0);
+      if (claimAllMissionsButton) {
+        const wasHidden = claimAllMissionsButton.classList.contains('hidden');
+        claimAllMissionsButton.classList.toggle('hidden', claimableMissionCount === 0);
+        claimAllMissionsButton.disabled = claimableMissionCount === 0;
+        if (wasHidden !== (claimableMissionCount === 0)) safeBoundsDirty = true;
+        claimAllMissionsButton.setAttribute(
+          'aria-label',
+          `Klaim semua ${claimableMissionCount} misi selesai, total Rp ${fmtRp(claimableMissionTotal)} dan +${claimableMissionXp} XP`
+        );
+        const mCountEl = document.getElementById('hud-mission-claim-count');
+        const mTotalEl = document.getElementById('hud-mission-claim-total');
+        if (mCountEl) mCountEl.textContent = `(${claimableMissionCount})`;
+        if (mTotalEl) mTotalEl.textContent = `Rp ${fmtRp(claimableMissionTotal)}`;
       }
       const dEl = document.getElementById('hud-day');
       if (dEl) dEl.textContent = fmtShortDate(state.month, state.dayOfMonth);
