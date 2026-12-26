@@ -3639,7 +3639,7 @@
       const performersGroup = new THREE.Group();
       tent.add(frameGroup, canopyGroup, decorGroup, dangdutGroup);
 
-      // 1) Rangka pipa baja tenda mulai terlihat saat sewa dimulai pukul 07:00.
+      // 1) Rangka pipa baja tenda (naik pertama saat jam 06:00).
       [-halfW, 0, halfW].forEach((x) => [-halfD, halfD].forEach((z) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 2.92, 10), steel);
         pole.position.set(x, 1.46, z);
@@ -4089,7 +4089,7 @@
         addChatMessage(
           chat,
           wedding.renterName || 'Penyewa Hajatan',
-          'Assalamu\'alaikum Pak/Bu, tim kami mulai memasang tenda & panggung dangdut pukul 07.00, sesuai waktu sewa.',
+          'Assalamu\'alaikum Pak/Bu, tim kami mulai memasang tenda & panggung dangdut pukul 06.00. Acara dimulai tepat pukul 07.00.',
           'them',
           `${wedding.id}:setup`
         );
@@ -4098,14 +4098,6 @@
         applyWeddingSetupProgress(tent, 1, 'active');
         if (state.npcs.some((npc) => npc.isWeddingCrew)) removeWeddingCrew();
         syncWeddingGuests(wedding.id);
-        const chat = ensureRandomEventChat('wedding-rental', `${wedding.renterName || 'Penyewa Hajatan'} - Sewa Hajatan`);
-        addChatMessage(
-          chat,
-          wedding.renterName || 'Penyewa Hajatan',
-          'Tim kami mulai memasang tenda dan panggung tepat pukul 07.00 sesuai masa sewa. Terima kasih, Pak/Bu.',
-          'them',
-          `${wedding.id}:setup`
-        );
       } else {
         if (state.weddingTentMesh) removeWeddingTentMesh();
         if (state.npcs.some((npc) => npc.isWeddingCrew)) removeWeddingCrew();
@@ -4489,7 +4481,7 @@
         addChatMessage(chat, wedding.renterName, 'Alhamdulillah, terima kasih banyak, Pak/Bu. Kami akan menjaga kebersihan dan mengembalikan halaman setelah acara.');
         syncWeddingTent();
         audio.cash();
-        showToast(`Sewa hajatan diterima: Rp 20.000.000 masuk. Tenda & panggung dangdut mulai dipasang ${wedding.startDay > state.day ? 'besok ' : ''}pukul 07.00.`, 'success');
+        showToast(`Sewa hajatan diterima: Rp 20.000.000 masuk. Tenda & panggung dangdut mulai dipasang ${wedding.startDay > state.day ? 'besok ' : ''}pukul 06.00 (acara 07.00).`, 'success');
       } else {
         wedding.status = 'declined';
         wedding.nextCheckDay = getNextLandRentalOfferDay(state.day);
