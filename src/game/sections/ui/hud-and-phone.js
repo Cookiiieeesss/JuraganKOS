@@ -20,9 +20,11 @@
       const collectAllRentEl = document.getElementById('hud-collect-all-rent');
       const claimAllMissionsEl = document.getElementById('hud-claim-all-missions');
       const missionHudEl = document.getElementById('hud-missions-panel');
-      if (debtSummaryEl && topEl && !topEl.classList.contains('hidden')) {
-        const debtRect = debtSummaryEl.getBoundingClientRect();
-        const topRect = topEl.getBoundingClientRect();
+      const tickerEl = document.getElementById('hud-action-ticker');
+      const hudTopVisible = Boolean(topEl && !topEl.classList.contains('hidden'));
+      const debtRect = hudTopVisible && debtSummaryEl ? debtSummaryEl.getBoundingClientRect() : null;
+      const topRect = hudTopVisible && topEl ? topEl.getBoundingClientRect() : null;
+      if (hudTopVisible && debtSummaryEl && debtRect && topRect) {
         const buttonTop = debtRect.height > 0 ? `${Math.ceil(debtSummaryEl.offsetTop + debtRect.height + 6)}px` : '';
         if (collectAllRentEl) {
           if (buttonTop) collectAllRentEl.style.top = buttonTop;
@@ -40,25 +42,76 @@
           }
         }
       }
-      let topH = topEl && !topEl.classList.contains('hidden')
+      const collectVisible = Boolean(collectAllRentEl && !collectAllRentEl.classList.contains('hidden'));
+      const claimVisible = Boolean(claimAllMissionsEl && !claimAllMissionsEl.classList.contains('hidden'));
+      const collectRect = collectVisible ? collectAllRentEl.getBoundingClientRect() : null;
+      const claimRect = claimVisible ? claimAllMissionsEl.getBoundingClientRect() : null;
+      if (tickerEl && !tickerEl.classList.contains('hidden')) {
+        if (hudTopVisible && debtRect && debtRect.height > 0 && topRect) {
+          const rowViewportTop = Math.ceil(debtRect.bottom + 6);
+          const rowGap = window.innerWidth <= 640 ? 6 : 8;
+          const leftBound = topRect.left;
+          const rightBound = topRect.right;
+          const occupied = [];
+          if (collectRect && collectRect.width > 0) occupied.push([collectRect.left, collectRect.right]);
+          if (claimRect && claimRect.width > 0) occupied.push([claimRect.left, claimRect.right]);
+          occupied.sort((a, b) => a[0] - b[0]);
+
+          const freeSegments = [];
+          let cursor = leftBound;
+          for (const [occStart, occEnd] of occupied) {
+            const segEnd = Math.min(rightBound, occStart - rowGap);
+            if (segEnd > cursor) freeSegments.push([cursor, segEnd]);
+            cursor = Math.max(cursor, occEnd + rowGap);
+          }
+          if (rightBound > cursor) freeSegments.push([cursor, rightBound]);
+
+          let bestStart = leftBound;
+          let bestEnd = rightBound;
+          let bestWidth = -1;
+          for (const [segStart, segEnd] of freeSegments) {
+            const segW = segEnd - segStart;
+            if (segW > bestWidth) {
+              bestWidth = segW;
+              bestStart = segStart;
+              bestEnd = segEnd;
+            }
+          }
+          const finalWidth = Math.max(48, Math.floor(bestEnd - bestStart));
+          const rowHeight = Math.max(
+            collectRect?.height || 0,
+            claimRect?.height || 0
+          );
+          tickerEl.style.top = `${Math.max(54, Math.min(340, rowViewportTop))}px`;
+          tickerEl.style.left = `${Math.round(bestStart)}px`;
+          tickerEl.style.right = 'auto';
+          tickerEl.style.width = `${finalWidth}px`;
+          tickerEl.style.height = rowHeight > 0 ? `${Math.ceil(rowHeight)}px` : '';
+          tickerEl.classList.toggle('ticker-compact', finalWidth < 220);
+        } else {
+          const fallbackTop = hudTopVisible && topRect ? Math.ceil(topRect.bottom + 8) : 76;
+          tickerEl.style.top = `${Math.max(54, Math.min(340, fallbackTop))}px`;
+          tickerEl.style.left = '';
+          tickerEl.style.right = '';
+          tickerEl.style.width = '';
+          tickerEl.style.height = '';
+          tickerEl.classList.remove('ticker-compact');
+        }
+      }
+      let topH = hudTopVisible && topRect
         ? Math.ceil(Math.max(
-          topEl.getBoundingClientRect().bottom,
-          debtSummaryEl?.getBoundingClientRect().bottom || 0,
-          collectAllRentEl && !collectAllRentEl.classList.contains('hidden') ? collectAllRentEl.getBoundingClientRect().bottom : 0,
-          claimAllMissionsEl && !claimAllMissionsEl.classList.contains('hidden') ? claimAllMissionsEl.getBoundingClientRect().bottom : 0
+          topRect.bottom,
+          debtRect?.bottom || 0,
+          collectRect?.bottom || 0,
+          claimRect?.bottom || 0,
+          tickerEl && !tickerEl.classList.contains('hidden') ? tickerEl.getBoundingClientRect().bottom : 0
         ) + 8)
         : 76;
-      const tickerEl = document.getElementById('hud-action-ticker');
-      if (tickerEl && !tickerEl.classList.contains('hidden')) {
-        tickerEl.style.top = `${Math.max(54, Math.min(340, topH))}px`;
-        const tickerRect = tickerEl.getBoundingClientRect();
-        if (tickerRect.height > 0) topH = Math.ceil(tickerRect.bottom + 8);
-      }
       if (missionHudEl && state.missionHudOpen) {
         const missionAnchorBottom = Math.max(
-          debtSummaryEl?.getBoundingClientRect().bottom || 0,
-          collectAllRentEl && !collectAllRentEl.classList.contains('hidden') ? collectAllRentEl.getBoundingClientRect().bottom : 0,
-          claimAllMissionsEl && !claimAllMissionsEl.classList.contains('hidden') ? claimAllMissionsEl.getBoundingClientRect().bottom : 0,
+          debtRect?.bottom || 0,
+          collectRect?.bottom || 0,
+          claimRect?.bottom || 0,
           tickerEl && !tickerEl.classList.contains('hidden') ? tickerEl.getBoundingClientRect().bottom : 0
         );
         missionHudEl.style.top = `${Math.ceil(missionAnchorBottom + 8)}px`;

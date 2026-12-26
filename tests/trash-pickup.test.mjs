@@ -104,4 +104,7 @@ test('important actionable messages render in a clickable running text ticker be
   assert.match(source, /function updateActionTicker\(\)/);
   assert.match(source, /updateActionTicker\(\);/);
   assert.match(source, /tickerEl\.style\.top =/);
+  assert.match(source, /const freeSegments = \[\];/);
+  assert.match(source, /tickerEl\.style\.width = `\$\{finalWidth\}px`;/);
+  assert.match(source, /tickerEl\.classList\.toggle\('ticker-compact', finalWidth < 220\);/);
 });
