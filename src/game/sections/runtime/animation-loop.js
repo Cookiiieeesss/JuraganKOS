@@ -540,13 +540,18 @@
             _adaptiveGfx.sampleTime += realDt;
             if (_adaptiveGfx.cooldown > 0) _adaptiveGfx.cooldown -= realDt;
             if (_adaptiveGfx.cooldown <= 0 && _adaptiveGfx.sampleTime >= 2.2) {
-              const maxDpr = getTargetPixelRatio(state.settings?.graphicsQuality || 'ultra');
-              const minDpr = isCompactDevice() ? 0.85 : 1.0;
+              const graphicsQuality = state.settings?.graphicsQuality || 'ultra';
+              const maxDpr = getTargetPixelRatio(graphicsQuality);
               let nextDpr = _adaptiveGfx.currentDpr;
-              if (_adaptiveGfx.avgDt > 0.0265 && nextDpr > minDpr + 0.02) {
-                nextDpr = Math.max(minDpr, Math.round((nextDpr - 0.15) * 100) / 100);
-              } else if (_adaptiveGfx.avgDt < 0.0185 && nextDpr < maxDpr - 0.02) {
-                nextDpr = Math.min(maxDpr, Math.round((nextDpr + 0.1) * 100) / 100);
+              if (graphicsQuality === 'ultra') {
+                nextDpr = maxDpr;
+              } else {
+                const minDpr = isCompactDevice() ? 0.85 : 1.0;
+                if (_adaptiveGfx.avgDt > 0.0265 && nextDpr > minDpr + 0.02) {
+                  nextDpr = Math.max(minDpr, Math.round((nextDpr - 0.15) * 100) / 100);
+                } else if (_adaptiveGfx.avgDt < 0.0185 && nextDpr < maxDpr - 0.02) {
+                  nextDpr = Math.min(maxDpr, Math.round((nextDpr + 0.1) * 100) / 100);
+                }
               }
               if (Math.abs(nextDpr - _adaptiveGfx.currentDpr) >= 0.08) {
                 _adaptiveGfx.currentDpr = nextDpr;

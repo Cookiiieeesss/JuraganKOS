@@ -246,7 +246,7 @@ test('warned tenants always reply, kavling houses light up brightly at night, an
   assert.ok(source.includes('if (kampungHouseLights.length >= 3) return;'));
   assert.ok(source.includes('const _householdWinGeo = new THREE.PlaneGeometry(0.72, 0.54);'));
   assert.ok(source.includes('const headlight = i < 2 ? addVehicleHeadlight(mesh, true) : null;'));
-  assert.ok(source.includes('const getTargetPixelRatio = (level = \'ultra\') => {'));
+  assert.ok(source.includes('const getTargetPixelRatio = (level = \'ultra\') => getTargetRenderPixelRatio(level, {'));
   assert.ok(source.includes('kampungHouseLights'));
   assert.ok(source.includes('tenant.rentDecisionPending = true;'));
   assert.ok(source.includes('function ensureLateRentWhatsAppAlerts('));

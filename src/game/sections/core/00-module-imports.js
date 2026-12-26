@@ -31,6 +31,7 @@ const API_BASE_URL = window.Capacitor?.isNativePlatform?.()
       updateMissionProgress
     } from '/src/features/progression/progression-system.mjs';
     import { getRoadTrafficSafeGap, isRoadTrafficEntryClear } from '/src/features/traffic/vehicle-spacing.mjs';
+    import { getTargetRenderPixelRatio } from '/src/features/rendering/graphics-quality.mjs';
     import { segmentCrossesGatePortal } from '/src/features/traffic/gate-navigation.mjs';
     import { buildOjolSecurityRoute, buildOjolDepartureRoute } from '/src/features/traffic/delivery-route.mjs';
     import { getElapsedGameDays, getOfflineGameMinuteAdvance } from '/src/features/simulation/offline-clock.mjs';

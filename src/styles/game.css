@@ -789,8 +789,8 @@
         top: max(8px, env(safe-area-inset-top));
         grid-template-columns: minmax(0, 1fr) max-content;
         align-items: stretch;
-        gap: 6px;
-        padding: 7px;
+        gap: 8px;
+        padding: 9px;
       }
       #hud-top.metrics-hidden .hud-wallet-debt,
       .hud-wallet-debt {
@@ -828,18 +828,18 @@
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         align-items: stretch;
-        gap: 6px;
+        gap: 9px;
         overflow: visible;
-        padding: 0;
+        padding: 1px 0 2px;
       }
-      #hud-top .hud-stat { height: 44px; min-height: 44px; max-height: 44px; padding: 5px 6px; gap: 5px; border-radius: 11px; }
+      #hud-top .hud-stat { height: 46px; min-height: 46px; max-height: 46px; padding: 6px 7px; gap: 6px; border-radius: 12px; }
       #hud-metrics > button:not(#hud-promo-pill),
       #hud-metrics > div.hud-stat:not(#hud-promo-pill) {
         flex: initial;
         width: 100%;
         min-width: 0;
         max-width: none;
-        min-height: 44px;
+        min-height: 46px;
       }
       #hud-top .hud-stat .leading-tight { min-width: 0; flex: 1 1 auto; }
       #hud-top .hud-stat .leading-tight > div:first-child,
@@ -863,11 +863,11 @@
       #hud-top .hud-stat > svg,
       #hud-top .hud-stat > img { width: 20px; height: 20px; flex-basis: 20px; padding: 2px; border-radius: 6px; }
       #hud-promo-pill { display: none; }
-      .hud-top-controls { grid-column: 2; grid-row: 1; align-items: stretch; gap: 4px; flex-shrink: 0; min-width: 0; }
+      .hud-top-controls { grid-column: 2; grid-row: 1; align-items: stretch; gap: 6px; flex-shrink: 0; min-width: 0; }
       #hud-top .hud-clock-card {
         width: 112px;
         min-width: 0;
-        min-height: 44px;
+        min-height: 46px;
         justify-content: space-between;
         padding: 5px 6px;
         gap: 3px;
@@ -900,7 +900,7 @@
       #hud-top #hud-speed-lbl { padding: 1px 4px; font-size: 9px; }
       #hud-top #hud-speed-lbl { grid-area: speed; align-self: center; line-height: 1.25; white-space: nowrap; }
       #hud-top .hud-metrics-toggle,
-      #hud-top .hud-menu-button { width: 32px; height: 100%; min-height: 44px; justify-content: center; padding: 0; border-radius: 11px; }
+      #hud-top .hud-menu-button { width: 34px; height: 100%; min-height: 46px; justify-content: center; padding: 0; border-radius: 12px; }
       #hud-top .hud-metrics-toggle span:last-child,
       #hud-top .hud-menu-button span:last-child { display: none; }
       #toast-container { width: calc(100vw - 16px); max-width: 344px; gap: 4px; }
@@ -910,7 +910,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 7px;
+        gap: 9px;
       }
       #hud-bottom > div {
         width: 100%;
@@ -956,6 +956,8 @@
       #hud-top .hud-wallet-main .tabular-nums { font-size: 10px; }
       #hud-top .hud-wallet-main > span:first-child { width: 20px; height: 20px; flex-basis: 20px; }
       #hud-top .hud-clock-card { width: 108px; padding: 5px 5px; }
+      #hud-top .hud-metrics-toggle,
+      #hud-top .hud-menu-button { width: 29px; }
       #hud-top #hud-day { font-size: 7.5px; letter-spacing: -0.02em; }
       #hud-top #hud-clock { font-size: 10.5px; }
       #hud-top .hud-metrics-toggle,

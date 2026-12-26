@@ -329,7 +329,7 @@
       const level = q || state.settings.graphicsQuality || 'ultra';
       const maxTextureSize = renderer.capabilities?.maxTextureSize || 2048;
       const maxAniso = Math.min(isCompactDevice() ? 8 : 16, renderer.capabilities?.getMaxAnisotropy?.() || 4);
-      const targetShadowSize = (level === 'low' || level === 'med' || isCompactDevice())
+      const targetShadowSize = (level === 'low' || level === 'med')
         ? 1024
         : Math.min(maxTextureSize, 2048);
       const targetPixelRatio = getTargetPixelRatio(level);

@@ -58,7 +58,7 @@ test('top HUD groups finances, metrics, and controls into a responsive dashboard
   assert.match(indexHtml, /error:\s*'bg-rose-950\/95 border-rose-400\/60 text-rose-100'/);
   assert.match(indexHtml, /const maxVisibleToasts = window\.innerWidth <= 640 \? 2 : 4;/);
   assert.doesNotMatch(indexHtml, /id="hud-weather"/);
-  assert.match(indexHtml, /<option value="ultra">Ultra High Graphic<\/option>/);
+  assert.match(indexHtml, /<option value="ultra">Ultra High Detail \(2K\)<\/option>/);
   assert.match(indexHtml, /graphicsQuality:\s*'ultra'/);
   assert.match(indexHtml, /const isHalfBuilt = blockDef\.id === 'B' \|\| blockDef\.id === 'E';/);
 });

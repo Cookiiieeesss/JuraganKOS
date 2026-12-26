@@ -13,7 +13,7 @@ export function chooseWeddingRenterName(previousName = '', random = Math.random)
   return pool[Math.floor(normalized * pool.length)];
 }
 
-export const WEDDING_SETUP_LEAD_MINUTES = 60;
+export const WEDDING_SETUP_LEAD_MINUTES = 0;
 
 export function getWeddingSetupStartMinutes(startGameMinutes, leadMinutes = WEDDING_SETUP_LEAD_MINUTES) {
   const start = Math.max(0, Math.floor(Number(startGameMinutes) || 0));

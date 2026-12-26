@@ -7,14 +7,12 @@
       window.innerWidth <= 768 ||
       (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
     );
-    const getTargetPixelRatio = (level = 'ultra') => {
-      const dpr = window.devicePixelRatio || 1;
-      const compact = isCompactDevice();
-      if (level === 'low') return 1;
-      if (level === 'med') return Math.min(dpr, compact ? 1.0 : 1.25);
-      if (level === 'high') return Math.min(dpr, compact ? 1.2 : 1.5);
-      return Math.min(dpr, compact ? 1.35 : 1.75);
-    };
+    const getTargetPixelRatio = (level = 'ultra') => getTargetRenderPixelRatio(level, {
+      devicePixelRatio: window.devicePixelRatio || 1,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      compact: isCompactDevice()
+    });
     const _adaptiveGfx = {
       currentDpr: getTargetPixelRatio('ultra'),
       avgDt: 1 / 60,
