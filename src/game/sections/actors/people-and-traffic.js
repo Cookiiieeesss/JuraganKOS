@@ -1004,6 +1004,13 @@
         n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
         n.armL.rotation.x += (-0.25 - n.armL.rotation.x) * lerpAmt;
         n.armR.rotation.x = -0.45 + Math.sin(n.animPhase) * 0.38;
+      } else if (n.activity === 'work' || n.activity === 'work_hammer') {
+        n.animPhase += dt * 8.4;
+        n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
+        n.legR.rotation.x += (0 - n.legR.rotation.x) * lerpAmt;
+        n.armL.rotation.x += (-0.42 - n.armL.rotation.x) * lerpAmt;
+        n.armR.rotation.x = -0.78 + Math.sin(n.animPhase) * 0.62;
+        if (n.bodyRig) n.bodyRig.rotation.x += (0.08 - n.bodyRig.rotation.x) * lerpAmt;
       } else if (n.activity === 'eat') {
         n.animPhase += dt * 4.2;
         n.legL.rotation.x += (0 - n.legL.rotation.x) * lerpAmt;
@@ -1156,8 +1163,8 @@
         new THREE.Vector3(rand(-22, 24), 0.04, PERIM_N),
         new THREE.Vector3(rand(-26, 8), 0.08, PERIM_S),
         new THREE.Vector3(rand(22, 34), 0.08, PERIM_S),
-        new THREE.Vector3(32.5, 0.08, 10.9),  // Warung kanan
-        new THREE.Vector3(-30.5, 0.08, 10.9), // Warung kiri
+        new THREE.Vector3(32.5, 0.08, KOS_FRONTAGE_WALKWAY_Z),
+        new THREE.Vector3(-30.5, 0.08, KOS_FRONTAGE_WALKWAY_Z),
         pickKampungRoadTarget(),
         pickKampungRoadTarget(),
         pickKampungRoadTarget()
@@ -1169,7 +1176,8 @@
       } else if (hour >= 18.5 || hour < 5.0) {
         v.activity = Math.random() < 0.5 ? 'walk' : 'chat';
         v.role = Math.random() < 0.5 ? 'Ronda Malam' : 'Ngobrol Pos';
-        v.speed = 1.9;
+        v.speed = v.activity === 'chat' ? 0 : 1.9;
+        if (v.activity === 'chat') v.walkQueue = [];
       } else if (Math.random() < 0.25) {
         v.activity = 'sweep'; v.role = 'Menyapu Halaman Luar'; v.speed = 0; v.routineTimer = rand(6, 12);
         v.walkQueue = [];
@@ -1181,7 +1189,8 @@
       } else {
         v.activity = 'walk'; v.role = Math.random() < 0.5 ? 'Belanja Warung' : 'Jalan Kampung'; v.speed = rand(1.8, 2.5);
       }
-      v.routineTimer = rand(9, 18);
+      if (!v.walkQueue.length && v.speed > 0) v.routineTimer = rand(4, 7);
+      else v.routineTimer = rand(9, 18);
     }
 
     function updateVillagerBehavior(v, dt) {
@@ -1207,14 +1216,16 @@
           v.walkQueue.shift();
           v.stuckTimer = 0;
         } else {
+          if (isNonTenantNpc(v)) clampNonTenantOutsideKos(v.mesh.position, 0.72);
           const moved = v.mesh.position.distanceTo(v.lastPos);
-          if (moved < 0.008) {
+          const moveSpeed = moved / Math.max(dt, 0.001);
+          if (moveSpeed < Math.max(0.22, v.speed * 0.22)) {
             v.stuckTimer += dt;
-            if (v.stuckTimer > 2.5) {
+            if (v.stuckTimer > 2.2) {
               const destination = v.walkQueue[v.walkQueue.length - 1];
               const reroute = getKampungBusinessWalkway(v.mesh.position, destination, v);
               if (reroute.length) v.walkQueue = reroute;
-              else { v.walkQueue = []; releaseBusinessCustomerSlot(v); v.businessVisit = null; }
+              else { v.walkQueue = []; releaseBusinessCustomerSlot(v); v.businessVisit = null; v.routineTimer = 0; }
               v.stuckTimer = 0;
             }
           } else v.stuckTimer = 0;
@@ -1222,6 +1233,9 @@
         }
       }
       if (isNonTenantNpc(v)) clampNonTenantOutsideKos(v.mesh.position, 0.72);
+      if (v.walkQueue.length === 0 && v.speed > 0 && v.lastBehaviorMin !== curMin && v.routineTimer > 0 && !v.businessVisit) {
+        v.lastBehaviorMin = curMin;
+      }
       if (v.businessVisit?.phase === 'approach' && v.walkQueue.length === 0) {
         const plot = state.kavlingPlots.find((item) => item.id === v.businessVisit.plotId);
         const hour = getDayMinutes(state.gameMinutes) / 60;
@@ -1284,7 +1298,10 @@
           }
         } else return;
       }
-      if (npc.slametGoingHome !== goingHome) return;
+      if (npc.slametGoingHome !== goingHome) {
+        animateHuman(npc, dt);
+        return;
+      }
       if (goingHome && !npc.mesh.visible) return;
       if (!goingHome && npc.mesh.visible === false) npc.mesh.visible = true;
       if (npc.walkQueue.length) {
@@ -1297,6 +1314,7 @@
           npc.mesh.visible = false;
           npc.currentActivityLabel = 'Di rumah sampai pukul 06.00';
         } else if (npc.walkQueue.length === 0) {
+          npc.mesh.position.copy(PAK_SLAMET_POST_POSITION);
           npc.activity = 'sweep';
           npc.currentActivityLabel = 'Menyapu trotoar depan kos';
           npc.speed = 1.5;
@@ -2872,7 +2890,9 @@
           tenantBId: validText(romanceSource.tenantBId, 100),
           stage: validDay(romanceSource.stage, 0),
           supportCount: validDay(romanceSource.supportCount, 0),
-          nextMessageDay: validDay(romanceSource.nextMessageDay, 0)
+          nextMessageDay: validDay(romanceSource.nextMessageDay, 0),
+          cohabitAgreed: typeof romanceSource.cohabitAgreed === 'boolean' ? romanceSource.cohabitAgreed : null,
+          cohabitSurcharge: Math.max(0, Math.round(Number(romanceSource.cohabitSurcharge) || 0))
         },
         preman: {
           status: premanStatuses.has(premanSource.status) ? premanSource.status : 'idle',
@@ -3640,8 +3660,11 @@
           romance.stage = romance.supportCount;
           if (romance.supportCount >= 3) {
             romance.status = 'marriage_decision';
+            const hostRoom = getTenantRoomById(romance.tenantAId);
+            const rentUpdate = calculateCohabitRentUpdate(hostRoom?.rentPrice || 0);
+            romance.cohabitSurcharge = rentUpdate.surcharge;
             addChatMessage(chat, 'Juragan', 'Aku mendukung kalian untuk membicarakan hubungan ini dengan serius.', 'me');
-            addChatMessage(chat, sender, 'Terima kasih, Juragan. Kami sudah saling menyampaikan perasaan dan ingin menikah. Kalau nanti menikah, apakah kami boleh tinggal bersama dalam satu kamar kos?');
+            addChatMessage(chat, sender, `Terima kasih, Juragan. Kami sudah saling menyampaikan perasaan dan ingin menikah. Kalau nanti menikah, apakah kami boleh tinggal bersama dalam satu kamar kos? (Jika diizinkan, berlaku tambahan biaya sewa +25%: +Rp ${fmtRp(rentUpdate.surcharge)}/bln menjadi Rp ${fmtRp(rentUpdate.newRent)}/bln)`);
           } else {
             romance.status = 'waiting';
             romance.nextMessageDay = state.day + Math.floor(rand(2, 4));
@@ -3655,46 +3678,67 @@
         const host = getTenantById(hostRoom, romance.tenantAId);
         const partner = getTenantById(partnerRoom, romance.tenantBId);
         if (choice === 'allow' && hostRoom && partnerRoom && host && partner && hostRoom !== partnerRoom && !hostRoom.coTenant) {
-          const oldPartnerRoom = partnerRoom;
-          const oldRoomRoute = [
-            ...buildPathToGate(oldPartnerRoom, partner.mesh.position),
-            ...buildPathFromWestRoadToGate(false),
-            ...buildPathToRoom(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z), hostRoom)
-          ];
-          if (oldPartnerRoom.parkedMoto) {
-            scene.remove(oldPartnerRoom.parkedMoto);
-            oldPartnerRoom.parkedMoto = null;
+          const rentUpdate = calculateCohabitRentUpdate(hostRoom.rentPrice);
+          const avgSatisfaction = ((Number(host.satisfaction) || 85) + (Number(partner.satisfaction) || 85)) / 2;
+          const agreeChance = avgSatisfaction >= 85 ? 0.68 : avgSatisfaction >= 72 ? 0.55 : 0.42;
+          const tenantAgreed = Math.random() < agreeChance;
+          romance.cohabitSurcharge = rentUpdate.surcharge;
+          romance.cohabitAgreed = tenantAgreed;
+          addChatMessage(chat, 'Juragan', `Kalian boleh tinggal bersama di ${hostRoom.label}, dengan tambahan biaya sewa 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln) sehingga menjadi Rp ${fmtRp(rentUpdate.newRent)}/bln. Bagaimana, setuju?`, 'me');
+          if (tenantAgreed) {
+            const oldPartnerRoom = partnerRoom;
+            const moveRoute = [
+              ...buildPathFromRoomToInnerGate(oldPartnerRoom, partner.mesh.position),
+              ...buildPathToRoom(new THREE.Vector3(GATE_CENTER_X, 0.06, BLUE_PATH_BACK_Z), hostRoom)
+            ];
+            if (oldPartnerRoom.parkedMoto) {
+              scene.remove(oldPartnerRoom.parkedMoto);
+              oldPartnerRoom.parkedMoto = null;
+            }
+            if (oldPartnerRoom.motoSlotIdx >= 0) delete state.usedMotoSlots[oldPartnerRoom.motoSlotIdx];
+            oldPartnerRoom.motoSlotIdx = -1;
+            oldPartnerRoom.tenant = null;
+            oldPartnerRoom.motorTheftPending = false;
+            oldPartnerRoom.motorTheftCompensation = 0;
+            oldPartnerRoom.cleanerNpcId = null;
+            state.pendingRentBills = state.pendingRentBills.filter((bill) => bill.roomLabel !== oldPartnerRoom.label);
+            hostRoom.cohabitBaseRent = rentUpdate.baseRent;
+            hostRoom.cohabitSurcharge = rentUpdate.surcharge;
+            hostRoom.rentPrice = rentUpdate.newRent;
+            partner.isCohabitant = true;
+            partner.maritalStatus = 'married_cohabiting';
+            partner.spouseName = host.name;
+            partner.role = 'Pasangan / Menikah';
+            host.maritalStatus = 'married_cohabiting';
+            host.spouseName = partner.name;
+            host.role = 'Penghuni Kos (Menikah)';
+            partner.room = hostRoom.label;
+            partner.roomLabel = hostRoom.label;
+            partner.nextRentBillDay = host.nextRentBillDay;
+            partner.rentDayIndex = host.rentDayIndex || 0;
+            partner.rentArrears = 0;
+            partner.rentDecisionPending = false;
+            partner.routineState = 'idle';
+            partner.currentActivityLabel = `Pindah bersama ke ${hostRoom.label}`;
+            partner.walkQueue = moveRoute;
+            partner.activity = 'walk';
+            hostRoom.coTenant = partner;
+            romance.status = 'cohabiting';
+            const tenantChat = state.chats.find((item) => item.id === partner.id);
+            if (tenantChat) tenantChat.name = `${partner.name} (${hostRoom.label})`;
+            addChatMessage(chat, host.name, `Kami setuju, Juragan! Tambahan 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln) tidak masalah, total sewa ${hostRoom.label} jadi Rp ${fmtRp(rentUpdate.newRent)}/bln. Terima kasih sudah mengizinkan kami tinggal bersama.`);
+            showToast(`✅ ${host.name} & ${partner.name} setuju (+25% sewa: Rp ${fmtRp(rentUpdate.newRent)}/bln) dan tinggal bersama di ${hostRoom.label}!`, 'success');
+          } else {
+            romance.status = 'married_separate';
+            host.maritalStatus = 'married_separate';
+            host.spouseName = partner.name;
+            host.role = 'Penghuni Kos (Menikah)';
+            partner.maritalStatus = 'married_separate';
+            partner.spouseName = host.name;
+            partner.role = 'Penghuni Kos (Menikah)';
+            addChatMessage(chat, host.name, `Mohon maaf Juragan, setelah kami hitung lagi kami belum setuju dengan tambahan biaya 25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln). Jadi kami memilih tetap tinggal di kamar masing-masing dulu ya.`);
+            showToast(`${host.name} & ${partner.name} tidak setuju dengan tambahan +25% sewa, sehingga tetap tinggal terpisah.`, 'info');
           }
-          if (oldPartnerRoom.motoSlotIdx >= 0) delete state.usedMotoSlots[oldPartnerRoom.motoSlotIdx];
-          oldPartnerRoom.motoSlotIdx = -1;
-          oldPartnerRoom.tenant = null;
-          oldPartnerRoom.motorTheftPending = false;
-          oldPartnerRoom.motorTheftCompensation = 0;
-          state.pendingRentBills = state.pendingRentBills.filter((bill) => bill.roomLabel !== oldPartnerRoom.label);
-          partner.isCohabitant = true;
-          partner.maritalStatus = 'married_cohabiting';
-          partner.spouseName = host.name;
-          partner.role = 'Pasangan / Menikah';
-          host.maritalStatus = 'married_cohabiting';
-          host.spouseName = partner.name;
-          host.role = 'Penghuni Kos (Menikah)';
-          partner.room = hostRoom.label;
-          partner.roomLabel = hostRoom.label;
-          partner.nextRentBillDay = host.nextRentBillDay;
-          partner.rentDayIndex = host.rentDayIndex || 0;
-          partner.rentArrears = 0;
-          partner.rentDecisionPending = false;
-          partner.routineState = 'idle';
-          partner.currentActivityLabel = `Pindah bersama ke ${hostRoom.label}`;
-          partner.walkQueue = oldRoomRoute;
-          partner.activity = 'walk';
-          hostRoom.coTenant = partner;
-          romance.status = 'cohabiting';
-          const tenantChat = state.chats.find((item) => item.id === partner.id);
-          if (tenantChat) tenantChat.name = `${partner.name} (${hostRoom.label})`;
-          addChatMessage(chat, 'Juragan', `Kalian boleh tinggal bersama di ${hostRoom.label}. Jaga kamar dan tetap penuhi kewajiban sewanya, ya.`, 'me');
-          addChatMessage(chat, host.name, `Terima kasih, Juragan. Kami akan tinggal bersama di ${hostRoom.label} dan menjaga kamar dengan baik.`);
-          showToast(`${partner.name} pindah ke ${hostRoom.label} untuk tinggal bersama pasangannya.`, 'success');
         } else {
           romance.status = 'married_separate';
           if (host) {
@@ -4463,7 +4507,7 @@
           if (moved < 0.02) {
             courier.leavingStuckTime = (courier.leavingStuckTime || 0) + dt;
             if (courier.leavingStuckTime >= 1.5) {
-              if (mover.z >= PORTAL_Z + 1.2) {
+              if (mover.z >= PORTAL_Z + 4.5) {
                 finishFoodCourierDeparture(courier);
                 return;
               }
@@ -4566,15 +4610,24 @@
       const target = tenant.walkQueue[0];
       const dx = target.x - tenant.mesh.position.x, dz = target.z - tenant.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-      room.doorOpen = Math.abs(tenant.mesh.position.z - room.doorZ) < 1.3 &&
-        Math.abs(tenant.mesh.position.x - (room.cx - 0.55)) < 1.1;
       if (shouldYieldForPortal(tenant, tenant.mesh.position, target)) {
         tenant.mesh.rotation.y = Math.atan2(dx, dz);
+        tenant.currentActivityLabel = 'Menunggu Portal Terbuka 🚧';
         tenant.activity = 'idle';
         return;
       }
-      if (dist < 0.02 || moveNpcTowardPoint(tenant, target, dt, tenant.speed)) {
+      if (dist < 0.08 || moveNpcTowardPoint(tenant, target, dt, tenant.speed)) {
         tenant.walkQueue.shift();
+        tenant.stuckTimer = 0;
+      } else {
+        tenant.stuckTimer = (tenant.stuckTimer || 0) + dt;
+        if (tenant.stuckTimer >= 3.0) {
+          tenant.mesh.position.set(target.x, target.y, target.z);
+          tenant.walkQueue.shift();
+          tenant.npcObstacleDetour = null;
+          tenant.pathBlockedTime = 0;
+          tenant.stuckTimer = 0;
+        }
       }
       tenant.activity = 'walk';
     }
@@ -4678,9 +4731,16 @@
           const tgt = thief.walkQueue[0];
           const dx = tgt.x - thief.mesh.position.x, dz = tgt.z - thief.mesh.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.35) thief.walkQueue.shift();
-          else {
-            moveNpcTowardPoint(thief, tgt, dt, thief.speed);
+          if (dist < 0.35 || moveNpcTowardPoint(thief, tgt, dt, thief.speed)) {
+            thief.walkQueue.shift();
+            thief.stuckTimer = 0;
+          } else {
+            thief.stuckTimer = (thief.stuckTimer || 0) + dt;
+            if (thief.stuckTimer >= 2.5) {
+              thief.mesh.position.set(tgt.x, tgt.y, tgt.z);
+              thief.walkQueue.shift();
+              thief.stuckTimer = 0;
+            }
           }
           thief.activity = 'jog';
           animateHuman(thief, dt);
@@ -4743,9 +4803,16 @@
           const tgt = thief.walkQueue[0];
           const dx = tgt.x - mover.position.x, dz = tgt.z - mover.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.45) thief.walkQueue.shift();
-          else {
-            moveNpcTowardPoint(thief, tgt, dt, thief.speed, null, mover);
+          if (dist < 0.45 || moveNpcTowardPoint(thief, tgt, dt, thief.speed, null, mover)) {
+            thief.walkQueue.shift();
+            thief.escapeStuckTimer = 0;
+          } else {
+            thief.escapeStuckTimer = (thief.escapeStuckTimer || 0) + dt;
+            if (thief.escapeStuckTimer >= 2.0) {
+              mover.position.set(tgt.x, tgt.y, tgt.z);
+              thief.walkQueue.shift();
+              thief.escapeStuckTimer = 0;
+            }
           }
           animateHuman(thief, dt);
         } else {
@@ -4861,6 +4928,12 @@
       rm.trashPiles.forEach((p) => scene.remove(p));
       rm.trashPiles = [];
       rm.cleaningActive = false;
+      rm.cleanerNpcId = null;
+      if (rm.cohabitSurcharge > 0) {
+        rm.rentPrice = Math.max(rm.baseRent, Number(rm.cohabitBaseRent) || (rm.rentPrice - rm.cohabitSurcharge));
+        rm.cohabitBaseRent = 0;
+        rm.cohabitSurcharge = 0;
+      }
       if (rm.clothesRack) rm.clothesRack.visible = false;
       rm.laundryHideAt = 0;
       if (rm.parkedMoto) { scene.remove(rm.parkedMoto); rm.parkedMoto = null; }
@@ -4887,8 +4960,7 @@
       if (coTenant) {
         if (!coTenant.luggageGroup) { coTenant.luggageGroup = buildLuggageGroup(); coTenant.mesh.add(coTenant.luggageGroup); }
         coTenant.mesh.rotation.x = 0;
-        coTenant.mesh.position.copy(rm.terracePos);
-        coTenant.mesh.position.x += 0.72;
+        coTenant.mesh.position.set(rm.cx - 0.55, FLOOR_Y, rm.doorZ + 0.72);
         coTenant.evicting = true;
         coTenant.isTenant = false;
         coTenant.isCohabitant = false;
@@ -4973,46 +5045,54 @@
       const act = pick(pool);
       t.routineState = act;
       t.mesh.rotation.x = 0;
+      const partnerOffset = t.isCohabitant && rm.tenant && rm.coTenant === t ? 0.38 : 0;
+      const withOffset = (vec, dx = partnerOffset, dz = 0) => {
+        if (!vec || !partnerOffset) return vec;
+        const copy = vec.clone();
+        copy.x += dx;
+        copy.z += dz;
+        return copy;
+      };
       if (act === 'lie') {
         const bedTier = getRoomUpgradeTier('kasur', rm.upgrades.kasur);
-        const bed = bedTier ? rm.bedLiePos : rm.tikarLiePos;
+        const bed = withOffset(bedTier ? rm.bedLiePos : rm.tikarLiePos, partnerOffset ? 0.42 : 0, 0);
         t.currentActivityLabel = bedTier ? `Tidur di ${bedTier.label} 🛏️` : 'Tidur di Tikar 😴';
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, bed);
         t.routineTimer = rand(8, 15);
       } else if (act === 'wc') {
         t.currentActivityLabel = 'Mandi 🚿';
-        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.wcStandPos);
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, withOffset(rm.wcStandPos, partnerOffset ? 0.22 : 0, 0));
         t.routineTimer = rand(5, 9);
       } else if (act === 'eat') {
         t.currentActivityLabel = 'Makan 🍜';
         const onTerrace = Math.random() < 0.35;
-        const target = onTerrace ? rm.terracePos : rm.eatPos;
+        const target = withOffset(onTerrace ? rm.terracePos : rm.eatPos, partnerOffset ? 0.34 : 0, 0);
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, target, onTerrace);
         t.routineTimer = rand(7, 12);
       } else if (act === 'game') {
         t.currentActivityLabel = 'Main Game 🎮';
         const onTerrace = Math.random() < 0.3;
-        const target = onTerrace ? rm.terracePos : rm.gamePos;
+        const target = withOffset(onTerrace ? rm.terracePos : rm.gamePos, partnerOffset ? 0.34 : 0, 0);
         t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, target, onTerrace);
         t.routineTimer = rand(8, 14);
       } else if (act === 'desk') {
         const deskTier = getRoomUpgradeTier('meja', rm.upgrades.meja);
         t.currentActivityLabel = deskTier ? `${deskTier.label} 💻` : 'Kerja / Laptop 💻';
-        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.deskPos);
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, withOffset(rm.deskPos, partnerOffset ? 0.26 : 0, 0));
         t.routineTimer = rand(7, 13);
       } else if (act === 'tv') {
         const tvTier = getRoomUpgradeTier('tv', rm.upgrades.tv);
         t.currentActivityLabel = tvTier ? `Nonton ${tvTier.label} 📺` : 'Nonton TV 📺';
-        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.tvPos);
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, withOffset(rm.tvPos, partnerOffset ? 0.28 : 0, 0));
         t.routineTimer = rand(7, 12);
       } else if (act === 'cook') {
         const stoveTier = getRoomUpgradeTier('kompor', rm.upgrades.kompor);
         t.currentActivityLabel = stoveTier ? `Masak (${stoveTier.label}) 🍳` : 'Memasak 🍳';
-        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.cookPos);
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, withOffset(rm.cookPos, partnerOffset ? 0.26 : 0, 0));
         t.routineTimer = rand(6, 11);
       } else if (act === 'terrace') {
         t.currentActivityLabel = 'Santai di Teras ☕';
-        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, rm.terracePos, true);
+        t.walkQueue = buildPathToRoomActivity(t.mesh.position, rm, withOffset(rm.terracePos, partnerOffset ? 0.45 : 0, 0), true);
         t.routineTimer = rand(6, 12);
       } else {
         t.currentActivityLabel = 'Keluar ke Jalan & Balik 🚶';
@@ -5102,37 +5182,59 @@
             animateHuman(t, dt);
             return;
           }
-          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.6 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.2;
-          if (dist < 0.02 || moveNpcTowardPoint(t, tgt, dt, t.speed)) t.walkQueue.shift();
+          if (dist < 0.08 || moveNpcTowardPoint(t, tgt, dt, t.speed)) {
+            t.walkQueue.shift();
+            t.stuckTimer = 0;
+          } else {
+            t.stuckTimer = (t.stuckTimer || 0) + dt;
+            if (t.stuckTimer >= 3.0) {
+              t.mesh.position.set(tgt.x, tgt.y, tgt.z);
+              t.walkQueue.shift();
+              t.npcObstacleDetour = null;
+              t.pathBlockedTime = 0;
+              t.stuckTimer = 0;
+            }
+          }
           t.activity = 'walk';
           animateHuman(t, dt);
         } else {
           if (t.luggageGroup) { t.mesh.remove(t.luggageGroup); t.luggageGroup = null; }
-          rm.doorOpen = false;
           t.motoState = 'resident';
           assignRandomTenantActivity(t, rm);
         }
         return;
       }
 
-      // Mode bersih-bersih sampah setelah ditegur
+      // Mode bersih-bersih sampah setelah ditegur (dikelola satu penyewa agar tidak rebutan)
       const cleanupBlock = rm.cleaningActive ? state.blocks.find((item) => item.id === rm.blockId) : null;
       if (rm.cleaningActive && (!cleanupBlock?.trashCenterPurchased || !cleanupBlock.trashCenter || !cleanupBlock.trashCenterPoint)) {
         rm.cleaningActive = false;
+        rm.cleanerNpcId = null;
         t.trashCarryRoute = null;
       }
-      if (rm.cleaningActive) {
+      if (rm.cleaningActive && (!rm.cleanerNpcId || rm.cleanerNpcId === t.id || !state.npcs.some((n) => n.id === rm.cleanerNpcId))) {
+        rm.cleanerNpcId = t.id;
         const block = cleanupBlock;
         const trashCenter = block.trashCenterPoint;
         if (t.trashCarryPile) {
-          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
           if (!t.trashCarryRoute) t.trashCarryRoute = buildTrashCenterPath(rm);
           const nextTrashWaypoint = t.trashCarryRoute[0];
+          const horizTrashDist = Math.hypot(t.mesh.position.x - trashCenter.x, t.mesh.position.z - trashCenter.z);
           if (nextTrashWaypoint) {
-            if (moveNpcTowardPoint(t, nextTrashWaypoint, dt, 2.3)) t.trashCarryRoute.shift();
+            if (moveNpcTowardPoint(t, nextTrashWaypoint, dt, 2.3)) {
+              t.trashCarryRoute.shift();
+              t.cleanupStuckTimer = 0;
+            } else {
+              t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
+              if (t.cleanupStuckTimer >= 3.0) {
+                t.mesh.position.set(nextTrashWaypoint.x, nextTrashWaypoint.y, nextTrashWaypoint.z);
+                t.trashCarryRoute.shift();
+                t.cleanupStuckTimer = 0;
+              }
+            }
             t.activity = 'walk';
             t.currentActivityLabel = `Membawa sampah ke Trash Center Blok ${rm.blockId}`;
-          } else if (t.mesh.position.distanceTo(trashCenter) <= 0.8) {
+          } else if (horizTrashDist <= 1.25 || (t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt) >= 2.5) {
             const carriedPileIndex = rm.trashPiles.indexOf(t.trashCarryPile);
             if (carriedPileIndex !== -1) rm.trashPiles.splice(carriedPileIndex, 1);
             t.mesh.remove(t.trashCarryPile);
@@ -5140,21 +5242,34 @@
             t.trashCarryPile = null;
             t.trashCarryRoomLabel = null;
             t.trashCarryRoute = null;
+            t.cleanupStuckTimer = 0;
             t.trashReturnRoute = buildTrashCenterPath(rm).slice(0, -1).reverse().map((point) => point.clone());
             t.trashReturnRoute.push(rm.insidePos.clone());
             depositTrashAtBlockCenter(block);
             t.mesh.position.y = FLOOR_Y;
             t.activity = 'sweep';
             t.routineTimer = 0.9;
+          } else {
+            moveNpcTowardPoint(t, trashCenter, dt, 2.3);
+            t.activity = 'walk';
           }
           animateHuman(t, dt);
           return;
         }
         if (t.trashReturnRoute) {
           if (t.trashReturnRoute.length > 0) {
-            rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
             const returnWaypoint = t.trashReturnRoute[0];
-            if (moveNpcTowardPoint(t, returnWaypoint, dt, 2.3)) t.trashReturnRoute.shift();
+            if (moveNpcTowardPoint(t, returnWaypoint, dt, 2.3)) {
+              t.trashReturnRoute.shift();
+              t.cleanupStuckTimer = 0;
+            } else {
+              t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
+              if (t.cleanupStuckTimer >= 3.0) {
+                t.mesh.position.set(returnWaypoint.x, returnWaypoint.y, returnWaypoint.z);
+                t.trashReturnRoute.shift();
+                t.cleanupStuckTimer = 0;
+              }
+            }
             t.activity = 'walk';
             t.currentActivityLabel = `Kembali dari Trash Center Blok ${rm.blockId}`;
             animateHuman(t, dt);
@@ -5164,6 +5279,7 @@
         }
         if (rm.trashPiles.length === 0) {
           rm.cleaningActive = false;
+          rm.cleanerNpcId = null;
           addGroupMessage(`${t.name} (${rm.label})`, `Sampah sudah saya buang ke Trash Center Blok ${rm.blockId}. ✨`);
           if (state.selectedNpc === t) showNpcCard(t);
           t.routineTimer = 1.5;
@@ -5175,10 +5291,16 @@
         const dist = Math.hypot(dx, dz);
         t.mesh.rotation.x = 0;
         if (dist > 0.55) {
-          rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
-          moveNpcTowardPoint(t, pile.position, dt, 2.3);
+          if (!moveNpcTowardPoint(t, pile.position, dt, 2.3)) {
+            t.cleanupStuckTimer = (t.cleanupStuckTimer || 0) + dt;
+            if (t.cleanupStuckTimer >= 2.5) {
+              t.mesh.position.set(pile.position.x, FLOOR_Y, pile.position.z);
+              t.cleanupStuckTimer = 0;
+            }
+          } else t.cleanupStuckTimer = 0;
           t.activity = 'walk';
         } else {
+          t.cleanupStuckTimer = 0;
           t.activity = 'sweep';
           t.routineTimer -= dt;
           if (t.routineTimer <= 0) {
@@ -5204,19 +5326,27 @@
         const dist = Math.hypot(dx, dz);
         if (shouldYieldForPortal(t, t.mesh.position, tgt)) {
           t.mesh.rotation.y = Math.atan2(dx, dz);
+          t.currentActivityLabel = 'Menunggu Portal Terbuka 🚧';
           t.activity = 'idle';
           animateHuman(t, dt);
           return;
         }
-        rm.doorOpen = Math.abs(t.mesh.position.z - rm.doorZ) < 1.3 && Math.abs(t.mesh.position.x - (rm.cx - 0.55)) < 1.1;
         t.mesh.rotation.x = 0;
-        if (dist < 0.02 || moveNpcTowardPoint(t, tgt, dt, 2.2)) {
+        if (dist < 0.08 || moveNpcTowardPoint(t, tgt, dt, 2.2)) {
           t.walkQueue.shift();
+          t.stuckTimer = 0;
         } else {
+          t.stuckTimer = (t.stuckTimer || 0) + dt;
+          if (t.stuckTimer >= 3.2) {
+            t.mesh.position.set(tgt.x, tgt.y, tgt.z);
+            t.walkQueue.shift();
+            t.npcObstacleDetour = null;
+            t.pathBlockedTime = 0;
+            t.stuckTimer = 0;
+          }
           t.activity = 'walk';
         }
       } else {
-        rm.doorOpen = false;
         if (t.routineState === 'lie') t.activity = 'lie';
         else if (t.routineState === 'terrace_guest') t.activity = 'chat';
         else if (t.routineState === 'eat') t.activity = 'eat';

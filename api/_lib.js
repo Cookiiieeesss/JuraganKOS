@@ -13,17 +13,45 @@ function getDatabaseSslOptions() {
   return { ca, rejectUnauthorized: true };
 }
 
+function isTransientDbError(err) {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', '57P01', '57P02', '57P03', '08000', '08001', '08003', '08006'].includes(code)
+    || msg.includes('connection aborted')
+    || msg.includes('connection terminated')
+    || msg.includes('timeout expired')
+    || msg.includes('socket hang up')
+    || msg.includes('client has encountered a connection error');
+}
+
+function resetPool() {
+  const existing = globalThis.__juraganKosPool;
+  globalThis.__juraganKosPool = null;
+  if (existing) {
+    existing.end().catch(() => {});
+  }
+}
+
 function getPool() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL belum dikonfigurasi.');
   if (!globalThis.__juraganKosPool) {
-    globalThis.__juraganKosPool = new Pool({
+    const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: getDatabaseSslOptions(),
       max: 1,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 8000,
+      idleTimeoutMillis: 15000,
+      connectionTimeoutMillis: 12000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
       allowExitOnIdle: true
     });
+    pool.on('error', (err) => {
+      console.error('Postgres pool idle error:', err?.message || err);
+      if (isTransientDbError(err) && globalThis.__juraganKosPool === pool) {
+        resetPool();
+      }
+    });
+    globalThis.__juraganKosPool = pool;
   }
   return globalThis.__juraganKosPool;
 }
@@ -153,12 +181,12 @@ function clearSessionCookie(req, res) {
   res.setHeader('Set-Cookie', flags.join('; '));
 }
 
-async function getRequestSession(req) {
+async function getRequestSession(req, dbClient = null) {
   const session = verifySessionToken(getCookie(req, SESSION_COOKIE));
   if (!session) return null;
   if (session.provider === 'guest' && session.ipHash && session.ipHash !== hashGuestIp(getClientIp(req))) return null;
-  const pool = getPool();
-  const result = await pool.query(
+  const executor = dbClient || getPool();
+  const result = await executor.query(
     'SELECT player_id, provider, display_name, email, save FROM game_players WHERE player_id = $1',
     [session.id]
   );
@@ -229,9 +257,11 @@ module.exports = {
   getRequestSession,
   hashGuestIp,
   hashGuestToken,
+  isTransientDbError,
   parseBody,
   publicPlayer,
   requireSessionSecret,
+  resetPool,
   sendJson,
   setSessionCookie,
   SESSION_MAX_AGE,

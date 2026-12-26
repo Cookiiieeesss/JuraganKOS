@@ -438,6 +438,8 @@
         label: rm.label,
         upgrades: { ...rm.upgrades },
         rentPrice: rm.rentPrice,
+        cohabitBaseRent: Math.max(0, Math.round(Number(rm.cohabitBaseRent) || 0)),
+        cohabitSurcharge: Math.max(0, Math.round(Number(rm.cohabitSurcharge) || 0)),
         motoSlotIdx: rm.motoSlotIdx,
         motoColor: rm.parkedMoto ? (rm.parkedMoto.userData?.colorHex || 0xdc2626) : null,
         guestCooldownUntilSec: rm.guestCooldownUntilSec || 0,
@@ -651,6 +653,28 @@
     const enqueueSaveOperation = createSerialOperationQueue();
     let saveRequestVersion = 0;
 
+    function isTransientSaveError(err) {
+      const name = String(err?.name || '').toLowerCase();
+      const msg = String(err?.message || '').toLowerCase();
+      return name === 'aborterror'
+        || msg.includes('aborted')
+        || msg.includes('timeout')
+        || msg.includes('connection terminated')
+        || msg.includes('failed to fetch')
+        || msg.includes('networkerror')
+        || msg.includes('sempat terputus')
+        || msg.includes('http 502')
+        || msg.includes('http 503')
+        || msg.includes('http 504');
+    }
+
+    function formatSaveErrorMessage(err) {
+      if (isTransientSaveError(err)) {
+        return 'Koneksi ke server terputus / timeout. Progres aman tersimpan lokal dan akan dicoba lagi.';
+      }
+      return err?.message || 'periksa koneksi dan konfigurasi server.';
+    }
+
     function saveGameNow(showFeedback = true) {
       if (!state.account) {
         if (showFeedback) showToast('Masuk ke akun untuk menyimpan progres ke database.', 'warn');
@@ -674,13 +698,39 @@
         }
 
         try {
-          const response = await fetchWithTimeout(apiEndpoint('/api/save'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          }, 8000);
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.error || ('Save gagal (HTTP ' + response.status + ').'));
+          let response = null;
+          let result = {};
+          let lastError = null;
+          const serializedPayload = JSON.stringify(payload);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              response = await fetchWithTimeout(apiEndpoint('/api/save'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: serializedPayload
+              }, 20000);
+              result = await response.json().catch(() => ({}));
+              if (!response.ok) {
+                const httpError = new Error(result.error || ('Save gagal (HTTP ' + response.status + ').'));
+                if ([502, 503, 504].includes(response.status) && attempt === 0) {
+                  lastError = httpError;
+                  await new Promise((resolve) => setTimeout(resolve, 650));
+                  continue;
+                }
+                throw httpError;
+              }
+              lastError = null;
+              break;
+            } catch (fetchErr) {
+              lastError = fetchErr;
+              if (attempt === 0 && isTransientSaveError(fetchErr)) {
+                await new Promise((resolve) => setTimeout(resolve, 650));
+                continue;
+              }
+              throw fetchErr;
+            }
+          }
+          if (lastError) throw lastError;
           if (state.account?.id !== accountId) return false;
 
           if (result.googleBonusGranted) {
@@ -706,7 +756,7 @@
           if (state.account?.id === accountId && requestVersion === saveRequestVersion) {
             state.cachedSaveNeedsSync = true;
             if (showFeedback || !state.saveFailureNotified) {
-              showToast('Gagal menyimpan ke database: ' + (err?.message || 'periksa koneksi dan konfigurasi server.'), 'error');
+              showToast('Gagal menyimpan ke database: ' + formatSaveErrorMessage(err), 'error');
               state.saveFailureNotified = true;
             }
             refreshMenuSaveUI();
@@ -730,7 +780,7 @@
       return enqueueSaveOperation(async () => {
         if (!accountId || state.account?.id !== accountId) return false;
         try {
-          const response = await fetchWithTimeout(apiEndpoint('/api/save'), { method: 'DELETE' }, 8000);
+          const response = await fetchWithTimeout(apiEndpoint('/api/save'), { method: 'DELETE' }, 15000);
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
           if (state.account?.id !== accountId) return false;
@@ -1049,6 +1099,8 @@
                 ? Math.min(buildDuration, savedBuildLeft)
                 : buildDuration
               : 0;
+            if (validConstruction) ensureBlockConstructionVisuals(b);
+            else removeBlockConstructionRig(b);
             if (b.trashCenterPurchased) installBlockTrashCenter(b, { silent: true });
           });
         }
@@ -1165,6 +1217,8 @@
             const rm = state.rooms.find((r) => r.label === sr.label);
             if (!rm) return;
             rm.rentPrice = Number(sr.rentPrice || rm.baseRent);
+            rm.cohabitBaseRent = Math.max(0, Math.round(Number(sr.cohabitBaseRent) || 0));
+            rm.cohabitSurcharge = Math.max(0, Math.round(Number(sr.cohabitSurcharge) || 0));
             rm.guestCooldownUntilSec = Number(sr.guestCooldownUntilSec || 0);
             rm.trashCooldownUntilSec = Number(sr.trashCooldownUntilSec || 0);
             rm.cleaningActive = Boolean(sr.cleaningActive || Number(sr.trashCount) > 0);

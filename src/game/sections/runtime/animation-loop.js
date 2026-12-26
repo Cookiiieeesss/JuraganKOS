@@ -83,6 +83,7 @@
             const b = state.blocks[i];
             if (b.building) {
               b.buildLeft -= realDt;
+              updateBlockConstructionVisuals(b, realDt, tSec);
               if (Math.random() < 0.35) spawnConstructionDust(b.mesh?.position.x ?? b.xCenter, b.zCenter);
               if (b.buildLeft <= 0) finishBuildBlock(b);
             }
@@ -126,9 +127,18 @@
                   n.mesh.rotation.y = Math.atan2(dx, dz);
                   n.activity = 'idle';
                 } else {
-                  if (dist < 0.02) n.walkQueue.shift();
-                  else {
-                    moveNpcTowardPoint(n, tgt, realDt, n.speed);
+                  if (dist < 0.08 || moveNpcTowardPoint(n, tgt, realDt, n.speed)) {
+                    n.walkQueue.shift();
+                    n.stuckTimer = 0;
+                  } else {
+                    n.stuckTimer = (n.stuckTimer || 0) + realDt;
+                    if (n.stuckTimer >= 2.8) {
+                      n.mesh.position.set(tgt.x, tgt.y, tgt.z);
+                      n.walkQueue.shift();
+                      n.npcObstacleDetour = null;
+                      n.pathBlockedTime = 0;
+                      n.stuckTimer = 0;
+                    }
                   }
                   n.activity = 'walk';
                 }
@@ -145,9 +155,18 @@
                   n.mesh.rotation.y = Math.atan2(dx, dz);
                   n.activity = 'idle';
                 } else {
-                  if (dist < 0.02) n.walkQueue.shift();
-                  else {
-                    moveNpcTowardPoint(n, tgt, realDt, 2.4);
+                  if (dist < 0.08 || moveNpcTowardPoint(n, tgt, realDt, 2.4)) {
+                    n.walkQueue.shift();
+                    n.stuckTimer = 0;
+                  } else {
+                    n.stuckTimer = (n.stuckTimer || 0) + realDt;
+                    if (n.stuckTimer >= 2.8) {
+                      n.mesh.position.set(tgt.x, tgt.y, tgt.z);
+                      n.walkQueue.shift();
+                      n.npcObstacleDetour = null;
+                      n.pathBlockedTime = 0;
+                      n.stuckTimer = 0;
+                    }
                   }
                   n.activity = 'walk';
                 }
@@ -161,11 +180,26 @@
               updateTenantRoutine(n, realDt);
               if (n.activity === 'shower' && previousActivity !== 'shower') ambience.shower();
               n._lastAmbientActivity = n.activity;
-            } else if (n.isTrashCrew) {
-              // Gerakan dan animasi tim sampah diatur di updateTrashPickupEvent.
+            } else if (n.isTrashCrew || n.isConstructionWorker) {
+              // Gerakan dan animasi tim sampah & tukang bangunan diatur di fungsi khususnya.
             } else if (!n.isVillager && !n.isStaff && !n.isWeddingCrew && n.role !== 'Pengendara Jalan Raya' && n.role !== 'Pengendara Motor Kampung') {
               animateHuman(n, realDt);
             }
+          }
+
+          // Hitung status pintu kamar satu kali per frame dari semua aktor di dekat pintu (anti-jitter suara/animasi)
+          for (let i = 0; i < state.rooms.length; i++) {
+            const rm = state.rooms[i];
+            const doorX = rm.cx - 0.55;
+            const nearDoor = (actor) => {
+              if (!actor?.mesh) return false;
+              const p = actor.mesh.position;
+              return Math.abs(p.z - rm.doorZ) < 1.25 && Math.abs(p.x - doorX) < 1.05 && actor.activity === 'walk';
+            };
+            rm.doorOpen = nearDoor(rm.tenant)
+              || nearDoor(rm.coTenant)
+              || nearDoor(rm.guestNpc)
+              || state.evictingNPCs.some((ev) => nearDoor(ev));
           }
 
           updateKavlingBusinessVisitors(realDt);
@@ -192,21 +226,41 @@
                 continue;
               }
               const step = Math.min(distance, remaining);
-              const nextX = kr.mesh.position.x + (dx / distance) * step;
-              const nextZ = kr.mesh.position.z + (dz / distance) * step;
+              const dirX = dx / distance;
+              const dirZ = dz / distance;
+              const nextX = kr.mesh.position.x + dirX * step;
+              const nextZ = kr.mesh.position.z + dirZ * step;
               let blocked = false;
+              let otherFwdX = 0;
+              let otherFwdZ = 0;
               const wouldOverlap = (other, minGap) => {
                 const currentGap = Math.hypot(kr.mesh.position.x - other.x, kr.mesh.position.z - other.z);
                 const nextGap = Math.hypot(nextX - other.x, nextZ - other.z);
-                return nextGap < minGap && nextGap < currentGap;
+                if (nextGap >= minGap || nextGap >= currentGap) return false;
+                // Motor berpapasan beda lajur (jarak pusat 1.56m) tidak boleh deadlock permanen.
+                if (otherFwdX || otherFwdZ) {
+                  const dot = dirX * otherFwdX + dirZ * otherFwdZ;
+                  if (dot < -0.5) return nextGap < 1.15;
+                }
+                return true;
               };
               for (const vehicle of state.vehicles) {
+                otherFwdX = vehicle.dir; otherFwdZ = 0;
                 if (wouldOverlap(vehicle.mesh.position, vehicle.isCar ? 3.1 : 1.8)) { blocked = true; break; }
+              }
+              otherFwdX = 0; otherFwdZ = 0;
+              if (!blocked && state.trashTruckMesh) {
+                if (wouldOverlap(state.trashTruckMesh.position, 3.3)) blocked = true;
               }
               if (!blocked) {
                 for (let otherIndex = 0; otherIndex < state.kampungRiders.length; otherIndex++) {
                   if (otherIndex === i) continue;
                   const other = state.kampungRiders[otherIndex];
+                  const oTgt = other.pathPoints[other.pathIndex];
+                  const oDx = oTgt.x - other.mesh.position.x;
+                  const oDz = oTgt.z - other.mesh.position.z;
+                  const oLen = Math.hypot(oDx, oDz) || 1;
+                  otherFwdX = oDx / oLen; otherFwdZ = oDz / oLen;
                   if (wouldOverlap(other.mesh.position, 1.8)) { blocked = true; break; }
                 }
               }
@@ -254,6 +308,16 @@
               if (gapAhead < 0) continue;
               const safeGap = getRoadTrafficSafeGap(v, false);
               travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+            }
+            if (state.trashTruckMesh) {
+              const tp = state.trashTruckMesh.position;
+              if (tp.z > 13.5 && tp.z < 20.5 && Math.abs(v.mesh.position.z - tp.z) < halfWidth + 1.15) {
+                const gapAhead = (tp.x - previousX) * v.dir;
+                if (gapAhead >= 0) {
+                  const safeGap = getRoadTrafficSafeGap(v, true) + 0.6;
+                  travel = Math.min(travel, Math.max(0, gapAhead - safeGap));
+                }
+              }
             }
             const nextX = previousX + v.dir * travel;
             const wrapped = (v.dir === 1 && nextX > 73) || (v.dir === -1 && nextX < -73);

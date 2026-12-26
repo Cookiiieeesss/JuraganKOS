@@ -996,9 +996,11 @@
         actionsEl.innerHTML = '<button id="block-card-action" class="game-btn flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold">Atur & Upgrade Kamar</button>';
         actionsEl.querySelector('#block-card-action').onclick = () => { state.phoneApp = 'bank'; state.bankTab = 'kamar'; togglePhone(true); };
       } else if (b.building) {
-        subEl.textContent = `Dalam Konstruksi (${formatConstructionTime(b.buildLeft)})`;
+        const buildPct = Math.round(getBlockBuildProgress(b) * 100);
+        const buildStage = getBlockBuildStageLabel(buildPct / 100);
+        subEl.textContent = `Dalam Konstruksi (${formatConstructionTime(b.buildLeft)}) • ${buildPct}%`;
         subEl.className = 'text-[11px] text-sky-300 font-semibold';
-        descEl.textContent = `Tukang sedang membangun ${b.buildRoomCount} kamar dengan WC dalam${b.buildSpeedMultiplier > 1 ? `, dipercepat ${b.buildSpeedMultiplier}×` : ''}.`;
+        descEl.textContent = `👷 3 Tukang sedang mengerjakan ${buildStage} untuk ${b.buildRoomCount} kamar WC dalam${b.buildSpeedMultiplier > 1 ? `, dipercepat ${b.buildSpeedMultiplier}×` : ''}.`;
         actionsEl.innerHTML = '<button class="game-btn flex-1 py-2 rounded-xl bg-amber-500/30 text-amber-200 text-xs font-extrabold" disabled>Sedang Dibangun...</button>';
       } else if (remaining < MAX_ROOMS_PER_BLOCK) {
         subEl.textContent = `Aktif • ${roomCount}/${MAX_ROOMS_PER_BLOCK} kamar selesai`;
@@ -1023,6 +1025,324 @@
       }
       card.classList.remove('hidden');
       syncHudSafeBounds();
+    }
+
+    function getBlockBuildProgress(block) {
+      if (!block?.building || !block.buildRoomCount) return 0;
+      const duration = Math.max(1, BUILD_SECONDS * block.buildRoomCount / (block.buildSpeedMultiplier || 1));
+      return Math.max(0, Math.min(1, 1 - Math.max(0, Number(block.buildLeft) || 0) / duration));
+    }
+
+    function getBlockBuildStageLabel(progress = 0) {
+      const p = Math.max(0, Math.min(1, Number(progress) || 0));
+      if (p < 0.25) return 'Galian & Pondasi';
+      if (p < 0.55) return 'Pasang Bata & Kolom';
+      if (p < 0.82) return 'Plester & Rangka Atap';
+      return 'Pasang Atap & Finishing';
+    }
+
+    function disposeObjectTree(obj) {
+      if (!obj) return;
+      scene.remove(obj);
+      obj.traverse?.((child) => {
+        child.geometry?.dispose?.();
+        const mats = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+        mats.forEach((mat) => {
+          if (NPC_SHARED_MATERIALS.has(mat)) return;
+          mat?.map?.dispose?.();
+          mat?.dispose?.();
+        });
+      });
+    }
+
+    function getBlockConstructionArea(block) {
+      const startIdx = getBlockRoomCount(block);
+      const buildCount = Math.max(1, Math.min(MAX_ROOMS_PER_BLOCK - startIdx, Number(block.buildRoomCount) || 1));
+      const minLocalX = (startIdx - MAX_ROOMS_PER_BLOCK / 2) * ROOM_WIDTH;
+      const maxLocalX = minLocalX + buildCount * ROOM_WIDTH;
+      const minX = block.xCenter + minLocalX;
+      const maxX = block.xCenter + maxLocalX;
+      return {
+        startIdx,
+        buildCount,
+        minX,
+        maxX,
+        centerX: (minX + maxX) / 2,
+        width: buildCount * ROOM_WIDTH,
+        zCenter: block.zCenter,
+        frontZ: block.zCenter + ROOM_DEPTH / 2 + 1.05
+      };
+    }
+
+    function removeBlockConstructionCrew(block) {
+      if (!block) return;
+      const workers = state.npcs.filter((n) => n.isConstructionWorker && n.constructionBlockId === block.id);
+      workers.forEach((worker) => removeNpcCleanly(worker));
+    }
+
+    function removeBlockConstructionRig(block) {
+      if (!block) return;
+      if (block.constructionRig) {
+        disposeObjectTree(block.constructionRig);
+        block.constructionRig = null;
+      }
+      removeBlockConstructionCrew(block);
+    }
+
+    function buildBlockConstructionRig(block) {
+      if (!block?.building) return null;
+      if (block.constructionRig) disposeObjectTree(block.constructionRig);
+      const area = getBlockConstructionArea(block);
+      const rig = new THREE.Group();
+      rig.userData.npcCollisionIgnore = true;
+      rig.position.set(area.centerX, 0, area.zCenter);
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.92 });
+      const plasterMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.88 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.86 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.72 });
+      const mixerMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.3 });
+      const coneMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+
+      // Lantai kerja & beton cor baru
+      const floorGroup = new THREE.Group();
+      const freshSlab = new THREE.Mesh(new THREE.BoxGeometry(area.width + 0.25, 0.32, ROOM_DEPTH + 1.15), plasterMat);
+      freshSlab.position.set(0, 0.16, 0.45);
+      floorGroup.add(freshSlab);
+      rig.add(floorGroup);
+
+      // Dinding bata/plester tumbuh dari bawah ke atas mengikuti progress
+      const wallGroup = new THREE.Group();
+      const w = area.width;
+      const d = ROOM_DEPTH;
+      const backW = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, ROOM_HEIGHT, 0.18), wallMat);
+      backW.position.set(0, ROOM_HEIGHT / 2, -d / 2 + 0.08);
+      wallGroup.add(backW);
+      const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, d - 0.16), wallMat);
+      leftW.position.set(-w / 2 + 0.09, ROOM_HEIGHT / 2, 0);
+      wallGroup.add(leftW);
+      const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.18, ROOM_HEIGHT, d - 0.16), wallMat);
+      rightW.position.set(w / 2 - 0.09, ROOM_HEIGHT / 2, 0);
+      wallGroup.add(rightW);
+      for (let i = 1; i < area.buildCount; i++) {
+        const divX = -w / 2 + i * ROOM_WIDTH;
+        const part = new THREE.Mesh(new THREE.BoxGeometry(0.14, ROOM_HEIGHT, d - 0.24), wallMat);
+        part.position.set(divX, ROOM_HEIGHT / 2, 0);
+        wallGroup.add(part);
+      }
+      for (let i = 0; i < area.buildCount; i++) {
+        const rx = (i - (area.buildCount - 1) / 2) * ROOM_WIDTH;
+        const frontPillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, ROOM_HEIGHT, 0.16), plasterMat);
+        frontPillar.position.set(rx - 1.38, ROOM_HEIGHT / 2, d / 2 - 0.08);
+        wallGroup.add(frontPillar);
+        const frontRight = new THREE.Mesh(new THREE.BoxGeometry(1.15, ROOM_HEIGHT * 0.72, 0.16), wallMat);
+        frontRight.position.set(rx + 1.05, ROOM_HEIGHT * 0.36, d / 2 - 0.08);
+        wallGroup.add(frontRight);
+      }
+      wallGroup.position.y = 0.30;
+      wallGroup.scale.y = 0.05;
+      rig.add(wallGroup);
+
+      // Rangka atap kayu & balok ring
+      const frameGroup = new THREE.Group();
+      for (let i = 0; i <= area.buildCount; i++) {
+        const tx = -w / 2 + i * ROOM_WIDTH;
+        const trussL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, d * 0.75), woodMat);
+        trussL.position.set(tx, FLOOR_Y + ROOM_HEIGHT + 0.55, -d * 0.22);
+        trussL.rotation.x = 0.42;
+        frameGroup.add(trussL);
+        const trussR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, d * 0.75), woodMat);
+        trussR.position.set(tx, FLOOR_Y + ROOM_HEIGHT + 0.55, d * 0.22);
+        trussR.rotation.x = -0.42;
+        frameGroup.add(trussR);
+      }
+      const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.12, 0.14), woodMat);
+      ridgeBeam.position.set(0, FLOOR_Y + ROOM_HEIGHT + 1.05, 0);
+      frameGroup.add(ridgeBeam);
+      frameGroup.visible = false;
+      rig.add(frameGroup);
+
+      // Atap naik saat tahap finishing
+      const roofGroup = new THREE.Group();
+      const roofShell = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.62, 1.35, 4), roofMat);
+      roofShell.rotation.y = Math.PI / 4;
+      roofShell.scale.set((w + 0.9) / Math.max(w, d), 1, (d + 1.8) / Math.max(w, d));
+      roofShell.position.set(0, FLOOR_Y + ROOM_HEIGHT + 0.72, 0.35);
+      roofGroup.add(roofShell);
+      roofGroup.visible = false;
+      rig.add(roofGroup);
+
+      // Perancah bambu, cone safety, & molen cor berputar
+      const scafGroup = new THREE.Group();
+      const scafZ = d / 2 + 0.82;
+      for (let sx = -w / 2 + 0.35; sx <= w / 2 - 0.35; sx += 2.4) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 2.6, 6), stripeMat);
+        post.position.set(sx, 1.3, scafZ);
+        scafGroup.add(post);
+      }
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.8, w - 0.4), 0.06, 0.36), woodMat);
+      plank.position.set(0, 1.56, scafZ - 0.14);
+      scafGroup.add(plank);
+      [-w / 2 - 0.2, w / 2 + 0.2].forEach((cx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 8), coneMat);
+        cone.position.set(cx, 0.21, scafZ + 0.45);
+        scafGroup.add(cone);
+      });
+      const mixerDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.52, 10), mixerMat);
+      mixerDrum.position.set(-w / 2 + 0.7, 0.58, scafZ + 0.55);
+      mixerDrum.rotation.z = 0.55;
+      scafGroup.add(mixerDrum);
+      rig.add(scafGroup);
+
+      rig.userData = {
+        ...rig.userData,
+        floorGroup,
+        wallGroup,
+        frameGroup,
+        roofGroup,
+        scafGroup,
+        mixerDrum,
+        wallMat,
+        plasterMat
+      };
+      scene.add(rig);
+      block.constructionRig = rig;
+      return rig;
+    }
+
+    function spawnBlockConstructionCrew(block) {
+      if (!block?.building) return;
+      removeBlockConstructionCrew(block);
+      const area = getBlockConstructionArea(block);
+      const workerNames = ['Pak Joko', 'Kang Asep', 'Bang Rudi'];
+      workerNames.forEach((name, idx) => {
+        const worker = createRealisticHuman({
+          name,
+          role: 'Tukang Bangunan',
+          room: block.name,
+          job: idx === 0 ? 'Mandor Proyek' : idx === 1 ? 'Tukang Bata' : 'Kenek Material',
+          gender: 'M',
+          shirt: idx === 0 ? '#f59e0b' : '#ea580c',
+          skin: pick(SKIN_TONES),
+          cap: true,
+          capColor: 0xfacc15,
+          activity: 'work_hammer',
+          isTenant: false
+        });
+        worker.isConstructionWorker = true;
+        worker.constructionBlockId = block.id;
+        worker.constructionSlot = idx;
+        worker.constructionPhase = idx === 2 ? 'walk' : 'work';
+        worker.constructionTimer = rand(2.5, 5.5);
+        worker.speed = 1.95;
+        // Rompi safety kuning neon sederhana & alat palu/sekop kecil di tangan
+        const vest = new THREE.Mesh(
+          new THREE.BoxGeometry(0.38, 0.36, 0.24),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.72 })
+        );
+        vest.position.set(0, 1.12, 0);
+        worker.mesh.add(vest);
+        const tool = new THREE.Mesh(
+          new THREE.BoxGeometry(0.05, 0.42, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+        );
+        tool.position.set(0.24, 0.96, 0.14);
+        tool.rotation.x = 0.55;
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.07, 0.07),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 })
+        );
+        head.position.set(0, 0.20, 0.03);
+        tool.add(head);
+        worker.mesh.add(tool);
+        worker.constructionTool = tool;
+        const startX = area.minX + ((idx + 0.5) / workerNames.length) * area.width;
+        const startZ = area.frontZ + (idx === 2 ? 0.85 : 0.25);
+        worker.mesh.position.set(startX, 0.08, startZ);
+        worker.constructionTarget = new THREE.Vector3(startX, 0.08, startZ);
+        worker.currentActivityLabel = `Membangun ${block.name}`;
+        scene.add(worker.mesh);
+        state.npcs.push(worker);
+      });
+    }
+
+    function ensureBlockConstructionVisuals(block) {
+      if (!block?.building) return;
+      if (!block.constructionRig) buildBlockConstructionRig(block);
+      const activeWorkers = state.npcs.filter((n) => n.isConstructionWorker && n.constructionBlockId === block.id);
+      if (!activeWorkers.length) spawnBlockConstructionCrew(block);
+    }
+
+    function updateBlockConstructionVisuals(block, realDt, tSec = 0) {
+      if (!block?.building) return;
+      ensureBlockConstructionVisuals(block);
+      const progress = getBlockBuildProgress(block);
+      const stageLabel = getBlockBuildStageLabel(progress);
+      const rig = block.constructionRig;
+      if (rig?.userData) {
+        const { floorGroup, wallGroup, frameGroup, roofGroup, scafGroup, mixerDrum, wallMat, plasterMat } = rig.userData;
+        if (floorGroup) {
+          const floorProgress = Math.max(0.15, Math.min(1, progress / 0.22));
+          floorGroup.scale.y = floorProgress;
+        }
+        if (wallGroup) {
+          const wallProgress = Math.max(0.05, Math.min(1, (progress - 0.12) / 0.52));
+          wallGroup.scale.y = wallProgress;
+          wallGroup.visible = progress >= 0.08;
+        }
+        if (frameGroup) {
+          frameGroup.visible = progress >= 0.52;
+        }
+        if (roofGroup) {
+          roofGroup.visible = progress >= 0.76;
+          const roofScale = Math.max(0.15, Math.min(1, (progress - 0.74) / 0.24));
+          roofGroup.scale.set(1, roofScale, 1);
+        }
+        if (scafGroup) {
+          scafGroup.visible = progress < 0.96;
+        }
+        if (mixerDrum) {
+          mixerDrum.rotation.y += realDt * 3.8;
+        }
+        if (wallMat && plasterMat) {
+          wallMat.color.setHex(progress >= 0.62 ? 0xd6d3d1 : 0xb45309);
+        }
+      }
+
+      const area = getBlockConstructionArea(block);
+      const workers = state.npcs.filter((n) => n.isConstructionWorker && n.constructionBlockId === block.id);
+      workers.forEach((worker, idx) => {
+        worker.currentActivityLabel = `${stageLabel} (${Math.round(progress * 100)}%)`;
+        worker.constructionTimer = (worker.constructionTimer || 0) - realDt;
+        const target = worker.constructionTarget || new THREE.Vector3(area.centerX, 0.08, area.frontZ + 0.35);
+        const dx = target.x - worker.mesh.position.x;
+        const dz = target.z - worker.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.18) {
+          const step = Math.min(dist, (worker.speed || 1.9) * realDt);
+          worker.mesh.position.x += (dx / dist) * step;
+          worker.mesh.position.z += (dz / dist) * step;
+          worker.mesh.rotation.y = Math.atan2(dx, dz);
+          worker.activity = 'walk';
+          if (worker.constructionTool) worker.constructionTool.rotation.x = 0.25 + Math.sin(tSec * 8 + idx) * 0.18;
+        } else {
+          worker.mesh.rotation.y = Math.PI;
+          worker.activity = idx === 1 && progress < 0.25 ? 'sweep' : 'work';
+          if (worker.constructionTool) {
+            worker.constructionTool.rotation.x = 0.5 + Math.abs(Math.sin(tSec * 9.5 + idx * 1.7)) * 1.15;
+          }
+          if (worker.constructionTimer <= 0) {
+            const nextX = Math.max(area.minX + 0.5, Math.min(area.maxX - 0.5, rand(area.minX + 0.6, area.maxX - 0.6)));
+            const nextZ = idx === 2
+              ? area.frontZ + rand(0.2, 1.35)
+              : area.frontZ + rand(-0.2, 0.55);
+            worker.constructionTarget = new THREE.Vector3(nextX, 0.08, nextZ);
+            worker.constructionTimer = rand(3.0, 6.0);
+          }
+        }
+        animateHuman(worker, realDt);
+      });
     }
 
     function spawnConstructionDust(x, z) {
@@ -1060,8 +1380,9 @@
       b.buildRoomCount = roomCount;
       b.buildSpeedMultiplier = 1 + speedBoost;
       b.buildLeft = BUILD_SECONDS * roomCount / b.buildSpeedMultiplier;
+      ensureBlockConstructionVisuals(b);
       audio.build();
-      showToast(`🏗️ Pembangunan ${b.name} dimulai (${roomCount} kamar${speedBoost ? `, bonus Speed +${speedBoost}× (total ${b.buildSpeedMultiplier}×)` : ''}, estimasi ${formatConstructionTime(b.buildLeft)})!`, 'info');
+      showToast(`🏗️ Pembangunan ${b.name} dimulai (${roomCount} kamar • 3 tukang aktif${speedBoost ? `, bonus Speed +${speedBoost}× (total ${b.buildSpeedMultiplier}×)` : ''}, estimasi ${formatConstructionTime(b.buildLeft)})!`, 'info');
       updateHUD();
       if (state.selectedBlockId === b.id) updateBlockCard(b);
       renderPhoneIfOpen();
@@ -1069,6 +1390,7 @@
     }
 
     function finishBuildBlock(b) {
+      removeBlockConstructionRig(b);
       b.building = false;
       const addedRoomCount = b.buildRoomCount;
       b.roomCount = Math.min(MAX_ROOMS_PER_BLOCK, getBlockRoomCount(b) + addedRoomCount);

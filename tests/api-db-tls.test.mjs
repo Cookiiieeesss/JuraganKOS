@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { getDatabaseSslOptions, publicPlayer } = require('../api/_lib.js');
+const { getDatabaseSslOptions, isTransientDbError, publicPlayer } = require('../api/_lib.js');
 
 test('database TLS requires the Supabase PEM CA and verifies the server certificate', () => {
   const previous = process.env.DATABASE_SSL_CA;
@@ -37,4 +37,13 @@ test('only the specified verified Google account receives supporter billboard el
   assert.equal(guest.supporterBillboardEligible, false);
   assert.equal(otherGoogle.supporterBillboardEligible, false);
   assert.equal(Object.hasOwn(eligible, 'email'), false);
+});
+
+test('transient Postgres connection errors are recognized for automatic pool reset and retry', () => {
+  assert.equal(isTransientDbError(new Error('Connection aborted')), true);
+  assert.equal(isTransientDbError(new Error('Connection terminated unexpectedly')), true);
+  assert.equal(isTransientDbError({ code: 'ECONNRESET' }), true);
+  assert.equal(isTransientDbError({ code: 'ECONNABORTED' }), true);
+  assert.equal(isTransientDbError({ code: '57P01' }), true);
+  assert.equal(isTransientDbError(new Error('Saldo emas tidak valid')), false);
 });

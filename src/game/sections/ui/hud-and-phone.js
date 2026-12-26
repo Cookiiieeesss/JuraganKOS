@@ -96,12 +96,13 @@
       hud.innerHTML = activeBlocks.map((block) => {
         const duration = BUILD_SECONDS * block.buildRoomCount / (block.buildSpeedMultiplier || 1);
         const progress = Math.round((1 - Math.max(0, block.buildLeft) / duration) * 100);
+        const stageLabel = getBlockBuildStageLabel(progress / 100);
         return `
           <div class="hud-pill rounded-2xl border border-amber-400/35 px-3 py-2">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="truncate text-[10px] font-bold text-amber-200">🏗️ ${block.name} • ${block.buildRoomCount} kamar${block.buildSpeedMultiplier > 1 ? ` • ⚡${block.buildSpeedMultiplier}×` : ''}</div>
-                <div class="text-[9px] text-slate-300">Sisa pembangunan</div>
+                <div class="truncate text-[9px] text-slate-300">👷 3 Tukang • ${stageLabel}</div>
               </div>
               <span class="shrink-0 font-mono text-base font-black tabular-nums text-white">${formatConstructionTime(block.buildLeft)}</span>
             </div>
@@ -289,6 +290,58 @@
       return null;
     }
 
+    function openTrashCollectorChat() {
+      ensureTrashCollectorChat();
+      state.phoneApp = 'wassap';
+      state.activeChatId = TRASH_COLLECTOR_CHAT_ID;
+      state.whatsappView = 'chat';
+      togglePhone(true);
+    }
+
+    function updateTrashCenterLabels(minY, maxY, vw, vh) {
+      const layer = document.getElementById('trash-labels-layer');
+      if (!layer) return;
+      const fullBlocks = state.blocks.filter((b) => b.trashCenterPurchased && b.trashCenterFull && b.trashCenter);
+      while (layer.children.length > fullBlocks.length) layer.lastChild.remove();
+      fullBlocks.forEach((block, i) => {
+        let el = layer.children[i];
+        if (!el) {
+          el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'tc-full-tag';
+          el.onclick = () => openTrashCollectorChat();
+          layer.appendChild(el);
+        }
+        if (el.dataset.blockId !== block.id) {
+          el.dataset.blockId = block.id;
+          el.textContent = '🗑️ Full';
+          el.title = `Trash Center Blok ${block.id} penuh — klik untuk chat Tukang Sampah`;
+          el.setAttribute('aria-label', el.title);
+        }
+        _roomLabelProjVec.set(block.trashCenter.position.x, 2.55, block.trashCenter.position.z);
+        _roomLabelProjVec.project(camera);
+        if (_roomLabelProjVec.z > 1 || _roomLabelProjVec.z < -1) {
+          if (el.dataset.vis !== '0') { el.dataset.vis = '0'; el.style.display = 'none'; }
+          return;
+        }
+        const sx = Math.round((_roomLabelProjVec.x * 0.5 + 0.5) * vw * 2) / 2;
+        const sy = Math.round((-_roomLabelProjVec.y * 0.5 + 0.5) * vh * 2) / 2;
+        if (sx < 24 || sx > vw - 24 || sy < minY || sy > maxY) {
+          if (el.dataset.vis !== '0') { el.dataset.vis = '0'; el.style.display = 'none'; }
+          return;
+        }
+        if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.display = 'inline-flex'; }
+        const sxStr = String(sx);
+        const syStr = String(sy);
+        if (el.dataset.lastX !== sxStr || el.dataset.lastY !== syStr) {
+          el.dataset.lastX = sxStr;
+          el.dataset.lastY = syStr;
+          el.style.left = `${sx}px`;
+          el.style.top = `${sy}px`;
+        }
+      });
+    }
+
     function updateRoomLabels() {
       const layer = document.getElementById('room-labels-layer');
       if (!layer) return;
@@ -401,6 +454,7 @@
           item.el.style.top = `${item.sy}px`;
         }
       }
+      updateTrashCenterLabels(minY, maxY, vw, vh);
     }
 
     function showNpcCard(npc, roomOverride = null) {
@@ -427,8 +481,11 @@
       const marriageInfo = getTenantMarriageInfo(rm, activeNpc);
       if (marriageBox) {
         if (marriageInfo) {
+          const surchargeNote = rm?.cohabitSurcharge > 0
+            ? `<div class="text-[9px] font-bold text-amber-200 mt-0.5">+25% biaya tinggal bersama: +Rp ${fmtRp(rm.cohabitSurcharge)}/bln</div>`
+            : '';
           marriageBox.classList.remove('hidden');
-          marriageBox.innerHTML = `<div>💍 ${escapeHtml(marriageInfo.label)}</div><div class="text-[9.5px] font-semibold text-rose-200/90 mt-0.5">${escapeHtml(marriageInfo.couple)}</div>`;
+          marriageBox.innerHTML = `<div>💍 ${escapeHtml(marriageInfo.label)}</div><div class="text-[9.5px] font-semibold text-rose-200/90 mt-0.5">${escapeHtml(marriageInfo.couple)}</div>${surchargeNote}`;
         } else {
           marriageBox.classList.add('hidden');
           marriageBox.innerHTML = '';
@@ -1193,14 +1250,18 @@
               <button data-wedding-choice="accept" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white">Terima Sewa</button>
               <button data-wedding-choice="decline" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white">Tolak</button>
             </div>
-          </div>` : romanceChoiceOpen ? (romanceEvent.status === 'marriage_decision' ? `
+          </div>` : romanceChoiceOpen ? (romanceEvent.status === 'marriage_decision' ? (() => {
+            const hostRoom = getTenantRoomById(romanceEvent.tenantAId);
+            const rentUpdate = calculateCohabitRentUpdate(hostRoom?.rentPrice || 0);
+            return `
             <div class="shrink-0 border-t border-pink-200 bg-rose-50 px-3 py-2">
-              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Pasangan ini ingin menikah. Apakah mereka boleh tinggal bersama?</div>
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Pasangan ini ingin menikah & tinggal bersama. Tambahan biaya +25% (+Rp ${fmtRp(rentUpdate.surcharge)}/bln → Rp ${fmtRp(rentUpdate.newRent)}/bln). Penyewa bisa setuju atau menolak.</div>
               <div class="grid grid-cols-2 gap-1.5">
-                <button data-romance-choice="allow" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white">Izinkan Bersama</button>
+                <button data-romance-choice="allow" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white">Izinkan (+25%)</button>
                 <button data-romance-choice="separate" class="game-btn rounded-lg bg-slate-700 px-2 py-2 text-[10px] font-extrabold text-white">Tetap Terpisah</button>
               </div>
-            </div>` : `
+            </div>`;
+          })() : `
             <div class="shrink-0 border-t border-pink-200 bg-rose-50 px-3 py-2">
               <div class="mb-1.5 text-[10px] font-bold text-rose-950">Pilih tanggapan untuk curhatan penyewa.</div>
               <div class="grid grid-cols-2 gap-1.5">
@@ -1417,7 +1478,7 @@
                       <span class="text-[10px] font-bold ${rm.bankSeized ? 'text-rose-300' : rm.tenant ? 'text-emerald-300' : 'text-slate-400'}">${rm.bankSeized ? 'Disita Bank 🔒' : rm.tenant ? (rm.coTenant ? `💑 ${rm.tenant.name.split(' ')[0]} &amp; ${rm.coTenant.name.split(' ')[0]}` : rm.tenant.name.split(' ')[0]) : 'Kosong'} • Rp ${fmtRp(rm.rentPrice)}</span>
                     </div>
                     ${rm.bankSeized ? `<button data-redeem-room="${rm.label}" class="game-btn w-full rounded-xl bg-rose-600 hover:bg-rose-500 px-2.5 py-2 text-[10px] font-extrabold text-white">🔓 Tebus Sitaan Bank • Rp ${fmtRp(redeemCost)}</button>` : ''}
-                    ${rm.tenant && rm.coTenant ? `<div class="rounded-lg border border-rose-400/35 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100">💍 Menikah • Tinggal Bersama: ${escapeHtml(rm.tenant.name)} &amp; ${escapeHtml(rm.coTenant.name)}</div>` : ''}
+                    ${rm.tenant && rm.coTenant ? `<div class="rounded-lg border border-rose-400/35 bg-rose-950/45 px-2 py-1 text-[9px] font-bold text-rose-100">💍 Menikah • Tinggal Bersama: ${escapeHtml(rm.tenant.name)} &amp; ${escapeHtml(rm.coTenant.name)}${rm.cohabitSurcharge > 0 ? ` <span class="text-amber-200">(+25%: +Rp ${fmtRp(rm.cohabitSurcharge)})</span>` : ''}</div>` : ''}
                     ${rm.tenant ? `<div class="grid grid-cols-2 gap-1 text-[9px]"><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-sky-200">Kenyamanan <b>${getTenantComfort(rm)}%</b></div><div class="rounded-lg bg-slate-950/70 px-2 py-1 text-emerald-200">Kepuasan <b>${getTenantSatisfaction(rm)}%</b></div></div>` : ''}
                     <div class="grid grid-cols-2 gap-1.5">
                       ${Object.entries(UPGRADE_DEFS).map(([k, d]) => {

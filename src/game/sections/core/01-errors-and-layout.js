@@ -245,10 +245,17 @@
     const TRASH_CENTER_FULL_CAPACITY = 6;
     const TRASH_COLLECTOR_CHAT_ID = 'trash-collector';
     const TRASH_PICKUP_COST = 1_000_000;
+    const COHABIT_RENT_SURCHARGE_RATE = 0.25;
+    function calculateCohabitRentUpdate(currentRent = 0) {
+      const baseRent = Math.max(0, Math.round(Number(currentRent) || 0));
+      const surcharge = Math.round(baseRent * COHABIT_RENT_SURCHARGE_RATE);
+      return { baseRent, surcharge, newRent: baseRent + surcharge };
+    }
     function isNonTenantNpc(npc) {
       if (!npc) return false;
       if (npc.isTenant || npc.isStaff || npc.isThief) return false;
       if (npc.isTrashCrew) return false;
+      if (npc.isConstructionWorker) return false;
       if (npc.isGuest || npc.role === 'Tamu / Pasangan') return false;
       if (npc.isFoodCourier) return false;
       if (npc.role === 'Pengendara Jalan Raya' || npc.role === 'Pengendara Motor Kampung') return false;

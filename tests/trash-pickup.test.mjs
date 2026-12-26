@@ -55,3 +55,14 @@ test('HUD metrics bar from Emas to Map Kota can be hidden and shown with saved p
   assert.match(source, /#hud-top\.metrics-hidden\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\) max-content/);
   assert.match(source, /if \(state\.phoneApp === 'wassap'\)\s*\{\s*ensureTrashCollectorChat\(\);/);
 });
+
+test('full Trash Center shows clickable Full HUD badge that opens Pak Darto Wassap chat', async () => {
+  const { combined: source, html } = await loadGameSource();
+  assert.match(html, /id="trash-labels-layer"/);
+  assert.match(source, /\.tc-full-tag\s*\{/);
+  assert.match(source, /function openTrashCollectorChat\(\)/);
+  assert.match(source, /state\.activeChatId = TRASH_COLLECTOR_CHAT_ID;/);
+  assert.match(source, /function updateTrashCenterLabels\(minY, maxY, vw, vh\)/);
+  assert.match(source, /updateTrashCenterLabels\(minY, maxY, vw, vh\);/);
+  assert.match(source, /el\.textContent = '🗑️ Full';/);
+});
