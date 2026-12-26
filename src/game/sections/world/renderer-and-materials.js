@@ -793,6 +793,21 @@
       g.fillStyle = 'rgba(254,243,199,0.55)'; g.fillRect(278, 200, 26, 132); g.fillRect(392, 200, 26, 132);
       g.fillStyle = '#cbd5e1'; g.fillRect(260, 342, 176, 12);
     }, 1, 1, true);
+    const texLiteFacadeEmissive = makeCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#000000'; g.fillRect(0, 0, w, h);
+      const sx = w / 512, sy = h / 512;
+      // Jendela menyala hangat terang saat malam
+      const wg = g.createLinearGradient(278 * sx, 200 * sy, 278 * sx, 332 * sy);
+      wg.addColorStop(0, '#fff7cc'); wg.addColorStop(1, '#fbbf24');
+      g.fillStyle = wg; g.fillRect(278 * sx, 200 * sy, 140 * sx, 132 * sy);
+      g.fillStyle = '#334155'; g.fillRect(346 * sx, 200 * sy, 6 * sx, 132 * sy);
+      // Cahaya lampu teras di atas pintu rumah
+      const dg = g.createRadialGradient(148 * sx, 194 * sy, 2, 148 * sx, 215 * sy, 86 * sx);
+      dg.addColorStop(0, 'rgba(255, 236, 170, 0.95)');
+      dg.addColorStop(0.45, 'rgba(251, 191, 36, 0.38)');
+      dg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = dg; g.fillRect(0, 0, w, h);
+    }, 1, 1, true);
 
     const MAT = {
       wall: new THREE.MeshStandardMaterial({ map: texWallMap, bumpMap: texWallBump, bumpScale: 0.028, roughnessMap: texWallRough, roughness: 1.0, metalness: 0.02 }),

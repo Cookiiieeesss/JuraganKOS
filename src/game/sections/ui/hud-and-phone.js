@@ -289,8 +289,8 @@
       if (lateRoom) {
         alerts.push({
           key: `late:${lateRoom.label}`,
-          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) terlambat bayar — putuskan di Tagihan!`,
-          action: () => openRentModal(false)
+          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) menunggak Rp ${fmtRp(lateRoom.tenant.rentArrears)} — pertahankan atau usir!`,
+          action: () => showNextLateRentDecision(true)
         });
       }
       const seizedRooms = state.rooms.filter((r) => r.bankSeized);
@@ -857,22 +857,62 @@
       return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
     }
 
-    async function loadPlayerRankings() {
+    let _rankingPollTimer = null;
+    function stopRankingAutoRefresh() {
+      if (_rankingPollTimer !== null) {
+        clearInterval(_rankingPollTimer);
+        _rankingPollTimer = null;
+      }
+    }
+    function startRankingAutoRefresh() {
+      if (_rankingPollTimer !== null) return;
+      _rankingPollTimer = setInterval(() => {
+        if (document.hidden || !state.phoneOpen || state.phoneApp !== 'ranking' || state.account?.provider !== 'google') {
+          stopRankingAutoRefresh();
+          return;
+        }
+        loadPlayerRankings({ skipSave: true });
+      }, 10000);
+    }
+
+    function getLiveRankingPlayers() {
+      const liveMoney = Math.round(Number(state.money) || 0);
+      const liveGold = Math.max(0, Math.floor(Number(state.gold) || 0));
+      const liveGoldPrice = Math.max(900_000, Math.min(3_000_000, Math.round(Number(state.goldMarket?.price) || 1_500_000)));
+      const liveWealth = Math.max(0, liveMoney + liveGold * liveGoldPrice - 25_000_000);
+      const merged = (Array.isArray(state.rankingPlayers) ? state.rankingPlayers : []).map((player) => (
+        player.isMe
+          ? {
+            ...player,
+            kosName: state.kosName || player.kosName,
+            money: liveMoney,
+            gold: liveGold,
+            goldPrice: liveGoldPrice,
+            totalWealth: liveWealth
+          }
+          : { ...player }
+      ));
+      merged.sort((a, b) => (b.totalWealth - a.totalWealth) || a.kosName.localeCompare(b.kosName, 'id'));
+      return merged.slice(0, 50).map((player, index) => ({ ...player, rank: index + 1 }));
+    }
+
+    async function loadPlayerRankings({ skipSave = false } = {}) {
       if (state.account?.provider !== 'google') {
         state.rankingPlayers = [];
         state.rankingError = '';
         state.rankingLoading = false;
+        stopRankingAutoRefresh();
         return;
       }
       if (state.rankingLoading) return;
       state.rankingLoading = true;
       state.rankingError = '';
-      renderPhoneIfOpen(true);
+      if (!skipSave) renderPhoneIfOpen(true);
       try {
-        if (state.hasSessionStarted && !(await saveGameNow(false))) {
+        if (!skipSave && state.hasSessionStarted && !(await saveGameNow(false))) {
           throw new Error('Progres belum tersimpan. Periksa koneksi lalu segarkan ranking.');
         }
-        const response = await fetchWithTimeout(apiEndpoint('/api/ranking'), { cache: 'no-store' }, 15000);
+        const response = await fetchWithTimeout(apiEndpoint(`/api/ranking?t=${Date.now()}`), { cache: 'no-store' }, 15000);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Ranking gagal dimuat (HTTP ${response.status}).`);
         if (!Array.isArray(result.players)) throw new Error('Format data ranking dari server tidak valid.');
@@ -885,7 +925,7 @@
           || !Number.isSafeInteger(player.totalWealth))) {
           throw new Error('Data ranking dari server tidak valid.');
         }
-        state.rankingPlayers = result.players.map((player) => ({
+        state.rankingPlayers = result.players.slice(0, 50).map((player) => ({
           rank: player.rank,
           kosName: player.kosName,
           money: player.money,
@@ -1157,8 +1197,11 @@
         return;
       }
 
+      if (state.phoneApp !== 'ranking') stopRankingAutoRefresh();
       if (state.phoneApp === 'ranking') {
-        const rankRows = state.rankingPlayers.map((player) => {
+        startRankingAutoRefresh();
+        const displayedRankings = getLiveRankingPlayers();
+        const rankRows = displayedRankings.map((player) => {
           const rank = Number.isSafeInteger(player.rank) ? player.rank : 0;
           const money = Number.isSafeInteger(player.money) ? player.money : 0;
           const gold = Number.isSafeInteger(player.gold) ? player.gold : 0;
@@ -1187,20 +1230,20 @@
         root.innerHTML = `
           <div class="bg-violet-700 px-3.5 py-3 shrink-0">
             <div class="flex items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-white">🏆 Ranking Juragan Kos</div>
+              <div class="font-extrabold text-sm text-white">🏆 Top 50 Ranking</div>
               <button id="ranking-refresh-btn" type="button" ${state.rankingLoading ? 'disabled' : ''} class="game-btn rounded-lg bg-violet-950/55 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-violet-950 disabled:opacity-50">↻ Segarkan</button>
             </div>
-            <div class="mt-1 text-[9px] text-violet-100">Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt</div>
+            <div class="mt-1 text-[9px] text-violet-100">Top 50 • Live • Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt</div>
           </div>
           <div class="flex-1 overflow-y-auto phone-scroll p-3 space-y-2 text-xs">
-            ${state.rankingLoading ? '<div class="py-8 text-center text-slate-300">Mengambil data ranking...</div>' : ''}
+            ${state.rankingLoading && displayedRankings.length === 0 ? '<div class="py-8 text-center text-slate-300">Mengambil data ranking...</div>' : ''}
             ${state.rankingError ? `<div role="alert" class="rounded-xl border border-rose-400/30 bg-rose-950/60 p-3 text-[10px] text-rose-200">${escapeHtml(state.rankingError)}</div>` : ''}
-            ${!state.rankingLoading && !state.rankingError && state.rankingPlayers.length === 0
+            ${!state.rankingLoading && !state.rankingError && displayedRankings.length === 0
               ? '<div class="py-8 text-center text-[10px] leading-relaxed text-slate-400">Belum ada progres tersimpan untuk ditampilkan. Ranking akan terisi setelah player menyimpan permainan.</div>'
               : ''}
             ${rankRows}
           </div>`;
-        root.querySelector('#ranking-refresh-btn')?.addEventListener('click', loadPlayerRankings);
+        root.querySelector('#ranking-refresh-btn')?.addEventListener('click', () => loadPlayerRankings({ skipSave: false }));
         return;
       }
 
@@ -1273,6 +1316,9 @@
           if (!chat.isGroup && state.rooms.some((room) => room.motorTheftPending && room.tenant?.id === chat.id)) {
             return { isPriority: true, needsAction: true, label: 'Motor Hilang' };
           }
+          if (!chat.isGroup && state.rooms.some((room) => room.tenant?.rentDecisionPending && room.tenant?.id === chat.id)) {
+            return { isPriority: true, needsAction: true, label: 'Menunggak' };
+          }
           if (chat.id === 'wedding-rental' && state.randomEvents?.wedding?.status === 'offered') {
             return { isPriority: true, needsAction: true, label: 'Sewa Lahan' };
           }
@@ -1293,9 +1339,10 @@
 
         if (state.whatsappView !== 'chat') {
           const filter = state.whatsappFilter || 'all';
-          const priorityCount = state.chats.filter((chat) => getChatActionPriority(chat).isPriority).length;
-          const totalUnreadChats = state.chats.filter((chat) => (chat.unread || 0) > 0).length;
-          const filteredChats = state.chats.filter((chat) => {
+          const visibleChats = state.chats.filter((chat) => chat.id !== 'system-notifications');
+          const priorityCount = visibleChats.filter((chat) => getChatActionPriority(chat).isPriority).length;
+          const totalUnreadChats = visibleChats.filter((chat) => (chat.unread || 0) > 0).length;
+          const filteredChats = visibleChats.filter((chat) => {
             if (filter === 'unread') return (chat.unread || 0) > 0;
             if (filter === 'priority') return getChatActionPriority(chat).isPriority;
             if (filter === 'groups') return chat.isGroup;
@@ -1320,7 +1367,7 @@
                     <input id="wa-search-input" type="search" placeholder="Cari chat" class="w-full rounded-lg bg-white px-3 py-2 text-sm text-[#111b21] outline-none" />
                   </div>` : ''}
                 <div class="flex h-11 items-stretch gap-1 overflow-x-auto px-2 text-[10px] font-bold uppercase tracking-wide">
-                  ${[['all', 'Semua'], ['priority', priorityCount > 0 ? `Prioritas (${priorityCount})` : 'Prioritas'], ['unread', 'Belum dibaca'], ['operations', 'Operasional'], ['tenants', 'Penghuni'], ['services', 'Layanan'], ['system', 'Sistem']].map(([key, label]) => `
+                  ${[['all', 'Semua'], ['priority', priorityCount > 0 ? `Prioritas (${priorityCount})` : 'Prioritas'], ['unread', 'Belum dibaca'], ['operations', 'Operasional'], ['tenants', 'Penghuni'], ['services', 'Layanan']].map(([key, label]) => `
                     <button data-wa-filter="${key}" class="shrink-0 border-b-[3px] px-2 ${filter === key ? 'border-white text-white' : 'border-transparent text-white/70'}">${label}</button>`).join('')}
                 </div>
               </header>
@@ -1425,6 +1472,9 @@
         const shouldAutoScroll = !previousChatScroll
           || previousChatScroll.scrollHeight - previousChatScroll.scrollTop - previousChatScroll.clientHeight < 80;
         const previousScrollTop = previousChatScroll?.scrollTop || 0;
+        const arrearsRoom = !ch.isGroup
+          ? state.rooms.find((room) => room.tenant?.rentDecisionPending && room.tenant?.id === ch.id)
+          : null;
         const motorTheftRoom = !ch.isGroup
           ? state.rooms.find((room) => room.motorTheftPending && room.tenant?.id === ch.id)
           : null;
@@ -1515,6 +1565,13 @@
                     <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? `<span class="${message.status === 'read' ? 'text-[#53bdeb]' : 'text-[#667781]'}">${message.status === 'read' || message.status === 'delivered' ? '✓✓' : '✓'}</span>` : ''}</div>
                   </div>`).join('')}
             </div>
+            ${arrearsRoom ? `<div class="shrink-0 border-t border-rose-200 bg-rose-50 px-2 py-2">
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Tunggakan sewa kamar ${escapeHtml(arrearsRoom.label)}: Rp ${fmtRp(arrearsRoom.tenant?.rentArrears || 0)}</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button data-arrears-keep="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500">Pertahankan</button>
+                <button data-arrears-evict="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Usir</button>
+              </div>
+            </div>` : ''}
             ${motorTheftRoom ? `<div class="shrink-0 border-t border-amber-200 bg-amber-50 px-2 py-2">
               <div class="mb-1.5 text-[10px] font-bold text-amber-950">Pilih tanggapan untuk kerugian motor: Rp ${fmtRp(motorTheftCompensation)}</div>
               <div class="grid grid-cols-2 gap-1.5">
@@ -1534,6 +1591,12 @@
 
         document.querySelectorAll('[data-dev-support-later]').forEach((button) => {
           button.onclick = () => sendDeveloperSupportLater(ch);
+        });
+        document.querySelectorAll('[data-arrears-keep]').forEach((button) => {
+          button.onclick = () => resolveLateRentDecision(true, button.dataset.arrearsKeep);
+        });
+        document.querySelectorAll('[data-arrears-evict]').forEach((button) => {
+          button.onclick = () => resolveLateRentDecision(false, button.dataset.arrearsEvict);
         });
         document.querySelectorAll('[data-motor-theft-compensate]').forEach((button) => {
           button.onclick = () => resolveMotorTheft(button.dataset.motorTheftCompensate, true);

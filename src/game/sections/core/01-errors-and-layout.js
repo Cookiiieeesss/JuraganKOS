@@ -557,11 +557,17 @@
     const uid = (prefix = 'id') => `${prefix}_${_uidCounter++}`;
     const fmtRp = (num) => `${Math.round(num).toLocaleString('id-ID')},-`;
 
+    const SHORT_WEEKDAY_NAMES = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const BASE_YEAR_SHORT = 26;
     const fmtShortDate = (month = state.month, dayOfMonth = state.dayOfMonth) => {
       const safeMonth = Math.max(1, Math.floor(Number(month) || 1));
       const safeDay = Math.max(1, Math.floor(Number(dayOfMonth) || 1));
-      return `${String(safeDay).padStart(2, '0')} ${SHORT_MONTH_NAMES[(safeMonth - 1) % 12]}`;
+      const gameDay = (safeMonth - 1) * DAYS_PER_MONTH + safeDay;
+      const weekday = SHORT_WEEKDAY_NAMES[(gameDay - 1) % 7];
+      const monthName = SHORT_MONTH_NAMES[(safeMonth - 1) % 12];
+      const yearShort = String(BASE_YEAR_SHORT + Math.floor((safeMonth - 1) / 12)).padStart(2, '0');
+      return `${weekday}, ${String(safeDay).padStart(2, '0')} ${monthName} ${yearShort}`;
     };
     const fmtDateFromGameDay = (gameDay) => {
       const safeGameDay = Math.max(1, Math.floor(Number(gameDay) || 1));

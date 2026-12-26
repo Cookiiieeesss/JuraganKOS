@@ -101,42 +101,14 @@ export function normalizeConversationHistory(chats = []) {
       existing.avatar = chat.avatar || existing.avatar;
     }
   }
-  const conversations = [...byId.values()];
+  const conversations = [...byId.values()].filter((chat) => chat.id !== 'system-notifications');
   let nextSequence = conversations.reduce((max, chat) => chat.messages.reduce(
     (messageMax, message) => Math.max(messageMax, Number(message.sequence) || 0), max
   ), 0);
   for (const chat of conversations) {
+    chat.messages = chat.messages.filter((message) => message.from !== 'system');
     for (const message of chat.messages) {
       if (!message.sequence) message.sequence = ++nextSequence;
-    }
-  }
-  let systemChat = conversations.find((chat) => chat.id === 'system-notifications');
-  const movedSystemMessages = [];
-  for (const chat of conversations) {
-    if (chat.id === 'system-notifications') continue;
-    const humanMessages = [];
-    for (const message of chat.messages) {
-      if (message.from === 'system') movedSystemMessages.push(message);
-      else humanMessages.push(message);
-    }
-    chat.messages = humanMessages;
-  }
-  if (movedSystemMessages.length) {
-    if (!systemChat) {
-      systemChat = normalizeConversation({
-        id: 'system-notifications', contactId: 'system-notifications', category: 'system',
-        name: 'Notifikasi Game', isGroup: false, unread: 0, messages: []
-      }, { idFactory: (message, index) => legacyMessageId('system-notifications', message, index) });
-      conversations.push(systemChat);
-    }
-    const knownEvents = new Set(systemChat.messages.flatMap((message) => [message.id, message.eventId, message.sourceEventId]));
-    for (const message of movedSystemMessages) {
-      if (knownEvents.has(message.id) || knownEvents.has(message.eventId) || knownEvents.has(message.sourceEventId)) continue;
-      message.conversationId = systemChat.id;
-      systemChat.messages.push(message);
-      knownEvents.add(message.id);
-      knownEvents.add(message.eventId);
-      knownEvents.add(message.sourceEventId);
     }
   }
   return conversations;

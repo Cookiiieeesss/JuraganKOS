@@ -36,6 +36,11 @@ test('daily missions rotate while keeping the requested regular goals and reward
   assert.equal(day1.find((item) => item.kind === 'rooms').reward, 2_000_000);
   assert.equal(day1.find((item) => item.kind === 'upgrade').reward, 500_000);
   assert.equal(Math.max(...day1.map((item) => item.reward)), 2_000_000);
+  assert.equal(day1.find((item) => item.kind === 'rent').xpReward, 25);
+  assert.equal(day1.find((item) => item.kind === 'cash').xpReward, 30);
+  assert.equal(day1.find((item) => item.kind === 'upgrade').xpReward, 35);
+  assert.equal(day1.find((item) => item.kind === 'rooms').xpReward, 50);
+  assert.ok(Math.max(...day1.map((item) => item.xpReward)) <= 50);
   assert.notEqual(day1.find((item) => item.kind === 'upgrade').upgradeKey, day2.find((item) => item.kind === 'upgrade').upgradeKey);
 });
 

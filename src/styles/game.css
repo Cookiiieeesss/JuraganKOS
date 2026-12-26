@@ -886,7 +886,7 @@
       #hud-top .hud-clock-card > div:first-child > div { display: contents; }
       #hud-top .hud-clock-card .text-amber-300,
       #hud-top .hud-clock-card .text-slate-500 { display: none; }
-      #hud-top #hud-day { font-size: 9px; }
+      #hud-top #hud-day { font-size: 8.5px; letter-spacing: -0.015em; }
       #hud-top #hud-day {
         grid-area: day;
         line-height: 1.15;
@@ -956,6 +956,7 @@
       #hud-top .hud-wallet-main .tabular-nums { font-size: 10px; }
       #hud-top .hud-wallet-main > span:first-child { width: 20px; height: 20px; flex-basis: 20px; }
       #hud-top .hud-clock-card { width: 108px; padding: 5px 5px; }
+      #hud-top #hud-day { font-size: 7.5px; letter-spacing: -0.02em; }
       #hud-top #hud-clock { font-size: 10.5px; }
       #hud-top .hud-metrics-toggle,
       #hud-top .hud-menu-button { width: 29px; }

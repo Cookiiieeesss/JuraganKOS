@@ -226,7 +226,26 @@ test('ranking score excludes the original 25 million cash and uses the persisted
   const rankingApi = await readFile(new URL('../api/ranking.js', import.meta.url), 'utf8');
   assert.ok(rankingApi.includes('const STARTING_CASH = 25000000'));
   assert.ok(rankingApi.includes('money::numeric + gold::numeric * gold_price::numeric - ${STARTING_CASH}::numeric'));
+  assert.ok(rankingApi.includes('WHERE player_rank <= 50'));
+  assert.ok(rankingApi.includes('LIMIT 50'));
+  assert.ok(rankingApi.includes('no-store, no-cache, must-revalidate'));
+  assert.ok(source.includes('function getLiveRankingPlayers()'));
+  assert.ok(source.includes('function startRankingAutoRefresh()'));
   assert.ok(source.includes('Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt'));
+});
+
+test('warned tenants always reply, kavling houses light up brightly at night, and arrears trigger keep/evict decisions', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes("if (from === 'system' || chat?.id === 'system-notifications') return false;"));
+  assert.ok(source.includes('penyewa sudah membalas lewat Wassap.'));
+  assert.ok(source.includes('addPrivateMessage(t, replyText, \'them\')'));
+  assert.ok(source.includes('texLiteFacadeEmissive'));
+  assert.ok(source.includes('function attachHousePorchNightLight('));
+  assert.ok(source.includes('kampungHouseLights'));
+  assert.ok(source.includes('tenant.rentDecisionPending = true;'));
+  assert.ok(source.includes('data-arrears-keep='));
+  assert.ok(source.includes('data-arrears-evict='));
+  assert.ok(source.includes('action: () => showNextLateRentDecision(true)'));
 });
 
 test('saved UI uses a plain saved status, and new applicants unread count clears when opened', async () => {

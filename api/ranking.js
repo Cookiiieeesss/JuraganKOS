@@ -17,6 +17,7 @@ module.exports = async function handler(req, res) {
       res.setHeader('Allow', 'GET');
       return sendJson(res, 405, { error: 'Metode tidak didukung.' });
     }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
     const session = await getRequestSession(req);
     if (!session) return sendJson(res, 401, { error: 'Sesi akun tidak ditemukan. Masuk kembali.' });
@@ -84,9 +85,10 @@ module.exports = async function handler(req, res) {
        )
        SELECT player_id, kos_name, money, gold, gold_price, player_rank, total_wealth
        FROM ranked_players
-       WHERE player_rank <= 100 OR player_id = $1
-       ORDER BY player_rank ASC`,
-      [session.id]
+       WHERE player_rank <= 50
+       ORDER BY player_rank ASC
+       LIMIT 50`,
+      []
     );
 
     const players = result.rows.map((row) => ({

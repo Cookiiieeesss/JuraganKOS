@@ -4,10 +4,13 @@
     const streetLampBulbs = [];
     const streetLampLights = [];
     const kampungRoadLights = [];
+    const kampungHouseLights = [];
     const blockLamps = [];
     const blockAreaLights = [];
     const roomLights = [];
     const kampungWindowMats = [];
+    const houseLampMats = [];
+    const houseGlowMats = [];
     const protectedRoadRects = [];
     const clickables = [];
     const blockClickables = [];
@@ -1158,8 +1161,58 @@
 
     const _kampungWallColors = [0xfef3c7, 0xe0f2fe, 0xfce7f3, 0xdcfce7, 0xf1f5f9, 0xede9fe, 0xffedd5];
     const _kampungRoofColors = [0x9a3412, 0x7c2d12, 0x475569, 0x166534, 0x991b1b, 0x0369a1];
-    const _liteWallMats = _kampungWallColors.map((c) => new THREE.MeshStandardMaterial({ color: c, map: texLiteFacade, roughness: 0.85 }));
+    const _liteWallMats = _kampungWallColors.map((c) => {
+      const m = new THREE.MeshStandardMaterial({
+        color: c,
+        map: texLiteFacade,
+        emissive: 0xffd27d,
+        emissiveMap: texLiteFacadeEmissive,
+        emissiveIntensity: 0.0,
+        roughness: 0.85
+      });
+      kampungWindowMats.push(m);
+      return m;
+    });
     const _liteRoofMats = _kampungRoofColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.68 }));
+    const _housePorchBulbGeo = new THREE.SphereGeometry(0.13, 6, 6);
+    const _housePorchBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffd27d, emissiveIntensity: 0.0, roughness: 0.25 });
+    houseLampMats.push(_housePorchBulbMat);
+    const _houseGlowPoolTex = makeCanvasTex(128, 128, (g, w, h) => {
+      const grad = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+      grad.addColorStop(0, 'rgba(255, 232, 163, 0.95)');
+      grad.addColorStop(0.45, 'rgba(251, 191, 36, 0.42)');
+      grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    }, 1, 1, true);
+    const _houseGlowPoolGeo = new THREE.PlaneGeometry(6.8, 5.2);
+    const _houseGlowPoolMat = new THREE.MeshBasicMaterial({
+      map: _houseGlowPoolTex,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    houseGlowMats.push(_houseGlowPoolMat);
+    function attachHousePorchNightLight(mesh, detailed = false, isTwoStory = false) {
+      const bulb = new THREE.Mesh(_housePorchBulbGeo, _housePorchBulbMat);
+      bulb.position.set(detailed ? -0.95 : -0.9, 2.38, detailed ? 2.58 : 2.48);
+      bulb.userData.npcCollisionIgnore = true;
+      mesh.add(bulb);
+      const glow = new THREE.Mesh(_houseGlowPoolGeo, _houseGlowPoolMat);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(0, 0.08, detailed ? 3.55 : 3.25);
+      glow.userData.npcCollisionIgnore = true;
+      glow.renderOrder = 2;
+      mesh.add(glow);
+      if (isTwoStory) {
+        const upperBulb = new THREE.Mesh(_housePorchBulbGeo, _housePorchBulbMat);
+        upperBulb.position.set(0, 4.78, 2.56);
+        upperBulb.userData.npcCollisionIgnore = true;
+        mesh.add(upperBulb);
+      }
+    }
     // Shared geometry agar 400+ kavling kampung & 56 gapura tetap enteng (FPS tinggi)
     const _liteBodyGeo1 = new THREE.BoxGeometry(6.0, 2.7, 4.8);
     const _liteBodyGeo2 = new THREE.BoxGeometry(6.0, 5.2, 4.8);
@@ -1444,6 +1497,14 @@
           ? createKampungHouse(variant)
           : createLiteKampungHouse(twoStory);
         h.position.set(x, 0, z); h.rotation.y = rot; scene.add(h);
+        attachHousePorchNightLight(h, detailed, twoStory);
+        if (detailed && kampungHouseLights.length < 10 && Math.abs(x - 1) <= 44 && z >= -42 && z <= 12) {
+          const houseLight = new THREE.PointLight(0xffd996, 0, 18, 1.65);
+          houseLight.visible = false;
+          houseLight.position.set(x, 2.75, z);
+          scene.add(houseLight);
+          kampungHouseLights.push(houseLight);
+        }
         const householdWindow = addHouseholdActivityWindow(h, detailed);
 
         const pId = uid('kav');
@@ -1855,15 +1916,13 @@
         else if (hour < 21) plot.householdActivity = 'memasak dan berkumpul';
         else plot.householdActivity = 'istirahat malam';
 
-        const daytime = hour >= 6 && hour < 21;
-        const mealHour = hour === 7 || hour === 12 || hour === 18 || hour === 19;
-        const activeWindow = daytime
-          ? mealHour || ((plot.num * 7 + state.day + plot.householdOffset) % 5 !== 0)
-          : hour >= 21 && ((plot.num * 13 + state.day + plot.householdOffset) % 7 === 0);
+        const daytime = hour >= 6 && hour < 18;
+        const nightTime = hour >= 18 || hour < 5.5;
+        const activeWindow = nightTime || ((plot.num * 7 + state.day + plot.householdOffset) % 5 !== 0);
         if (plot.householdWindow) {
           plot.householdWindow.visible = activeWindow;
-          plot.householdWindow.material.emissiveIntensity = hour >= 21 ? 0.5 : daytime ? 0.18 : 0.1;
-          plot.householdWindow.material.color.setHex(hour >= 18 && hour < 21 ? 0x725036 : 0x51422d);
+          plot.householdWindow.material.emissiveIntensity = nightTime ? 1.85 : daytime ? 0.22 : 0.45;
+          plot.householdWindow.material.color.setHex(nightTime ? 0xffe08a : 0x51422d);
         }
       }
     }

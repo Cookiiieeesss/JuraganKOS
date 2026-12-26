@@ -13,13 +13,40 @@
       }
 
       let dailyTotal = 0;
+      const newArrearsRooms = [];
+      const existingPendingArrears = occupiedRooms.filter((room) => room.tenant?.rentDecisionPending).length;
       occupiedRooms.forEach((room) => {
         const tenant = room.tenant;
         const rentDayIndex = Math.max(0, Math.min(DAYS_PER_MONTH - 1, Math.floor(Number(tenant.rentDayIndex) || 0)));
         const dailyShare = getRentInstallmentAmount(room.rentPrice, rentDayIndex);
-        const arrearsAmount = Math.max(0, Number(tenant.rentArrears) || 0);
         tenant.nextRentBillDay = newDay + RENT_BILL_INTERVAL_DAYS;
         tenant.rentDayIndex = (rentDayIndex + 1) % DAYS_PER_MONTH;
+
+        if (tenant.rentDecisionPending) {
+          tenant.rentArrears = Math.max(0, Number(tenant.rentArrears) || 0) + dailyShare;
+          return;
+        }
+
+        const daysSinceLastArrears = newDay - Math.max(0, Number(tenant.lastArrearsDay) || 0);
+        const canTriggerArrears = newDay >= 3
+          && daysSinceLastArrears >= 10
+          && (existingPendingArrears + newArrearsRooms.length) < 2;
+        if (canTriggerArrears && Math.random() < 0.14) {
+          const arrearsShare = Math.max(dailyShare, Math.round((Number(room.rentPrice) || 0) / 4));
+          tenant.rentArrears = Math.max(0, Number(tenant.rentArrears) || 0) + arrearsShare;
+          tenant.rentDecisionPending = true;
+          tenant.lastArrearsDay = newDay;
+          newArrearsRooms.push(room);
+          addPrivateMessage(
+            tenant,
+            `Maaf Pak/Bu Juragan, saya sedang ada kendala keuangan sehingga menunggak sewa sekitar Rp ${fmtRp(tenant.rentArrears)}. Saya mohon dipertahankan sampai tagihan berikutnya ya 🙏`,
+            'them',
+            `arrears:${newDay}:${room.label}`
+          );
+          return;
+        }
+
+        const arrearsAmount = Math.max(0, Number(tenant.rentArrears) || 0);
         state.pendingRentBills.push({
           id: uid('bill'),
           roomLabel: room.label,
@@ -33,10 +60,19 @@
         tenant.rentArrears = 0;
         dailyTotal += dailyShare + arrearsAmount;
       });
+      if (newArrearsRooms.length > 0) {
+        showToast(
+          `⏰ ${newArrearsRooms.length} penyewa menunggak (${newArrearsRooms.map((r) => `${r.tenant.name} ${r.label}`).join(', ')}). Putuskan: pertahankan atau usir.`,
+          'warn'
+        );
+      }
       if (dailyTotal > 0) showToast(`Tagihan sewa harian Hari ${newDay}: Rp ${fmtRp(dailyTotal)}.`, 'success');
       scheduleAutoSave();
       updateHUD();
       updateRoomLabels();
+      if (newArrearsRooms.length > 0 && !state.lateRentDecisionModalOpen && !state.pnlModalOpen && !state.workModalOpen && !state.menuOpen) {
+        showNextLateRentDecision(true);
+      }
     }
 
     function getPendingLateRentRooms() {
@@ -75,12 +111,14 @@
       const pendingCount = getPendingLateRentRooms().length;
       if (sub) sub.textContent = `Kamar ${room.label} • ${tenant.name} • ${pendingCount} keputusan menunggu`;
       body.innerHTML = `
-        <p>${escapeHtml(tenant.name)} terlambat membayar sewa minggu ini sebesar <b class="text-amber-200">Rp ${fmtRp(tenant.rentArrears)}</b>.</p>
-        <p class="rounded-xl bg-slate-800 p-3 text-slate-300">Pertahankan penyewa untuk menggabungkan tunggakan dengan tagihan minggu depan, atau usir penyewa. Tunggakan tidak berbunga.</p>`;
+        <p>${escapeHtml(tenant.name)} menunggak pembayaran sewa sebesar <b class="text-amber-200">Rp ${fmtRp(tenant.rentArrears)}</b>.</p>
+        <p class="rounded-xl bg-slate-800 p-3 text-slate-300">Pertahankan penyewa untuk menggabungkan tunggakan ke tagihan berikutnya, atau usir penyewa dari kamar. Tunggakan tidak berbunga.</p>`;
     }
 
-    function resolveLateRentDecision(keepTenant) {
-      const room = getPendingLateRentRooms()[0];
+    function resolveLateRentDecision(keepTenant, targetRoomLabel = null) {
+      const room = targetRoomLabel
+        ? state.rooms.find((item) => item.label === targetRoomLabel && item.tenant?.rentDecisionPending)
+        : getPendingLateRentRooms()[0];
       if (!room || !room.tenant) {
         showNextLateRentDecision(false);
         return;
@@ -89,18 +127,20 @@
       const arrears = Math.max(0, Number(tenant.rentArrears) || 0);
       tenant.rentDecisionPending = false;
       if (keepTenant) {
-        addGroupMessage('Sistem', `Juragan mempertahankan ${tenant.name} (Kamar ${room.label}). Tunggakan Rp ${fmtRp(arrears)} akan digabung ke tagihan minggu depan.`, 'system');
-        showToast(`${tenant.name} dipertahankan; tunggakan masuk tagihan minggu depan.`, 'success');
+        addPrivateMessage(tenant, `Baik, saya pertahankan dulu. Tunggakan Rp ${fmtRp(arrears)} digabung ke tagihan berikutnya ya.`, 'me');
+        addPrivateMessage(tenant, 'Terima kasih banyak Pak/Bu Juragan atas pengertiannya 🙏 Saya akan segera lunasi pada tagihan berikutnya.', 'them');
+        showToast(`${tenant.name} dipertahankan; tunggakan Rp ${fmtRp(arrears)} masuk tagihan berikutnya.`, 'success');
       } else {
         tenant.rentArrears = 0;
-        evictTenant(room);
-        addGroupMessage('Sistem', `Tunggakan sewa Rp ${fmtRp(arrears)} dihapus setelah ${tenant.name} diusir.`, 'system');
+        addPrivateMessage(tenant, `Maaf, karena tunggakan Rp ${fmtRp(arrears)} belum terbayar, saya terpaksa meminta Anda pindah.`, 'me');
+        addPrivateMessage(tenant, 'Baik Pak/Bu, saya mengerti. Terima kasih sudah pernah mengizinkan saya tinggal di sini 🙏', 'them');
+        evictTenant(room, `karena menunggak sewa Rp ${fmtRp(arrears)}`);
       }
       scheduleAutoSave();
       updateHUD();
       renderPhoneIfOpen();
 
-      if (getPendingLateRentRooms().length > 0) renderLateRentDecisionModal();
+      if (getPendingLateRentRooms().length > 0 && state.lateRentDecisionModalOpen) renderLateRentDecisionModal();
       else closeLateRentDecisionModal();
     }
 

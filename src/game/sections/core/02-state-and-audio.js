@@ -152,11 +152,6 @@
             from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 07:00',
             text: 'Halo kak 👋!\n\nMakasih ya sudah bermain Juragan Kos. Semoga game ini bisa menemani kakak saat sedang bosan dan membuat waktu luang kakak terasa lebih seru.\n\nKalau kakak berkenan, bantu support aku lewat Saweria ya. Dukungan kakak bikin aku makin semangat mengembangkan game ini supaya makin seru dan lebih bagus lagi. Makasih banyak! 💛'
           }]
-        },
-        {
-          id: 'system-notifications', contactId: 'system-notifications', category: 'system',
-          name: 'Notifikasi Game', isGroup: false, unread: 0, avatar: '',
-          messages: [{ from: 'system', sender: 'Sistem', text: 'Selamat datang di Juragan Kos. Notifikasi gameplay akan muncul di percakapan ini.', time: 'H1 07:00' }]
         }
       ],
       lastGroupMessageDay: 0,

@@ -965,8 +965,10 @@
       renderer.toneMappingExposure = _curLight.exposure;
       if (scene.fog) scene.fog.color.copy(_curLight.horizon);
 
-      const lampGlow = _curLight.night * 1.75;
-      const winGlow = _curLight.night * 0.65;
+      const lampGlow = _curLight.night * 1.85;
+      const winGlow = _curLight.night * 2.15;
+      const porchBulbGlow = _curLight.night * 2.4;
+      const porchGlowOpacity = _curLight.night * 0.55;
       const nightRamp = Math.max(0, Math.min(1, (_curLight.night - 0.08) / 0.78));
       const nightLight = nightRamp * nightRamp * (3 - 2 * nightRamp);
       if (Math.abs(lampGlow - (_curLight.lastLampGlow ?? -1)) > 0.004) {
@@ -975,9 +977,11 @@
         for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = Math.max(0.22, lampGlow * 1.15);
         for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.28, _curLight.night * 1.65);
         for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = winGlow;
+        for (let i = 0; i < houseLampMats.length; i++) houseLampMats[i].emissiveIntensity = porchBulbGlow;
+        for (let i = 0; i < houseGlowMats.length; i++) houseGlowMats[i].opacity = porchGlowOpacity;
         for (let i = 0; i < state.rooms.length; i++) {
           const rm = state.rooms[i];
-          if (rm.glassMat) rm.glassMat.emissiveIntensity = rm.tenant ? Math.max(0.06, winGlow * 0.55) : winGlow * 0.18;
+          if (rm.glassMat) rm.glassMat.emissiveIntensity = rm.tenant ? Math.max(0.08, winGlow * 0.42) : winGlow * 0.14;
         }
       }
       if (Math.abs(nightLight - (_curLight.lastNightLight ?? -1)) > 0.004) {
@@ -999,6 +1003,12 @@
         for (let i = 0; i < kampungRoadLights.length; i++) {
           kampungRoadLights[i].intensity = kInt;
           kampungRoadLights[i].visible = kOn;
+        }
+        const hInt = 44 * nightLight;
+        const hOn = hInt > 0.05;
+        for (let i = 0; i < kampungHouseLights.length; i++) {
+          kampungHouseLights[i].intensity = hInt;
+          kampungHouseLights[i].visible = hOn;
         }
         for (let i = 0; i < state.vehicles.length; i++) {
           const vehicle = state.vehicles[i];
@@ -2872,7 +2882,7 @@
     }
 
     function addChatMessage(chat, sender, text, from = 'them', sourceEventId = null, { priority = false } = {}) {
-      if (from === 'system' && chat?.id !== 'system-notifications') chat = ensureSystemChat();
+      if (from === 'system' || chat?.id === 'system-notifications') return false;
       if (!chat) return false;
       chat.category = getConversationCategory(chat);
       chat.contactId = String(chat.contactId || chat.id);
@@ -5016,7 +5026,10 @@
           g.activity = 'walk';
           g.speed = 2.6;
         }
-        addGroupMessage(`${t.name} (${rm.label})`, 'Maaf Pak/Bu Juragan 🙏 pasangan saya sudah pulang. Saya tidak akan mengulanginya lagi.');
+        const reply = 'Maaf Pak/Bu Juragan 🙏 pasangan saya sudah pulang. Saya tidak akan mengulanginya lagi.';
+        addGroupMessage(`${t.name} (${rm.label})`, reply);
+        addPrivateMessage(t, 'Mohon jaga aturan jam tamu di kos ya, pasangan/tamu tidak boleh menginap tanpa izin.', 'me');
+        addPrivateMessage(t, reply, 'them');
         did = true;
       }
       if (rm.trashPiles.length > 0 && !rm.cleaningActive) {
@@ -5025,10 +5038,16 @@
         const block = state.blocks.find((item) => item.id === rm.blockId);
         if (block?.trashCenterPurchased && block.trashCenter && block.trashCenterPoint) {
           rm.cleaningActive = true;
-          addGroupMessage(`${t.name} (${rm.label})`, `Maaf Pak, saya rapikan sekarang ya. Sampahnya nanti saya buang ke Trash Center Blok ${rm.blockId} 🙏`);
+          const reply = `Maaf Pak, saya rapikan sekarang ya. Sampahnya nanti saya buang ke Trash Center Blok ${rm.blockId} 🙏`;
+          addGroupMessage(`${t.name} (${rm.label})`, reply);
+          addPrivateMessage(t, `Mohon segera bersihkan tumpukan sampah di kamar ${rm.label} ya.`, 'me');
+          addPrivateMessage(t, reply, 'them');
         } else {
           rm.cleaningActive = false;
-          addGroupMessage(`${t.name} (${rm.label})`, 'Maaf pak, saya belum bisa buang sampah karena gak ada trash center');
+          const reply = 'Maaf pak, saya belum bisa buang sampah karena gak ada trash center';
+          addGroupMessage(`${t.name} (${rm.label})`, reply);
+          addPrivateMessage(t, `Mohon segera rapikan sampah di kamar ${rm.label} ya.`, 'me');
+          addPrivateMessage(t, reply, 'them');
         }
         did = true;
       }
@@ -5040,14 +5059,22 @@
           assignRandomTenantActivity(t, rm);
         }
         state.reputation = Math.min(5.0, +(state.reputation + 0.03).toFixed(2));
-        showToast(`✅ ${t.name} (${rm.label}) sudah ditegur.`, 'success');
+        showToast(`✅ ${t.name} (${rm.label}) sudah ditegur & membalas.`, 'success');
         if (state.selectedNpc === t) showNpcCard(t);
         updateHUD();
         renderPhoneIfOpen();
         scheduleAutoSave();
       } else {
         addPrivateMessage(t, 'Mohon jaga kebersihan, ketertiban, dan kenyamanan kos ya. Saya mengingatkan agar aturan bersama tetap dijaga 🙏', 'me');
-        showToast(`Teguran umum dikirim kepada ${t.name} lewat Wassap.`, 'success');
+        const replyText = rm.cleaningActive
+          ? `Baik Pak/Bu, siap! Ini saya sedang membereskan dan membuang sampah kamar ${rm.label} ya 🙏`
+          : pick([
+            'Siap Pak/Bu Juragan, maaf kalau ada yang kurang berkenan. Saya akan lebih menjaga aturan kos 🙏',
+            'Baik Pak/Bu, makasih sudah mengingatkan. Saya usahakan kamar dan lingkungan tetap bersih dan tertib 😊',
+            'Maaf Pak/Bu, saya terima tegurannya. Mulai sekarang saya lebih tertib ya 🙏'
+          ]);
+        addPrivateMessage(t, replyText, 'them');
+        showToast(`Teguran dikirim kepada ${t.name} & penyewa sudah membalas lewat Wassap.`, 'success');
       }
     }
 

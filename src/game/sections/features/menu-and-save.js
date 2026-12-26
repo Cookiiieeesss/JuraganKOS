@@ -466,7 +466,8 @@
           lastChoreDay: rm.tenant.lastChoreDay ?? -99,
           choreCooldownUntil: rm.tenant.choreCooldownUntil || 0,
           rentArrears: Math.max(0, Number(rm.tenant.rentArrears) || 0),
-          rentDecisionPending: Boolean(rm.tenant.rentDecisionPending)
+          rentDecisionPending: Boolean(rm.tenant.rentDecisionPending),
+          lastArrearsDay: Math.max(0, Number(rm.tenant.lastArrearsDay) || 0)
         } : null,
         coTenant: rm.coTenant ? {
           chatId: rm.coTenant.id,
@@ -1396,6 +1397,7 @@
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
               npc.rentDecisionPending = Boolean(st.rentDecisionPending);
+              npc.lastArrearsDay = Math.max(0, Number(st.lastArrearsDay) || 0);
               npc.motoState = 'resident';
               npc.mesh.position.copy(rm.insidePos);
               scene.add(npc.mesh);
@@ -1448,6 +1450,7 @@
               npc.choreCooldownUntil = st.choreCooldownUntil || 0;
               npc.rentArrears = Math.max(0, Number(st.rentArrears) || 0);
               npc.rentDecisionPending = Boolean(st.rentDecisionPending);
+              npc.lastArrearsDay = Math.max(0, Number(st.lastArrearsDay) || 0);
               npc.isCohabitant = true;
               npc.maritalStatus = 'married_cohabiting';
               npc.spouseName = rm.tenant.name;
@@ -1497,7 +1500,7 @@
                 grp.contactId = 'group';
                 grp.priority = Boolean(sc.priority);
               }
-            } else if (typeof sc.id === 'string' && !sc.id.startsWith('ojol-') && Array.isArray(sc.messages)) {
+            } else if (typeof sc.id === 'string' && sc.id !== 'system-notifications' && !sc.id.startsWith('ojol-') && Array.isArray(sc.messages)) {
               const existing = state.chats.find((c) => c.id === sc.id);
               if (existing) {
                 existing.messages = sc.messages;

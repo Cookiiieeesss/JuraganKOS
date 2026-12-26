@@ -45,7 +45,7 @@ test('top HUD groups finances, metrics, and controls into a responsive dashboard
   assert.match(gameStyles, /@media \(min-width: 641px\)[\s\S]{0,900}#hud-metrics \{[\s\S]{0,200}overflow-x: auto;[\s\S]{0,120}overflow-y: hidden;/);
   assert.match(gameStyles, /@media \(min-width: 641px\)[\s\S]{0,2600}#hud-top \.hud-clock-card \{[\s\S]{0,220}flex-shrink: 0;[\s\S]{0,120}white-space: nowrap;/);
   assert.match(gameStyles, /@media \(max-width: 640px\)[\s\S]{0,1600}#hud-metrics \{[\s\S]{0,280}grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)[\s\S]{0,120}overflow: visible/);
-  assert.match(indexHtml, /#hud-top #hud-day \{ font-size: 9px; \}/);
+  assert.match(indexHtml, /#hud-top #hud-day \{ font-size: 8\.5px; letter-spacing: -0\.015em; \}/);
   assert.match(indexHtml, /#hud-top #hud-speed-lbl \{ padding: 1px 4px; font-size: 9px; \}/);
   assert.match(indexHtml, /#hud-top \.hud-wallet-main \.tabular-nums \{ font-size: 10px; \}/);
   assert.match(indexHtml, /\.hud-clock-card/);
@@ -101,7 +101,7 @@ test('KosBank cash uses one compact card instead of nested HUD boxes', () => {
 
 test('tenants can always be warned and motor theft opens compensation or move-out choices', () => {
   assert.match(indexHtml, /💬 Tegur Penyewa/);
-  assert.match(indexHtml, /Teguran umum dikirim kepada/);
+  assert.match(indexHtml, /Teguran dikirim kepada/);
   assert.match(indexHtml, /const MOTOR_THEFT_COMPENSATION = 14_000_000/);
   assert.match(indexHtml, /Pilih tanggapan untuk kerugian motor/);
   assert.match(indexHtml, /Ganti Rugi/);
@@ -156,10 +156,11 @@ test('Pak Slamet works only from 06.00 to 18.00', () => {
   assert.match(indexHtml, /state\.slametNpc = slamet/);
 });
 
-test('HUD date formats as DD Mon and security patrol is removed', () => {
+test('HUD date formats as Sen, 01 Jan 26 and security patrol is removed', () => {
+  assert.match(indexHtml, /const SHORT_WEEKDAY_NAMES = \['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'\]/);
   assert.match(indexHtml, /const SHORT_MONTH_NAMES = \['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'\]/);
   assert.match(indexHtml, /function fmtShortDate|const fmtShortDate =/);
-  assert.match(indexHtml, /id="hud-day"[^>]*>01 Jan</);
+  assert.match(indexHtml, /id="hud-day"[^>]*>Sen, 01 Jan 26</);
   assert.match(indexHtml, /dEl\.textContent = fmtShortDate\(state\.month, state\.dayOfMonth\)/);
   assert.doesNotMatch(indexHtml, /function updateNightSecurityPatrol/);
   assert.doesNotMatch(indexHtml, /patrolRouteIndex/);

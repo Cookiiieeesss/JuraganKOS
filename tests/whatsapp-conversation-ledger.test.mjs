@@ -155,17 +155,24 @@ test('riwayat lama tidak dipotong saat normalisasi atau penyusunan urutan', () =
   assert.equal(sortConversationsByLatest([chat])[0].messages.length, 75);
 });
 
-test('pesan sistem dari save lama dipindahkan ke kontak sistem dan dipertahankan', () => {
+test('pesan sistem dan kontak Notifikasi Game dihapus saat normalisasi', () => {
   const oldGroup = {
     ...makeChat('group', 'operations'),
     isGroup: true,
-    messages: [{ from: 'system', sender: 'Sistem', text: 'Blok selesai dibangun.', time: 'H2 09:15' }]
+    messages: [
+      { from: 'system', sender: 'Sistem', text: 'Blok selesai dibangun.', time: 'H2 09:15' },
+      { from: 'them', sender: 'Rina', text: 'Halo semua.', time: 'H2 09:20' }
+    ]
   };
-  const normalized = normalizeConversationHistory([oldGroup]);
-  assert.equal(normalized.find((chat) => chat.id === 'group').messages.length, 0);
-  const system = normalized.find((chat) => chat.id === 'system-notifications');
-  assert.equal(system.messages[0].text, 'Blok selesai dibangun.');
-  assert.equal(system.messages[0].gameMinutes, 1995);
+  const oldSystem = {
+    ...makeChat('system-notifications', 'system'),
+    name: 'Notifikasi Game',
+    messages: [{ from: 'system', sender: 'Sistem', text: 'Selamat datang.', time: 'H1 07:00' }]
+  };
+  const normalized = normalizeConversationHistory([oldGroup, oldSystem]);
+  assert.equal(normalized.find((chat) => chat.id === 'system-notifications'), undefined);
+  assert.equal(normalized.find((chat) => chat.id === 'group').messages.length, 1);
+  assert.equal(normalized.find((chat) => chat.id === 'group').messages[0].text, 'Halo semua.');
 });
 
 test('timer update suasana acak sudah tidak ada di runtime', async () => {
