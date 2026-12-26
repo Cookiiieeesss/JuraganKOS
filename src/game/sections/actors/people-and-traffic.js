@@ -235,7 +235,7 @@
           messages: [{
             from: 'them', sender: 'Pak Darto · Tukang Sampah',
             text: `Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya Rp ${fmtRp(TRASH_PICKUP_COST_PER_BLOCK)} per TC, diakumulasi sesuai jumlah TC penuh). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.`,
-            time: fmtStamp(),
+            time: fmtChatStamp(),
             gameMinutes: Number(state.gameMinutes) || 0,
             timestamp: Number(state.gameMinutes) || 0
           }]
@@ -2377,7 +2377,8 @@
       const prevRegens = guard.movementToken?.regenerations || 0;
       if (guard.securityChaseRouteIndex < route.length) {
         const point = route[guard.securityChaseRouteIndex];
-        moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, thief.stolenPhase === 'escape' ? 5.0 : 4.6);
+        const chaseSpeed = state.securityLevel >= 3 ? (thief.stolenPhase === 'escape' ? 5.6 : 5.2) : (thief.stolenPhase === 'escape' ? 5.0 : 4.6);
+        moveFacilityVisitor(guard, new THREE.Vector3(point.x, 0.08, point.z), dt, chaseSpeed);
         if ((guard.movementToken?.regenerations || 0) > prevRegens && guard.securityChaseRouteIndex < route.length - 1) {
           guard.securityChaseRouteIndex += 1;
         }
@@ -2639,8 +2640,31 @@
         updateSecurityThiefPursuit(state.activeThief, dt);
       }
 
-      if (securityChasing) {
-        // Satpam mengikuti rute maling dan membuka akses portal selama pengejaran.
+      const premanAtGate = Boolean(
+        !securityChasing
+        && state.securityHired
+        && state.securityNpc?.mesh
+        && state.npcs.some((n) => n.isPreman && ['waiting', 'confronting', 'retaliating'].includes(n.premanPhase))
+      );
+      if (premanAtGate) {
+        const guardPos = state.securityNpc.mesh.position;
+        const standX = 10.65, standZ = 8.92;
+        const standRoute = [...SECURITY_POST_EXIT_WAYPOINTS, { x: standX, z: standZ }];
+        setSecurityPostDoorOpen(true);
+        if (Math.hypot(standX - guardPos.x, standZ - guardPos.z) > 0.45) {
+          moveSecurityGuardAlongRoute(state.securityNpc, standRoute, dt, 3.8, 'portal-open');
+          state.securityNpc.activity = 'walk';
+          state.securityNpc.currentActivityLabel = 'Menghadang Preman di Gerbang 🛡️';
+        } else {
+          state.securityNpc.mesh.rotation.y = Math.atan2(GATE_CENTER_X - guardPos.x, 11.4 - guardPos.z);
+          state.securityNpc.activity = 'angry';
+          state.securityNpc.currentActivityLabel = 'Menghadang Preman di Gerbang 🛡️';
+        }
+        animateHuman(state.securityNpc, dt);
+      }
+
+      if (securityChasing || premanAtGate) {
+        // Satpam mengikuti rute maling atau menghadang preman di depan gerbang.
       } else if (state.portalLevel === 1) {
         // Portal 1 Manual: ada mekanisme nyata satpam berjalan ke tuas, mengangkat & menahan palang, lalu menurunkan kembali
         if (state.securityHired && state.securityNpc?.mesh) {
@@ -2908,7 +2932,7 @@
         text: displayText,
         priority: Boolean(priority),
         naturalized: from === 'them',
-        time: fmtStamp(),
+        time: fmtChatStamp(gameMinutes),
         status: from === 'me' ? 'sent' : isVisible ? 'read' : 'delivered',
         ...(isVisible && from === 'them' ? { readAtGameMinutes: gameMinutes } : {})
       });
@@ -2968,9 +2992,9 @@
       return ch;
     }
 
-    function addPrivateMessage(npc, text, from = 'them', sourceEventId = null) {
+    function addPrivateMessage(npc, text, from = 'them', sourceEventId = null, options = {}) {
       const ch = ensurePrivateChat(npc);
-      addChatMessage(ch, from === 'me' ? 'Juragan' : npc.name, text, from, sourceEventId);
+      addChatMessage(ch, from === 'me' ? 'Juragan' : npc.name, text, from, sourceEventId, options);
     }
 
     function ensureRandomEventChat(id, name, category = 'tenants') {
@@ -3038,6 +3062,9 @@
           name: validText(premanSource.name, 60) || 'Preman Kampung',
           demandDay: validDay(premanSource.demandDay, 0),
           punishDay: validDay(premanSource.punishDay, 0),
+          demandAmount: Math.max(PREMAN_DEMAND_AMOUNT, Math.min(20_000_000, Math.round(Number(premanSource.demandAmount) || PREMAN_DEMAND_AMOUNT))),
+          tier: premanSource.tier === 'expert' ? 'expert' : 'standard',
+          crewCount: Math.max(1, Math.min(2, Math.floor(Number(premanSource.crewCount) || 1))),
           resumeSpeed: Number(premanSource.resumeSpeed) === 0 ? 10 : Math.min(10, Math.max(1, Number(premanSource.resumeSpeed) || 10)),
           lastOutcome: ['none', 'paid', 'refused'].includes(premanSource.lastOutcome) ? premanSource.lastOutcome : 'none'
         },
@@ -3631,6 +3658,197 @@
       });
     }
 
+    function isExpertThreatTier() {
+      return getPlayerLevel(state.progression?.xp || 0) >= 3 || state.securityLevel >= 3;
+    }
+
+    function getPremanDemandAmount(preman = state.randomEvents?.preman) {
+      const stored = Number(preman?.demandAmount);
+      if (Number.isFinite(stored) && stored >= PREMAN_DEMAND_AMOUNT) return Math.round(stored);
+      return isExpertThreatTier() ? 7_500_000 : PREMAN_DEMAND_AMOUNT;
+    }
+
+    function removePremanActors() {
+      state.npcs.filter((npc) => npc.isPreman).forEach(removeNpcCleanly);
+    }
+
+    function spawnPremanCrew({
+      eventId = `preman-${state.day}`,
+      name = 'Preman Kampung',
+      expert = isExpertThreatTier(),
+      mode = 'demand',
+      startAtGate = false
+    } = {}) {
+      removePremanActors();
+      const crewCount = expert ? 2 : 1;
+      const crew = [];
+      for (let i = 0; i < crewCount; i++) {
+        const isLeader = i === 0;
+        const npc = createRealisticHuman({
+          name: isLeader ? name : `Anggota ${name}`,
+          role: expert ? (isLeader ? 'Bos Preman (Expert)' : 'Anak Buah Preman') : 'Preman Kampung',
+          room: 'Gerbang Kos',
+          job: expert ? 'Ormas / Preman Senior' : 'Pemalak Kampung',
+          gender: 'M',
+          shirt: expert ? (isLeader ? '#450a0a' : '#1f2937') : '#7f1d1d',
+          skin: isLeader ? '#9a6544' : '#b87956',
+          cap: true,
+          capColor: expert ? 0x09090b : 0x450a0a,
+          activity: 'walk',
+          isTenant: false
+        });
+        npc.isPreman = true;
+        npc.isPremanLeader = isLeader;
+        npc.premanEventId = eventId;
+        npc.premanExpert = expert;
+        npc.premanMode = mode; // 'demand' | 'blocked' | 'retaliate'
+        npc.premanPhase = startAtGate ? (mode === 'demand' ? 'waiting' : mode === 'blocked' ? 'confronting' : 'retaliating') : 'arriving';
+        npc.premanWaitTimer = mode === 'blocked' ? 2.6 : mode === 'retaliate' ? 3.2 : 0;
+        npc.speed = expert ? 2.8 : 2.3;
+        const standX = GATE_CENTER_X + (crewCount === 1 ? 0 : (i === 0 ? -0.9 : 0.9));
+        const standZ = 11.4 + (i === 0 ? 0 : 0.35);
+        if (startAtGate) {
+          npc.mesh.position.set(standX, 0.08, standZ);
+          npc.mesh.rotation.y = Math.PI;
+          npc.walkQueue = [];
+          npc.activity = 'angry';
+        } else {
+          npc.mesh.position.set(SPAWN_SIDEWALK_WEST_X + i * -1.4, 0.08, 11.4 + (i === 0 ? 0 : 0.35));
+          npc.walkQueue = [
+            new THREE.Vector3(standX - 2.0, 0.08, standZ),
+            new THREE.Vector3(standX, 0.08, standZ)
+          ];
+        }
+        npc.currentActivityLabel = expert
+          ? (mode === 'retaliate' ? 'Mengintimidasi gerbang (Expert) ⚠️' : 'Meminta jatah keamanan (Expert) ⚠️')
+          : 'Menuju gerbang kos ⚠️';
+        scene.add(npc.mesh);
+        state.npcs.push(npc);
+        crew.push(npc);
+      }
+      return crew;
+    }
+
+    function sendPremanCrewLeaving(mode = 'calm') {
+      const crew = state.npcs.filter((npc) => npc.isPreman);
+      crew.forEach((npc, idx) => {
+        npc.premanPhase = 'leaving';
+        npc.activity = mode === 'angry' ? 'jog' : 'walk';
+        npc.speed = mode === 'angry' ? 3.1 : 2.4;
+        npc.walkQueue = [
+          new THREE.Vector3(GATE_CENTER_X - 4.0 - idx * 1.1, 0.08, 11.45 + idx * 0.25),
+          new THREE.Vector3(SPAWN_SIDEWALK_WEST_X, 0.08, 11.45 + idx * 0.25)
+        ];
+        npc.currentActivityLabel = mode === 'calm'
+          ? 'Meninggalkan gerbang kos'
+          : 'Mundur dari gerbang kos';
+      });
+    }
+
+    function updatePremanBehavior(npc, dt) {
+      if (!npc?.mesh) return;
+      if (npc.premanPhase === 'arriving') {
+        if (npc.walkQueue.length > 0) {
+          const tgt = npc.walkQueue[0];
+          const dist = Math.hypot(tgt.x - npc.mesh.position.x, tgt.z - npc.mesh.position.z);
+          if (dist < 0.22 || moveNpcTowardPoint(npc, tgt, dt, npc.speed)) {
+            npc.walkQueue.shift();
+          }
+          npc.activity = 'walk';
+          animateHuman(npc, dt);
+          return;
+        }
+        npc.mesh.rotation.y = Math.PI;
+        npc.activity = 'angry';
+        if (npc.premanMode === 'blocked') {
+          npc.premanPhase = 'confronting';
+          npc.premanWaitTimer = npc.premanExpert ? 3.0 : 2.4;
+          if (npc.isPremanLeader) {
+            state.reputation = Math.min(5.0, +(state.reputation + (npc.premanExpert ? 0.06 : 0.03)).toFixed(2));
+            addSecurityReportMessage(
+              state.securityNpc?.name || 'Pos Security',
+              `${npc.name}${npc.premanExpert ? ' (Geng Expert - 2 orang)' : ''} datang meminta uang keamanan di gerbang, tetapi berhasil dihalau Pos Security Level ${state.securityLevel}${state.securityHired ? ' dan petugas berjaga' : ''}.`,
+              `preman-blocked:${npc.premanEventId}`
+            );
+            showToast(`🛡️ Pos Security Lv ${state.securityLevel} berhasil menghadang ${npc.name}!`, 'success');
+            updateHUD();
+          }
+        } else if (npc.premanMode === 'retaliate') {
+          npc.premanPhase = 'retaliating';
+          npc.premanWaitTimer = 3.2;
+          if (npc.isPremanLeader) {
+            const repPenalty = npc.premanExpert ? (state.securityLevel >= 3 ? 0.8 : 1.2) : 1.0;
+            const satPenalty = npc.premanExpert ? (state.securityLevel >= 3 ? 12 : 20) : 15;
+            state.reputation = Math.max(0, Number((Number(state.reputation) - repPenalty).toFixed(2)));
+            state.rooms.forEach((room) => [room.tenant, room.coTenant].filter(Boolean).forEach((tenant) => {
+              tenant.satisfaction = Math.max(0, (Number(tenant.satisfaction) || 0) - satPenalty);
+              tenant.lastSatisfactionDay = state.day;
+            }));
+            addSecurityReportMessage(
+              state.securityNpc?.name || 'Pos Security',
+              `${npc.name}${npc.premanExpert ? ' bersama anggotanya' : ''} kembali mengintimidasi gerbang karena permintaan sebelumnya ditolak. Rating kos turun ${repPenalty.toFixed(1)} poin & kepuasan penghuni -${satPenalty}%.`,
+              `preman-retaliate:${npc.premanEventId}`
+            );
+            showToast(`${npc.name} mengintimidasi gerbang: rating -${repPenalty.toFixed(1)} & kepuasan turun.`, 'danger');
+            const preman = state.randomEvents?.preman;
+            if (preman) {
+              preman.status = 'idle';
+              preman.punishDay = 0;
+              preman.lastOutcome = 'refused';
+              preman.nextCheckDay = state.day + Math.floor(rand(npc.premanExpert ? 6 : 9, npc.premanExpert ? 12 : 16));
+            }
+            updateHUD();
+            updateRoomLabels();
+            renderPhoneIfOpen();
+            scheduleAutoSave();
+          }
+        } else {
+          npc.premanPhase = 'waiting';
+          npc.currentActivityLabel = npc.premanExpert
+            ? 'Menunggu keputusan Juragan (Expert) ⚠️'
+            : 'Menunggu keputusan Juragan di gerbang ⚠️';
+          if (npc.isPremanLeader) {
+            audio.warn();
+            showToast(`⚠️ ${npc.name}${npc.premanExpert ? ' (2 orang • Expert)' : ''} sudah tiba di gerbang!`, 'danger');
+            showPremanDemandModal();
+          }
+        }
+        animateHuman(npc, dt);
+        return;
+      }
+
+      if (npc.premanPhase === 'confronting' || npc.premanPhase === 'retaliating') {
+        npc.mesh.rotation.y = Math.PI;
+        npc.activity = 'angry';
+        npc.premanWaitTimer = (npc.premanWaitTimer || 0) - dt;
+        animateHuman(npc, dt);
+        if (npc.premanWaitTimer <= 0) {
+          sendPremanCrewLeaving('angry');
+        }
+        return;
+      }
+
+      if (npc.premanPhase === 'waiting') {
+        npc.mesh.rotation.y = Math.PI;
+        npc.activity = 'angry';
+        animateHuman(npc, dt);
+        return;
+      }
+
+      if (npc.premanPhase === 'leaving') {
+        if (npc.walkQueue.length > 0) {
+          const tgt = npc.walkQueue[0];
+          const dist = Math.hypot(tgt.x - npc.mesh.position.x, tgt.z - npc.mesh.position.z);
+          if (dist < 0.28 || moveNpcTowardPoint(npc, tgt, dt, npc.speed)) {
+            npc.walkQueue.shift();
+          }
+          animateHuman(npc, dt);
+          return;
+        }
+        removeNpcCleanly(npc);
+      }
+    }
+
     function showPremanDemandModal() {
       const preman = state.randomEvents?.preman;
       const modal = document.getElementById('preman-demand-modal');
@@ -3640,15 +3858,28 @@
         state.savedSpeedBeforePreman = state.timeSpeed;
         setSpeed(0);
       }
+      const isExpert = preman.tier === 'expert';
+      const demandAmount = getPremanDemandAmount(preman);
       const name = document.getElementById('preman-demand-name');
+      const tierEl = document.getElementById('preman-demand-tier');
+      const amountEl = document.getElementById('preman-demand-amount');
       const copy = document.getElementById('preman-demand-copy');
+      const warning = document.getElementById('preman-demand-warning');
       const payButton = document.getElementById('preman-pay-btn');
-      if (name) name.textContent = preman.name || 'Preman Kampung';
-      if (copy) copy.textContent = `Mereka meminta jatah preman Rp ${fmtRp(PREMAN_DEMAND_AMOUNT)} untuk kos ${state.kosName}. Pilih keputusan Juragan.`;
+      if (name) name.textContent = `${preman.name || 'Preman Kampung'}${isExpert ? ` • Expert (${preman.crewCount || 2} orang)` : ''}`;
+      if (tierEl) tierEl.textContent = isExpert ? 'Ancaman Expert • Diminta sekarang' : 'Diminta sekarang';
+      if (amountEl) amountEl.textContent = `Rp ${fmtRp(demandAmount)}`;
+      if (copy) copy.textContent = `${isExpert ? 'Geng preman senior (2 orang) telah tiba di gerbang' : 'Preman telah tiba di gerbang'} dan meminta uang keamanan Rp ${fmtRp(demandAmount)} untuk kos ${state.kosName}. Pilih keputusan Juragan.`;
+      if (warning) {
+        warning.textContent = isExpert
+          ? 'Mode Expert (Lv 3+): jika ditolak, mereka kembali dengan intimidasi lebih berat besok. Pos Security Lv 3+ membantu meredam dampak rating & kepuasan.'
+          : 'Jika ditolak, mereka akan kembali besok. Rating kos turun 1 poin dan kepuasan penghuni ikut turun.';
+      }
       if (payButton) {
-        const canPay = Number(state.money) >= PREMAN_DEMAND_AMOUNT;
+        const canPay = Number(state.money) >= demandAmount;
         payButton.disabled = !canPay;
-        payButton.title = canPay ? 'Bayar jatah Rp 5 juta' : 'Saldo KosBank belum cukup untuk membayar';
+        payButton.textContent = `Bayar Rp ${fmtRp(demandAmount)}`;
+        payButton.title = canPay ? `Bayar jatah Rp ${fmtRp(demandAmount)}` : 'Saldo KosBank belum cukup untuk membayar';
         payButton.className = `game-btn rounded-xl px-3 py-2.5 text-[11px] font-black ${canPay ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'cursor-not-allowed bg-slate-800 text-slate-500 opacity-70'}`;
       }
       modal.classList.remove('hidden');
@@ -3666,22 +3897,26 @@
     function resolvePremanDemand(pay) {
       const preman = state.randomEvents?.preman;
       if (preman?.status !== 'offered') return;
-      if (pay && Number(state.money) < PREMAN_DEMAND_AMOUNT) {
-        showToast('Saldo KosBank belum cukup untuk membayar Rp 5.000.000.', 'warn');
+      const demandAmount = getPremanDemandAmount(preman);
+      const isExpert = preman.tier === 'expert';
+      if (pay && Number(state.money) < demandAmount) {
+        showToast(`Saldo KosBank belum cukup untuk membayar Rp ${fmtRp(demandAmount)}.`, 'warn');
         return;
       }
       if (pay) {
-        recordTransaction(-PREMAN_DEMAND_AMOUNT, 'Jatah preman / ormas kampung', 'expense', 'opex');
+        recordTransaction(-demandAmount, `Jatah preman / ormas kampung${isExpert ? ' (Expert)' : ''}`, 'expense', 'opex');
         preman.status = 'idle';
         preman.lastOutcome = 'paid';
         preman.punishDay = 0;
-        preman.nextCheckDay = state.day + Math.floor(rand(9, 16));
-        showToast('Permintaan Rp 5 juta dibayar. Preman meninggalkan kos.', 'success');
+        preman.nextCheckDay = state.day + Math.floor(rand(isExpert ? 7 : 9, isExpert ? 13 : 16));
+        sendPremanCrewLeaving('calm');
+        showToast(`Permintaan Rp ${fmtRp(demandAmount)} dibayar. Preman meninggalkan gerbang kos.`, 'success');
       } else {
         preman.status = 'refused';
         preman.lastOutcome = 'refused';
         preman.punishDay = state.day + 1;
-        showToast('Permintaan ditolak. Mereka bilang akan kembali besok.', 'warn');
+        sendPremanCrewLeaving('angry');
+        showToast('Permintaan ditolak. Mereka mengancam akan kembali besok.', 'warn');
       }
       closePremanDemandModal();
       updateHUD();
@@ -3965,46 +4200,58 @@
       }
 
       const preman = events.preman;
+      const expertThreat = isExpertThreatTier();
       if (preman.status === 'refused' && day >= preman.punishDay) {
-        state.reputation = Math.max(0, Number((Number(state.reputation) - 1).toFixed(2)));
-        state.rooms.forEach((room) => [room.tenant, room.coTenant].filter(Boolean).forEach((tenant) => {
-          tenant.satisfaction = Math.max(0, (Number(tenant.satisfaction) || 0) - 15);
-          tenant.lastSatisfactionDay = day;
-        }));
-        addGroupMessage('Sistem', `${preman.name} kembali marah setelah permintaannya ditolak. Rating kos turun 1 poin dan kepuasan penghuni turun.`, 'system');
-        showToast('Preman kembali marah: rating kos -1 dan kepuasan penghuni turun.', 'danger');
-        preman.status = 'idle';
-        preman.punishDay = 0;
-        preman.lastOutcome = 'refused';
-        preman.nextCheckDay = day + Math.floor(rand(9, 16));
-        changed = true;
-        updateHUD();
-        updateRoomLabels();
-        renderPhoneIfOpen();
+        const hasRetaliationCrew = state.npcs.some((npc) => npc.isPreman && npc.premanMode === 'retaliate');
+        if (!hasRetaliationCrew) {
+          spawnPremanCrew({
+            eventId: preman.id || `preman-retaliate-${day}`,
+            name: preman.name || (expertThreat ? 'Geng Preman Senior' : 'Preman Kampung'),
+            expert: preman.tier === 'expert' || expertThreat,
+            mode: 'retaliate'
+          });
+          showToast(`⚠️ ${preman.name || 'Preman Kampung'} datang kembali ke gerbang kos!`, 'danger');
+          changed = true;
+        }
       } else if (preman.status === 'idle' && day >= preman.nextCheckDay) {
-        preman.nextCheckDay = day + Math.floor(rand(5, 10));
-        if (Math.random() < 0.24) {
+        preman.nextCheckDay = day + Math.floor(rand(expertThreat ? 4 : 5, expertThreat ? 8 : 10));
+        const premanChance = expertThreat ? 0.34 : 0.24;
+        if (Math.random() < premanChance) {
+          const eventId = `preman-${day}-${Math.floor(Math.random() * 1_000_000)}`;
+          const premanName = expertThreat
+            ? pick(['Bos Preman Senior', 'Ormas Penguasa Wilayah', 'Geng Keamanan Malam'])
+            : pick(['Preman Kampung', 'Ormas Setempat', 'Perwakilan Keamanan']);
           if (Math.random() < getPremanBlockChance()) {
-            state.reputation = Math.min(5.0, +(state.reputation + 0.03).toFixed(2));
-            addSecurityReportMessage(
-              state.securityNpc?.name || 'Pos Security',
-              `Preman / ormas sempat datang meminta uang keamanan, tetapi mundur melihat Pos Security Level ${state.securityLevel}${state.securityHired ? ' dan petugas berjaga' : ''}.`,
-              `preman-blocked:${day}`
-            );
-            showToast(`🛡️ Pos Security Lv ${state.securityLevel} berhasil menangkal preman!`, 'success');
+            spawnPremanCrew({ eventId, name: premanName, expert: expertThreat, mode: 'blocked' });
+            showToast(`🚨 ${premanName} menuju gerbang — Pos Security bersiaga menghadang!`, 'warn');
           } else {
             preman.status = 'offered';
-            preman.id = `preman-${day}-${Math.floor(Math.random() * 1_000_000)}`;
-            preman.name = pick(['Preman Kampung', 'Ormas Setempat', 'Perwakilan Keamanan']);
+            preman.id = eventId;
+            preman.name = premanName;
+            preman.tier = expertThreat ? 'expert' : 'standard';
+            preman.crewCount = expertThreat ? 2 : 1;
+            preman.demandAmount = expertThreat ? 7_500_000 : PREMAN_DEMAND_AMOUNT;
             preman.demandDay = day;
             preman.punishDay = 0;
             preman.resumeSpeed = state.timeSpeed > 0 ? state.timeSpeed : 10;
-            showPremanDemandModal();
+            spawnPremanCrew({ eventId, name: premanName, expert: expertThreat, mode: 'demand' });
+            showToast(`🚨 ${premanName}${expertThreat ? ' (2 orang • Expert)' : ''} sedang berjalan menuju gerbang kos!`, 'danger');
           }
         }
         changed = true;
       } else if (preman.status === 'offered') {
-        showPremanDemandModal();
+        const hasDemandCrew = state.npcs.some((npc) => npc.isPreman && npc.premanMode === 'demand');
+        if (!hasDemandCrew) {
+          spawnPremanCrew({
+            eventId: preman.id || `preman-${day}`,
+            name: preman.name || 'Preman Kampung',
+            expert: preman.tier === 'expert',
+            mode: 'demand',
+            startAtGate: true
+          });
+        }
+        const leaderArrived = state.npcs.some((npc) => npc.isPreman && npc.isPremanLeader && npc.premanPhase === 'waiting');
+        if (leaderArrived) showPremanDemandModal();
       }
       syncWeddingTent();
       if (changed) scheduleAutoSave();
@@ -4844,24 +5091,26 @@
         return;
       }
 
+      const expertThief = isExpertThreatTier();
       // Spawn maling motor menyelinap dari gerbang menuju motor target
       const thief = createRealisticHuman({
-        name: 'Orang Mencurigakan',
-        role: 'Maling Motor',
+        name: expertThief ? 'Spesialis Curanmor' : 'Orang Mencurigakan',
+        role: expertThief ? 'Maling Motor (Expert)' : 'Maling Motor',
         room: 'Area Parkir',
-        job: 'Pelaku Curanmor',
+        job: expertThief ? 'Pelaku Curanmor Senior' : 'Pelaku Curanmor',
         gender: 'M',
-        shirt: '#111827',
+        shirt: expertThief ? '#09090b' : '#111827',
         skin: '#c89068',
         cap: true,
         capColor: 0x09090b,
         isThief: true,
         activity: 'walk'
       });
-      thief.currentActivityLabel = 'Mengendap di Parkiran ⚠️';
+      thief.expertThreat = expertThief;
+      thief.currentActivityLabel = expertThief ? 'Menyelinap cepat di Parkiran (Expert) ⚠️' : 'Mengendap di Parkiran ⚠️';
       thief.targetRoom = rm;
       thief.stolenPhase = 'approach';
-      thief.speed = 3.2;
+      thief.speed = expertThief ? 3.8 : 3.2;
       thief.mesh.position.set(GATE_CENTER_X, 0.08, 12.6);
       const motoPos = rm.parkedMoto.position;
       thief.walkQueue = [

@@ -196,7 +196,7 @@
       const clockStr = fmtDayClock(state.gameMinutes);
       if (cEl) cEl.textContent = clockStr;
       const phClock = document.getElementById('ph-status-time');
-      if (phClock) phClock.textContent = `H${state.day} • ${clockStr}`;
+      if (phClock) phClock.textContent = `${fmtShortDate(state.month, state.dayOfMonth)} • ${clockStr}`;
       const bar = document.getElementById('hud-sec-bar');
       if (bar) bar.style.width = `${(getDayMinutes(state.gameMinutes) / MINUTES_PER_DAY) * 100}%`;
 
@@ -279,20 +279,22 @@
         });
       }
       if (state.randomEvents?.preman?.status === 'offered') {
+        const premanAmount = typeof getPremanDemandAmount === 'function' ? getPremanDemandAmount(state.randomEvents.preman) : PREMAN_DEMAND_AMOUNT;
+        const premanTierLabel = state.randomEvents.preman.tier === 'expert' ? ' (Expert • 2 orang)' : '';
         alerts.push({
           key: `preman:${state.randomEvents.preman.id}`,
-          text: `⚠️ Preman meminta jatah Rp ${fmtRp(PREMAN_DEMAND_AMOUNT)} di gerbang — ambil keputusan segera!`,
+          text: `⚠️ ${state.randomEvents.preman.name || 'Preman'}${premanTierLabel} meminta jatah Rp ${fmtRp(premanAmount)} di gerbang — ambil keputusan segera!`,
           action: () => showPremanDemandModal()
         });
       }
-      const lateRoom = state.rooms.find((r) => r.tenant?.rentDecisionPending);
-      if (lateRoom) {
+      const lateRooms = state.rooms.filter((r) => r.tenant?.rentDecisionPending);
+      lateRooms.forEach((lateRoom) => {
         alerts.push({
           key: `late:${lateRoom.label}`,
-          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) menunggak Rp ${fmtRp(lateRoom.tenant.rentArrears)} — pertahankan atau usir!`,
-          action: () => showNextLateRentDecision(true)
+          text: `⏰ Penyewa ${lateRoom.tenant.name} (${lateRoom.label}) menunggak Rp ${fmtRp(lateRoom.tenant.rentArrears)} — putuskan di Wassap!`,
+          action: () => openLateRentChat(lateRoom.label)
         });
-      }
+      });
       const seizedRooms = state.rooms.filter((r) => r.bankSeized);
       if (seizedRooms.length) {
         alerts.push({
@@ -1377,7 +1379,8 @@
                   const last = messages[messages.length - 1];
                   const previewPrefix = !last || last.from === 'system' ? '' : last.from === 'me' ? 'Anda: ' : chat.isGroup && last.sender ? `${last.sender}: ` : '';
                   const preview = last ? `${previewPrefix}${last.text}` : 'Belum ada pesan';
-                  const stamp = last?.time?.split(' ').pop() || '';
+                  const formattedLastTime = formatChatMessageTime(last);
+                  const stamp = formattedLastTime.replace(/^[A-Za-z]{3},\s*/, '');
                   const searchText = `${chat.name} ${preview}`.toLocaleLowerCase();
                   const meta = getChatActionPriority(chat);
                   const priorityBadge = meta.needsAction
@@ -1562,14 +1565,14 @@
                         <a href="https://saweria.co/Cookiiieeesss" target="_blank" rel="noopener noreferrer" class="game-btn flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300">☕ Support Dev</a>
                         <button data-dev-support-later="${escapeHtml(ch.id)}" ${ch.supportLaterSent ? 'disabled' : ''} class="game-btn rounded-lg border border-emerald-300/50 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-default disabled:opacity-60">${ch.supportLaterSent ? 'Aku Supportnya nanti ya ✓' : 'Aku Supportnya nanti ya'}</button>
                       </div>` : ''}
-                    <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(message.time)}${message.from === 'me' ? `<span class="${message.status === 'read' ? 'text-[#53bdeb]' : 'text-[#667781]'}">${message.status === 'read' || message.status === 'delivered' ? '✓✓' : '✓'}</span>` : ''}</div>
+                    <div class="mt-1 flex justify-end gap-1 text-[9px] text-[#667781]">${escapeHtml(formatChatMessageTime(message))}${message.from === 'me' ? `<span class="${message.status === 'read' ? 'text-[#53bdeb]' : 'text-[#667781]'}">${message.status === 'read' || message.status === 'delivered' ? '✓✓' : '✓'}</span>` : ''}</div>
                   </div>`).join('')}
             </div>
             ${arrearsRoom ? `<div class="shrink-0 border-t border-rose-200 bg-rose-50 px-2 py-2">
-              <div class="mb-1.5 text-[10px] font-bold text-rose-950">Tunggakan sewa kamar ${escapeHtml(arrearsRoom.label)}: Rp ${fmtRp(arrearsRoom.tenant?.rentArrears || 0)}</div>
+              <div class="mb-1.5 text-[10px] font-bold text-rose-950">⚠ Prioritas — Tunggakan sewa kamar ${escapeHtml(arrearsRoom.label)}: Rp ${fmtRp(arrearsRoom.tenant?.rentArrears || 0)}</div>
               <div class="grid grid-cols-2 gap-1.5">
                 <button data-arrears-keep="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-emerald-500">Pertahankan</button>
-                <button data-arrears-evict="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Usir</button>
+                <button data-arrears-evict="${escapeHtml(arrearsRoom.label)}" class="game-btn rounded-lg bg-rose-600 px-2 py-2 text-[10px] font-extrabold text-white hover:bg-rose-500">Usir Penyewa</button>
               </div>
             </div>` : ''}
             ${motorTheftRoom ? `<div class="shrink-0 border-t border-amber-200 bg-amber-50 px-2 py-2">

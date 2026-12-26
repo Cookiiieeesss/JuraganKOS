@@ -278,6 +278,7 @@
     function isNonTenantNpc(npc) {
       if (!npc) return false;
       if (npc.isTenant || npc.isStaff || npc.isThief) return false;
+      if (npc.isPreman) return false;
       if (npc.isTrashCrew) return false;
       if (npc.isConstructionWorker) return false;
       if (npc.isGuest || npc.role === 'Tamu / Pasangan') return false;
@@ -582,6 +583,18 @@
       return String(Math.floor(mTotal / 60)).padStart(2, '0') + ':' + String(mTotal % 60).padStart(2, '0');
     };
     const fmtStamp = (mins = state.gameMinutes) => `H${getGameDay(mins)} ${fmtDayClock(mins)}`;
+    const fmtChatStamp = (mins = state.gameMinutes) => `${fmtDateFromGameDay(getGameDay(mins))} ${fmtDayClock(mins)}`;
+    const formatChatMessageTime = (message) => {
+      if (!message) return '';
+      const rawMins = message.gameMinutes ?? message.timestamp;
+      if (rawMins !== null && rawMins !== undefined && Number.isFinite(Number(rawMins))) {
+        return fmtChatStamp(Number(rawMins));
+      }
+      const rawTime = String(message.time || '').trim();
+      const legacyMatch = rawTime.match(/^H(\d+)\s+(\d{1,2}:\d{2})$/);
+      if (legacyMatch) return `${fmtDateFromGameDay(Number(legacyMatch[1]))} ${legacyMatch[2]}`;
+      return rawTime;
+    };
 
     const normalizeKosName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 28);
     const getPendingKosName = () => {

@@ -234,7 +234,7 @@ test('ranking score excludes the original 25 million cash and uses the persisted
   assert.ok(source.includes('Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt'));
 });
 
-test('warned tenants always reply, kavling houses light up brightly at night, and arrears trigger keep/evict decisions', async () => {
+test('warned tenants always reply, kavling houses light up brightly at night, and arrears trigger priority Wassap actions', async () => {
   const { combined: source } = await loadGameSource();
   assert.ok(source.includes("if (from === 'system' || chat?.id === 'system-notifications') return false;"));
   assert.ok(source.includes('penyewa sudah membalas lewat Wassap.'));
@@ -243,9 +243,25 @@ test('warned tenants always reply, kavling houses light up brightly at night, an
   assert.ok(source.includes('function attachHousePorchNightLight('));
   assert.ok(source.includes('kampungHouseLights'));
   assert.ok(source.includes('tenant.rentDecisionPending = true;'));
+  assert.ok(source.includes('function ensureLateRentWhatsAppAlerts('));
+  assert.ok(source.includes('function openLateRentChat('));
   assert.ok(source.includes('data-arrears-keep='));
   assert.ok(source.includes('data-arrears-evict='));
-  assert.ok(source.includes('action: () => showNextLateRentDecision(true)'));
+  assert.ok(source.includes('action: () => openLateRentChat(lateRoom.label)'));
+});
+
+test('preman spawns 3D NPCs and scales to expert tier at level 3 with security interception', async () => {
+  const { combined: source } = await loadGameSource();
+  assert.ok(source.includes('function isExpertThreatTier('));
+  assert.ok(source.includes('function getPremanDemandAmount('));
+  assert.ok(source.includes('function spawnPremanCrew('));
+  assert.ok(source.includes('function updatePremanBehavior('));
+  assert.ok(source.includes('updatePremanBehavior(n, realDt);'));
+  assert.ok(source.includes('if (npc.isPreman) return false;'));
+  assert.ok(source.includes('const expertThreat = isExpertThreatTier();'));
+  assert.ok(source.includes("expert: expertThreat, mode: 'blocked'"));
+  assert.ok(source.includes('Menghadang Preman di Gerbang'));
+  assert.ok(source.includes("id=\"preman-demand-amount\""));
 });
 
 test('saved UI uses a plain saved status, and new applicants unread count clears when opened', async () => {

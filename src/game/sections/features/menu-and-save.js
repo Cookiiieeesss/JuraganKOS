@@ -1481,7 +1481,7 @@
             habit: HABIT_TRAITS.find((h) => h.id === a.habitId) || HABIT_TRAITS[0],
             budget: a.budget, motoColor: a.motoColor || 0xdc2626,
             avatar: generateAvatarDataURL({ gender: a.gender, shirt: a.shirt, skin: a.skin, hijab: a.hijab }),
-            time: a.time || fmtStamp()
+            time: a.time || fmtChatStamp()
           }));
           state.applicantsUnread = Math.min(
             state.applicants.length,
@@ -1548,6 +1548,7 @@
         }
         cacheNpcEnvironmentCollisionBoxes();
         resumeDeveloperSupportReply();
+        ensureLateRentWhatsAppAlerts();
         applySettings(false);
         setSpeed(10);
         updateLighting(state.lightingTime, 0);
@@ -1837,7 +1838,18 @@
       updateBadge();
       maybeShowDailyCheckIn();
       maybeApplyInitialGameView();
-      if (state.randomEvents?.preman?.status === 'offered') showPremanDemandModal();
+      if (state.randomEvents?.preman?.status === 'offered') {
+        if (!state.npcs.some((npc) => npc.isPreman && npc.premanMode === 'demand')) {
+          spawnPremanCrew({
+            eventId: state.randomEvents.preman.id || `preman-${state.day}`,
+            name: state.randomEvents.preman.name || 'Preman Kampung',
+            expert: state.randomEvents.preman.tier === 'expert',
+            mode: 'demand',
+            startAtGate: true
+          });
+        }
+        showPremanDemandModal();
+      }
       if (pausedAt && state.pendingMonthlyAdKey) openPnlModal(true);
     }
 
@@ -1922,7 +1934,10 @@
         showToast(`✅ Progres ${state.account?.name || 'akun'} berhasil dilanjutkan!`, 'success');
         if (state.cachedSaveNeedsSync || state.account?.provider === 'google' || state.gameMinutes !== savedGameMinutes) saveGameNow(false);
         if (state.pendingMonthlyAdKey) openPnlModal(true);
-        else showNextLateRentDecision(true);
+        else if (getPendingLateRentRooms().length > 0) {
+          ensureLateRentWhatsAppAlerts();
+          showToast(`⏰ ${getPendingLateRentRooms().length} penyewa menunggak menunggu keputusan di Wassap (Prioritas).`, 'warn');
+        }
       }
     }
 
@@ -1938,7 +1953,7 @@
       const chat = state.chats.find((item) => item.id === 'developer-support');
       if (!chat || chat.developerMessageRead) return;
       const message = chat.messages.find((item) => item.kind === 'developerSupport');
-      if (message) message.time = fmtStamp();
+      if (message) message.time = fmtChatStamp();
       state.phoneApp = 'wassap';
       state.whatsappView = 'chat';
       state.activeChatId = chat.id;

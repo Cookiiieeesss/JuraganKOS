@@ -25,7 +25,7 @@
       randomEvents: {
         wedding: { status: 'idle', nextCheckDay: getNextLandRentalOfferDay(1), scheduleVersion: 2, id: '', renterName: '', offerDay: 0, expiresDay: 0, startDay: 0, endDay: 0, startGameMinutes: 0, endGameMinutes: 0 },
         romance: { status: 'idle', nextCheckDay: 6, id: '', tenantAId: '', tenantBId: '', stage: 0, supportCount: 0, nextMessageDay: 0, chatId: '' },
-        preman: { status: 'idle', nextCheckDay: 9, id: '', name: 'Preman Kampung', demandDay: 0, punishDay: 0, resumeSpeed: 10, lastOutcome: 'none' },
+        preman: { status: 'idle', nextCheckDay: 9, id: '', name: 'Preman Kampung', demandDay: 0, punishDay: 0, demandAmount: PREMAN_DEMAND_AMOUNT, tier: 'standard', crewCount: 1, resumeSpeed: 10, lastOutcome: 'none' },
         trashPickup: { status: 'idle', targetBlockIds: [], scheduledGameMinutes: 0, requestedDay: 0, emptiedBlockIds: [], crewPhase: 'to-bin', crewTimer: 0 },
         usedRomanceTenantIds: []
       },
@@ -142,14 +142,14 @@
         {
           id: 'trash-collector', contactId: 'trash-collector', category: 'operations',
           name: 'Pak Darto · Tukang Sampah', isGroup: false, unread: 0, avatar: '',
-          messages: [{ from: 'them', sender: 'Pak Darto · Tukang Sampah', text: 'Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya Rp 500.000,- per TC, diakumulasi sesuai jumlah TC penuh). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.', time: 'H1 07:00' }]
+          messages: [{ from: 'them', sender: 'Pak Darto · Tukang Sampah', text: 'Halo Pak Juragan! Kalau Trash Center di blok kos sudah penuh, klik tombol Ambil Sampah di chat ini ya (biaya Rp 500.000,- per TC, diakumulasi sesuai jumlah TC penuh). Nanti tim saya jadwalkan dan angkut sesuai blok yang penuh.', time: 'Sen, 01 Jan 26 07:00' }]
         },
         {
           id: 'developer-support', name: 'Developer Juragan Kos', isGroup: false, unread: 1, avatar: '', priority: true,
           developerMessageRead: false,
           supportLaterSent: false,
           messages: [{
-            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'H1 07:00',
+            from: 'them', sender: 'Developer', kind: 'developerSupport', priority: true, time: 'Sen, 01 Jan 26 07:00',
             text: 'Halo kak 👋!\n\nMakasih ya sudah bermain Juragan Kos. Semoga game ini bisa menemani kakak saat sedang bosan dan membuat waktu luang kakak terasa lebih seru.\n\nKalau kakak berkenan, bantu support aku lewat Saweria ya. Dukungan kakak bikin aku makin semangat mengembangkan game ini supaya makin seru dan lebih bagus lagi. Makasih banyak! 💛'
           }]
         }

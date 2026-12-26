@@ -8,15 +8,35 @@ export function getConversationCategory(chat = {}) {
   return 'tenants';
 }
 
+const SHORT_MONTH_MAP = {
+  jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, jun: 6,
+  jul: 7, agu: 8, sep: 9, okt: 10, nov: 11, des: 12
+};
+
 export function parseGameTimestamp(value) {
   if (Number.isFinite(Number(value))) return Number(value);
-  const match = String(value || '').match(/^H(\d+)\s+(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const day = Math.max(1, Number(match[1]));
-  const hour = Number(match[2]);
-  const minute = Number(match[3]);
-  if (hour > 23 || minute > 59) return null;
-  return (day - 1) * 1440 + hour * 60 + minute;
+  const text = String(value || '').trim();
+  const legacyMatch = text.match(/^H(\d+)\s+(\d{1,2}):(\d{2})$/);
+  if (legacyMatch) {
+    const day = Math.max(1, Number(legacyMatch[1]));
+    const hour = Number(legacyMatch[2]);
+    const minute = Number(legacyMatch[3]);
+    if (hour > 23 || minute > 59) return null;
+    return (day - 1) * 1440 + hour * 60 + minute;
+  }
+  const dateMatch = text.match(/^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{2})(?:\s+(\d{1,2}):(\d{2}))?$/);
+  if (dateMatch) {
+    const dayOfMonth = Math.max(1, Number(dateMatch[1]));
+    const monthInYear = SHORT_MONTH_MAP[dateMatch[2].toLowerCase()];
+    const yearShort = Number(dateMatch[3]);
+    const hour = dateMatch[4] !== undefined ? Number(dateMatch[4]) : 0;
+    const minute = dateMatch[5] !== undefined ? Number(dateMatch[5]) : 0;
+    if (!monthInYear || hour > 23 || minute > 59 || yearShort < 26) return null;
+    const totalMonths = (yearShort - 26) * 12 + (monthInYear - 1);
+    const day = totalMonths * 30 + dayOfMonth;
+    return (day - 1) * 1440 + hour * 60 + minute;
+  }
+  return null;
 }
 
 function legacyMessageId(chatId, message, index) {

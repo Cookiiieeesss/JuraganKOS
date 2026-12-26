@@ -605,7 +605,10 @@
 
       const sirenMat = securityPostUpgradeGroup.userData.sirenMat;
       const sirenLight = securityPostUpgradeGroup.userData.sirenLight;
-      const alert = Boolean(state.activeThief);
+      const alert = Boolean(
+        state.activeThief
+        || state.npcs?.some((n) => n.isPreman && ['waiting', 'confronting', 'retaliating'].includes(n.premanPhase))
+      );
       if (sirenMat) {
         if (alert) {
           const flash = Math.sin(tSec * 18) > 0;

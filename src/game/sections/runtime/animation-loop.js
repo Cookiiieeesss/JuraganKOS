@@ -146,6 +146,8 @@
               updateFoodDeliveryCourier(n, realDt);
             } else if (n.isThief) {
               updateThiefBehavior(n, realDt);
+            } else if (n.isPreman) {
+              updatePremanBehavior(n, realDt);
             } else if (n.isPakSlamet) {
               updatePakSlamet(n, realDt);
             } else if (n.evicting || n.leaving) {

@@ -37,11 +37,14 @@
           tenant.rentDecisionPending = true;
           tenant.lastArrearsDay = newDay;
           newArrearsRooms.push(room);
+          const arrearsChat = ensurePrivateChat(tenant);
+          arrearsChat.priority = true;
           addPrivateMessage(
             tenant,
-            `Maaf Pak/Bu Juragan, saya sedang ada kendala keuangan sehingga menunggak sewa sekitar Rp ${fmtRp(tenant.rentArrears)}. Saya mohon dipertahankan sampai tagihan berikutnya ya 🙏`,
+            `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(newDay)}), saya sedang ada kendala keuangan sehingga menunggak sewa sekitar Rp ${fmtRp(tenant.rentArrears)}. Saya mohon dipertahankan sampai tagihan berikutnya ya 🙏`,
             'them',
-            `arrears:${newDay}:${room.label}`
+            `arrears:${newDay}:${room.label}`,
+            { priority: true }
           );
           return;
         }
@@ -62,36 +65,64 @@
       });
       if (newArrearsRooms.length > 0) {
         showToast(
-          `⏰ ${newArrearsRooms.length} penyewa menunggak (${newArrearsRooms.map((r) => `${r.tenant.name} ${r.label}`).join(', ')}). Putuskan: pertahankan atau usir.`,
+          `⏰ ${newArrearsRooms.length} penyewa menunggak (${newArrearsRooms.map((r) => `${r.tenant.name} ${r.label}`).join(', ')}). Tindak lanjuti lewat Wassap (Prioritas)!`,
           'warn'
         );
       }
-      if (dailyTotal > 0) showToast(`Tagihan sewa harian Hari ${newDay}: Rp ${fmtRp(dailyTotal)}.`, 'success');
+      if (dailyTotal > 0) showToast(`Tagihan sewa harian (${fmtDateFromGameDay(newDay)}): Rp ${fmtRp(dailyTotal)}.`, 'success');
       scheduleAutoSave();
       updateHUD();
       updateRoomLabels();
-      if (newArrearsRooms.length > 0 && !state.lateRentDecisionModalOpen && !state.pnlModalOpen && !state.workModalOpen && !state.menuOpen) {
-        showNextLateRentDecision(true);
-      }
+      renderPhoneIfOpen();
+    }
+
+    function ensureLateRentWhatsAppAlerts() {
+      const pending = getPendingLateRentRooms();
+      if (!pending.length) return 0;
+      pending.forEach((room) => {
+        const tenant = room.tenant;
+        if (!tenant) return;
+        const arrearsChat = ensurePrivateChat(tenant);
+        arrearsChat.priority = true;
+        addPrivateMessage(
+          tenant,
+          `Maaf Pak/Bu Juragan (${fmtDateFromGameDay(state.day)}), saya masih menunggak sewa Rp ${fmtRp(tenant.rentArrears)}. Mohon keputusan Bapak/Ibu lewat Wassap ya 🙏`,
+          'them',
+          `arrears-pending:${room.label}:${tenant.id}:${Math.floor(Number(tenant.lastArrearsDay) || state.day)}`,
+          { priority: true }
+        );
+      });
+      return pending.length;
+    }
+
+    function openLateRentChat(roomLabel = null) {
+      const room = roomLabel
+        ? state.rooms.find((item) => item.label === roomLabel && item.tenant?.rentDecisionPending)
+        : getPendingLateRentRooms()[0];
+      if (!room?.tenant) return false;
+      ensureLateRentWhatsAppAlerts();
+      state.phoneApp = 'wassap';
+      state.activeChatId = room.tenant.id;
+      state.whatsappView = 'chat';
+      togglePhone(true);
+      return true;
     }
 
     function getPendingLateRentRooms() {
       return state.rooms.filter((room) => room.tenant?.rentDecisionPending);
     }
 
-    function showNextLateRentDecision(autoPause = true) {
+    function showNextLateRentDecision(autoPause = false) {
       const pending = getPendingLateRentRooms();
       if (pending.length === 0) {
         closeLateRentDecisionModal();
         return;
       }
-      if (autoPause && !state.lateRentDecisionModalOpen && state.timeSpeed > 0) {
-        state.savedSpeedBeforeLateRent = state.timeSpeed;
-        setSpeed(0);
+      ensureLateRentWhatsAppAlerts();
+      openLateRentChat(pending[0].label);
+      if (autoPause) {
+        showToast(`⏰ ${pending.length} penyewa menunggak menunggu keputusan di Wassap (Prioritas).`, 'warn');
       }
-      state.lateRentDecisionModalOpen = true;
-      renderLateRentDecisionModal();
-      document.getElementById('late-rent-decision-modal')?.classList.remove('hidden');
     }
 
     function closeLateRentDecisionModal() {
@@ -120,12 +151,14 @@
         ? state.rooms.find((item) => item.label === targetRoomLabel && item.tenant?.rentDecisionPending)
         : getPendingLateRentRooms()[0];
       if (!room || !room.tenant) {
-        showNextLateRentDecision(false);
+        closeLateRentDecisionModal();
         return;
       }
       const tenant = room.tenant;
       const arrears = Math.max(0, Number(tenant.rentArrears) || 0);
       tenant.rentDecisionPending = false;
+      const arrearsChat = state.chats.find((item) => item.id === tenant.id);
+      if (arrearsChat && !room.motorTheftPending) arrearsChat.priority = false;
       if (keepTenant) {
         addPrivateMessage(tenant, `Baik, saya pertahankan dulu. Tunggakan Rp ${fmtRp(arrears)} digabung ke tagihan berikutnya ya.`, 'me');
         addPrivateMessage(tenant, 'Terima kasih banyak Pak/Bu Juragan atas pengertiannya 🙏 Saya akan segera lunasi pada tagihan berikutnya.', 'them');

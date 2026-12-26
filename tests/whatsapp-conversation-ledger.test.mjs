@@ -7,6 +7,7 @@ import {
   markAllConversationsRead,
   markConversationRead,
   normalizeConversationHistory,
+  parseGameTimestamp,
   sortConversationsByLatest
 } from '../src/features/chat/conversation-ledger.mjs';
 
@@ -212,4 +213,20 @@ test('Wassap menyorot chat prioritas butuh tindakan dengan tab filter dan tombol
   assert.equal(hud.includes('data-wa-mark-read='), true);
   assert.equal(hud.includes('markAllConversationsRead(state.chats, state.gameMinutes)'), true);
   assert.equal(hud.includes('Butuh tindakan:'), true);
+});
+
+test('timestamp chat Wassap memakai format tanggal kalender game tanpa HXXX', async () => {
+  assert.equal(parseGameTimestamp('Sen, 01 Jan 26 07:00'), 420);
+  assert.equal(parseGameTimestamp('Rab, 01 Feb 26 09:15'), 30 * 1440 + 9 * 60 + 15);
+  assert.equal(parseGameTimestamp('H2 09:15'), 1995);
+  const [core, hud, people] = await Promise.all([
+    readFile(new URL('../src/game/sections/core/01-errors-and-layout.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/game/sections/ui/hud-and-phone.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/game/sections/actors/people-and-traffic.js', import.meta.url), 'utf8')
+  ]);
+  assert.equal(core.includes('const fmtChatStamp = (mins = state.gameMinutes) =>'), true);
+  assert.equal(core.includes('const formatChatMessageTime = (message) =>'), true);
+  assert.equal(hud.includes('escapeHtml(formatChatMessageTime(message))'), true);
+  assert.equal(hud.includes('fmtShortDate(state.month, state.dayOfMonth)} • ${clockStr}'), true);
+  assert.equal(people.includes('time: fmtChatStamp(gameMinutes)'), true);
 });

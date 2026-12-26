@@ -288,7 +288,7 @@ test('developer support links are present in Settings and the in-game WhatsApp m
   assert.match(source, /previousDayMinutes < 12 \* 60 && currentDayMinutes >= 12 \* 60[\s\S]{0,80}openPriorityDeveloperMessage\(\)/);
   assert.equal((source.match(/openPriorityDeveloperMessage\(\);/g) || []).length, 1);
   assert.match(source, /function openPriorityDeveloperMessage\(\)[\s\S]{0,500}togglePhone\(true\)/);
-  assert.match(source, /if \(message\) message\.time = fmtStamp\(\)/);
+  assert.match(source, /if \(message\) message\.time = fmtChatStamp\(\)/);
   assert.match(source, /markConversationRead\(ch, state\.gameMinutes\)/);
   assert.match(ledgerSource, /chat\.developerMessageRead = true/);
   assert.match(source, /Kalau kakak berkenan, bantu support aku lewat Saweria/);
