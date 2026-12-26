@@ -172,6 +172,18 @@ test('returning from mobile screen-off or background resumes NPC movement and gu
   assert.match(source, /const rawDeltaSec = \(frameNow - lastTime\) \/ 1000;/);
 });
 
+test('phone size stays fixed when COLLECT HUD appears and layers above COLLECT on web mobile', async () => {
+  const { combined: source, html } = await loadGameSource();
+  const styles = await readFile(new URL('../src/styles/game.css', import.meta.url), 'utf8');
+  assert.match(html, /id="phone-shell"[^>]*\bz-\[38\]/);
+  assert.match(html, /id="hud-top"[^>]*\bz-20\b/);
+  assert.match(html, /id="room-labels-layer"[^>]*\bz-10\b/);
+  assert.match(styles, /@media \(max-width: 640px\)[\s\S]{0,220}#phone-shell\s*\{[\s\S]{0,220}z-index:\s*38;/);
+  assert.ok(source.includes('const isMobileViewport = window.innerWidth <= 640;'));
+  assert.ok(source.includes('Math.min(560, Math.round(viewportHeight * 0.74), viewportHeight - botSafe - 12)'));
+  assert.doesNotMatch(source, /const shellHeight = Math\.min\(560, availH\);/);
+});
+
 test('save API preserves a valid offline anchor while updating the server save timestamp', async () => {
   const saveApi = await readFile(new URL('../api/save.js', import.meta.url), 'utf8');
   assert.ok(saveApi.includes("const offlineSinceMs = Date.parse(save.offlineSince || '')"));

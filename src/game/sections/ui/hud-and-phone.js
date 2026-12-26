@@ -60,9 +60,20 @@
       const availH = Math.max(120, viewportHeight - topSafe - botSafe - 12);
       const ph = phoneShell;
       if (ph) {
-        const shellHeight = Math.min(560, availH);
-        const maxWidth = Math.max(160, Math.min(window.innerWidth - 16, window.innerWidth < 640 ? 310 : 356));
-        const shellWidth = Math.min(maxWidth, Math.max(240, shellHeight * 0.64));
+        const isMobileViewport = window.innerWidth <= 640;
+        // Kunci ukuran HP agar tidak mengecil saat HUD COLLECT / ticker / konstruksi muncul;
+        // di web mobile, HUD COLLECT dan ticker berada di belakang HP (z-index lebih rendah).
+        const desktopBaseTop = topEl && !topEl.classList.contains('hidden')
+          ? Math.ceil(topEl.getBoundingClientRect().bottom + 12)
+          : 76;
+        const phoneHeightLimit = isMobileViewport
+          ? Math.min(560, Math.round(viewportHeight * 0.74), viewportHeight - botSafe - 12)
+          : Math.min(560, viewportHeight - desktopBaseTop - botSafe - 12);
+        const shellHeight = Math.max(240, phoneHeightLimit);
+        const maxWidth = Math.max(160, Math.min(window.innerWidth - 16, isMobileViewport ? 310 : 356));
+        const shellWidth = isMobileViewport
+          ? maxWidth
+          : Math.min(maxWidth, Math.max(240, shellHeight * 0.64));
         ph.style.width = `${shellWidth}px`;
         ph.style.height = `${shellHeight}px`;
         ph.style.maxHeight = `${shellHeight}px`;

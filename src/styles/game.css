@@ -447,9 +447,11 @@
     @media (max-width: 640px) {
       #phone-shell {
         width: min(84vw, 310px);
-        height: min(74vh, 680px);
-        height: min(74dvh, 680px);
+        height: min(74vh, 560px);
+        height: min(74dvh, 560px);
+        max-height: 560px;
         border-radius: 2rem;
+        z-index: 38;
       }
       #main-menu {
         overflow-y: auto;
