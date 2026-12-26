@@ -114,8 +114,8 @@
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_CAM_TGT);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.09;
-    controls.panSpeed = 1.0;
+    controls.dampingFactor = 0.2;
+    controls.panSpeed = 1.08;
     controls.rotateSpeed = 0.7;
     controls.enableRotate = false;
     controls.enableZoom = false;

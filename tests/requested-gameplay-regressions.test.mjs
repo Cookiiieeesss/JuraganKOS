@@ -336,6 +336,8 @@ test('gate sidewalk removes the black RFID post, courier sends no Wassap chats, 
   assert.doesNotMatch(source, /ensureRandomEventChat\(`ojol-/);
   assert.doesNotMatch(source, /function enableCameraDragQuality\(/);
   assert.doesNotMatch(source, /scheduleCameraDragQualityRestore/);
+  assert.match(source, /controls\.dampingFactor = 0\.2;/);
+  assert.match(source, /controls\.panSpeed = 1\.08;/);
   assert.match(source, /const camSmooth = 1 - Math\.exp\(-7\.5 \* realDt\);/);
   assert.match(source, /if \(!state\.menuOpen\) updateRoomLabels\(\);/);
   assert.match(source, /!sc\.id\.startsWith\('ojol-'\)/);
