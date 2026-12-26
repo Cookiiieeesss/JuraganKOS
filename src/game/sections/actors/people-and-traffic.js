@@ -1210,7 +1210,8 @@
         for (let i = 0; i < streetLampBulbs.length; i++) streetLampBulbs[i].emissiveIntensity = lampGlow;
         for (let i = 0; i < blockLamps.length; i++) blockLamps[i].emissiveIntensity = Math.max(0.22, lampGlow * 1.15);
         for (let i = 0; i < roomLights.length; i++) roomLights[i].emissiveIntensity = Math.max(0.28, _curLight.night * 1.65);
-        for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = winGlow;
+        // Rumah kavling tidak menyalakan glow pada jendela; jalan, teras, dan kos tetap diterangi.
+        for (let i = 0; i < kampungWindowMats.length; i++) kampungWindowMats[i].emissiveIntensity = 0;
         for (let i = 0; i < houseLampMats.length; i++) houseLampMats[i].emissiveIntensity = porchBulbGlow;
         for (let i = 0; i < houseGlowMats.length; i++) houseGlowMats[i].opacity = porchGlowOpacity;
         for (let i = 0; i < state.rooms.length; i++) {

@@ -100,4 +100,6 @@ test('rendering and HUD updates include performance optimizations', async () => 
   assert.ok(source.includes('sunLight.shadow.radius = 2.6;'));
   assert.ok(source.includes('const _adaptiveGfx = {'));
   assert.ok(source.includes('scene.environmentIntensity = Math.max(0.24'));
+  assert.ok(source.includes('kampungWindowMats[i].emissiveIntensity = 0;'));
+  assert.ok(source.includes('color: 0x51422d, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.85'));
 });

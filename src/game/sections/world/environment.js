@@ -1482,7 +1482,7 @@
     const _householdWinGeo = new THREE.PlaneGeometry(0.72, 0.54);
     const _householdWinDayMat = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.22, roughness: 0.75 });
     const _householdWinDuskMat = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0xffc56b, emissiveIntensity: 0.45, roughness: 0.75 });
-    const _householdWinNightMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffc56b, emissiveIntensity: 1.95, roughness: 0.75 });
+    const _householdWinNightMat = new THREE.MeshStandardMaterial({ color: 0x51422d, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.85 });
     function addHouseholdActivityWindow(mesh, detailed) {
       const windowMesh = new THREE.Mesh(_householdWinGeo, _householdWinDayMat);
       windowMesh.position.set(1.25, 1.62, detailed ? 2.53 : 2.03);

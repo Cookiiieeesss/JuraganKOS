@@ -234,7 +234,7 @@ test('ranking score excludes the original 25 million cash and uses the persisted
   assert.ok(source.includes('Saldo dan nilai emas saat ini, dikurangi modal awal Rp 25 jt'));
 });
 
-test('warned tenants always reply, kavling houses light up brightly at night, and arrears trigger priority Wassap actions', async () => {
+test('warned tenants always reply, kavling windows stay unlit at night while outdoor lights remain, and arrears trigger priority Wassap actions', async () => {
   const { combined: source } = await loadGameSource();
   assert.ok(source.includes("if (from === 'system' || chat?.id === 'system-notifications') return false;"));
   assert.ok(source.includes('penyewa sudah membalas lewat Wassap.'));
@@ -242,6 +242,11 @@ test('warned tenants always reply, kavling houses light up brightly at night, an
   assert.ok(source.includes('texLiteFacadeEmissive'));
   assert.ok(source.includes('function attachHousePorchNightLight('));
   assert.ok(source.includes('function buildHousePorchNightLightInstances()'));
+  assert.ok(source.includes('kampungWindowMats[i].emissiveIntensity = 0;'));
+  assert.ok(source.includes('houseLampMats[i].emissiveIntensity = porchBulbGlow;'));
+  assert.ok(source.includes('streetLampLights[i].visible = lampOn;'));
+  assert.ok(source.includes('kampungRoadLights[i].visible = kOn;'));
+  assert.ok(source.includes('color: 0x51422d, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.85'));
   assert.ok(source.includes('blending: THREE.NormalBlending'));
   assert.ok(source.includes('if (kampungHouseLights.length >= 3) return;'));
   assert.ok(source.includes('const _householdWinGeo = new THREE.PlaneGeometry(0.72, 0.54);'));
