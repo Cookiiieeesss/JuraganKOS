@@ -90,6 +90,15 @@ test('loan UI shows remaining tenor, payment count, and calendar maturity date',
   assert.match(phone, /\$\{getLoanScheduleSummary\(loan, state\.day\)\.remainingPayments\} kali pembayaran lagi/);
   assert.match(phone, /Pinjaman akan selesai pada Bulan ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityMonth\}, Hari ke-\$\{getLoanScheduleSummary\(loan, state\.day\)\.maturityDayOfMonth\}/);
   assert.match(phone, /Angsuran pertama jatuh tempo 30 hari setelah pencairan/);
+  assert.match(core, /const fmtDateFromGameDay = \(gameDay\) =>/);
+  assert.match(people, /jatuh tempo pada \$\{dueDateText\} \(Hari \$\{dueDay\}\)/);
+  assert.match(people, /Hari ini \(\$\{dueDateText\}\) jatuh tempo angsuran/);
+  assert.match(people, /Jatuh tempo berikutnya \$\{fmtDateFromGameDay\(loan\.nextDueDay\)\}/);
+  assert.match(people, /Pembayaran pertama jatuh tempo 30 hari setelah pencairan, pada \$\{firstDueDateText\} \(Hari \$\{loan\.nextDueDay\}\)/);
+  assert.match(people, /pertama jatuh tempo \$\{firstDueDateText\} \(Hari \$\{loan\.nextDueDay\}\)/);
+  assert.match(phone, /Jatuh tempo \$\{loan\.nextDueDay \? `\$\{fmtDateFromGameDay\(loan\.nextDueDay\)\} \(Hari \$\{loan\.nextDueDay\}\)` : '-'\}/);
+  assert.match(phone, /Jatuh tempo pertama: <b class="text-rose-200">\$\{fmtDateFromGameDay\(state\.day \+ Math\.min\(tenorDays, pinjolTerms\.intervalDays\)\)\}<\/b>/);
+  assert.match(phone, /setelah pencairan \(\$\{fmtDateFromGameDay\(state\.day \+ DAYS_PER_MONTH\)\}\)/);
 });
 
 test('every Pos Security upgrade increases protection stats, blocks preman, and adds animated 3D gear', () => {

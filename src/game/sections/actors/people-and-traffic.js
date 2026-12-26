@@ -1844,9 +1844,10 @@
           loan.remindersSent = Array.isArray(loan.remindersSent) ? loan.remindersSent : [];
           if (!loan.remindersSent.includes(key)) {
             loan.remindersSent.push(key);
+            const dueDateText = fmtDateFromGameDay(dueDay);
             addLoanChatMessage(loan.provider, daysUntilDue > 0
-              ? `Pengingat ${daysUntilDue} hari: angsuran Rp ${fmtRp(loan.installmentAmount)} jatuh tempo pada Hari ${dueDay}.`
-              : `Hari ini jatuh tempo angsuran Rp ${fmtRp(loan.installmentAmount)}. Saldo KosBank Anda Rp ${fmtRp(state.money)}.`,
+              ? `Pengingat ${daysUntilDue} hari: angsuran Rp ${fmtRp(loan.installmentAmount)} jatuh tempo pada ${dueDateText} (Hari ${dueDay}).`
+              : `Hari ini (${dueDateText}) jatuh tempo angsuran Rp ${fmtRp(loan.installmentAmount)}. Saldo KosBank Anda Rp ${fmtRp(state.money)}.`,
             `loan:${loan.id}:reminder:${key}`);
           }
         }
@@ -1872,12 +1873,12 @@
             addLoanChatMessage(loan.provider, `Pinjaman ${loan.id} lunas. Terima kasih telah membayar tepat waktu.`, `loan:${loan.id}:closed:${dueDay}`);
           } else {
             loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
-            addLoanChatMessage(loan.provider, `Angsuran Rp ${fmtRp(installment)} diterima. Sisa pokok Rp ${fmtRp(loan.balance)}.`, `loan:${loan.id}:payment:${dueDay}`);
+            addLoanChatMessage(loan.provider, `Angsuran Rp ${fmtRp(installment)} diterima. Sisa pokok Rp ${fmtRp(loan.balance)}. Jatuh tempo berikutnya ${fmtDateFromGameDay(loan.nextDueDay)}.`, `loan:${loan.id}:payment:${dueDay}`);
           }
         } else {
           loan.missedInstallments = (Number(loan.missedInstallments) || 0) + 1;
           loan.nextDueDay += Math.max(1, Number(loan.intervalDays) || 30);
-          addLoanChatMessage(loan.provider, `Angsuran gagal: saldo Rp ${fmtRp(state.money)} belum cukup. Tunggakan ${loan.missedInstallments}/3.`, `loan:${loan.id}:missed:${dueDay}`);
+          addLoanChatMessage(loan.provider, `Angsuran gagal: saldo Rp ${fmtRp(state.money)} belum cukup. Tunggakan ${loan.missedInstallments}/3. Jatuh tempo berikutnya ${fmtDateFromGameDay(loan.nextDueDay)}.`, `loan:${loan.id}:missed:${dueDay}`);
           if (loan.missedInstallments >= 3) seizeKosAssetsForLoan(loan);
         }
       }
@@ -1909,12 +1910,14 @@
         collateralValue, createdDay: state.day, closed: false, defaulted: false
       };
       const schedule = getLoanScheduleSummary(loan, state.day);
+      const firstDueDateText = fmtDateFromGameDay(loan.nextDueDay);
+      const maturityDateText = fmtShortDate(schedule.maturityMonth, schedule.maturityDayOfMonth);
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjaman KosBank ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Pembayaran pertama jatuh tempo 30 hari setelah pencairan, pada Hari ${loan.nextDueDay}. Estimasi lunas Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth} (${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
+      addLoanChatMessage('bank', `Pinjaman Rp ${fmtRp(amount)} disetujui (${secured ? 'dengan agunan' : 'tanpa agunan'}). Angsuran Rp ${fmtRp(installmentAmount)}/bulan, bunga ${(rate * 100).toFixed(2)}% efektif per tahun. Pembayaran pertama jatuh tempo 30 hari setelah pencairan, pada ${firstDueDateText} (Hari ${loan.nextDueDay}). Estimasi lunas ${maturityDateText} (Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth}; ${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
-      showToast(`Pinjaman bank cair Rp ${fmtRp(amount)}. Angsuran pertama Hari ${loan.nextDueDay}.`, 'success');
+      showToast(`Pinjaman bank cair Rp ${fmtRp(amount)}. Angsuran pertama ${firstDueDateText} (Hari ${loan.nextDueDay}).`, 'success');
     }
 
     function takePinjolLoan(principal, tenorDays) {
@@ -1939,12 +1942,14 @@
         createdDay: state.day, closed: false, defaulted: false
       };
       const schedule = getLoanScheduleSummary(loan, state.day);
+      const firstDueDateText = fmtDateFromGameDay(loan.nextDueDay);
+      const maturityDateText = fmtShortDate(schedule.maturityMonth, schedule.maturityDayOfMonth);
       state.loans.contracts.push(loan);
       recordTransaction(amount, `Pencairan pinjol Dana Kilat ${loan.id} (liabilitas)`, 'loan', 'liability');
-      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo Hari ${loan.nextDueDay}. Estimasi lunas Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth} (${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
+      addLoanChatMessage('pinjol', `Dana Kilat mencairkan Rp ${fmtRp(amount)}. Tenor ${days} hari, biaya ${((terms.dailyRate * 100)).toFixed(1)}% per hari, total biaya Rp ${fmtRp(terms.totalInterest)}. Angsuran Rp ${fmtRp(terms.installmentAmount)} pertama jatuh tempo ${firstDueDateText} (Hari ${loan.nextDueDay}). Estimasi lunas ${maturityDateText} (Bulan ke-${schedule.maturityMonth}, Hari ke-${schedule.maturityDayOfMonth}; ${schedule.remainingPayments} kali pembayaran).`, `loan:${loan.id}:created`);
       updateHUD();
       renderPhoneIfOpen();
-      showToast(`Pinjol cair Rp ${fmtRp(amount)}. Total biaya Rp ${fmtRp(terms.totalInterest)}.`, 'success');
+      showToast(`Pinjol cair Rp ${fmtRp(amount)}. Jatuh tempo pertama ${firstDueDateText}. Total biaya Rp ${fmtRp(terms.totalInterest)}.`, 'success');
     }
 
     function getGoldMarketTrend() {

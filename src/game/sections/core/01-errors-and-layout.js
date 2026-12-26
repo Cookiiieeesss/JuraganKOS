@@ -563,6 +563,12 @@
       const safeDay = Math.max(1, Math.floor(Number(dayOfMonth) || 1));
       return `${String(safeDay).padStart(2, '0')} ${SHORT_MONTH_NAMES[(safeMonth - 1) % 12]}`;
     };
+    const fmtDateFromGameDay = (gameDay) => {
+      const safeGameDay = Math.max(1, Math.floor(Number(gameDay) || 1));
+      const month = Math.floor((safeGameDay - 1) / DAYS_PER_MONTH) + 1;
+      const dayOfMonth = ((safeGameDay - 1) % DAYS_PER_MONTH) + 1;
+      return fmtShortDate(month, dayOfMonth);
+    };
     const getGameDay = (mins = state.gameMinutes) => Math.floor(Math.max(0, mins) / MINUTES_PER_DAY) + 1;
     const getDayMinutes = (mins = state.gameMinutes) => Math.max(0, mins) % MINUTES_PER_DAY;
     const fmtDayClock = (mins = state.gameMinutes) => {

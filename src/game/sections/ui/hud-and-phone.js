@@ -982,7 +982,7 @@
                 Suku bunga game: BI Rate 6,25% + margin ${secured ? '3%' : '8%'} = <b class="text-sky-200">${(bankRate * 100).toFixed(2)}% efektif/tahun</b>.<br>
                 Angsuran perkiraan: <b class="text-amber-200">Rp ${fmtRp(bankInstallment)}/bulan</b>.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(bankTotalRepayment)}</b> selama ${bankMonths} bulan.<br>
-                Angsuran pertama jatuh tempo 30 hari setelah pencairan. Estimasi lunas: <b class="text-sky-200">Bulan ke-${bankPreviewSchedule.maturityMonth}, Hari ke-${bankPreviewSchedule.maturityDayOfMonth}</b> (${bankMonths} kali pembayaran).<br>
+                Angsuran pertama jatuh tempo 30 hari setelah pencairan (${fmtDateFromGameDay(state.day + DAYS_PER_MONTH)}). Estimasi lunas: <b class="text-sky-200">${fmtShortDate(bankPreviewSchedule.maturityMonth, bankPreviewSchedule.maturityDayOfMonth)}</b> (Bulan ke-${bankPreviewSchedule.maturityMonth}, Hari ke-${bankPreviewSchedule.maturityDayOfMonth}; ${bankMonths} kali pembayaran).<br>
                 ${secured ? `Agunan tersedia Rp ${fmtRp(getAvailableKosCollateralValue())}; kebutuhan agunan Rp ${fmtRp(Math.ceil(amount * 1.25))}.` : 'Pinjaman tanpa agunan.'}
               </div>
               <button id="bank-loan-apply" class="game-btn w-full rounded-xl bg-sky-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
@@ -999,7 +999,7 @@
               <div class="rounded-xl bg-slate-950/80 p-2 text-[10px] leading-relaxed text-slate-300">Pinjol ini simulasi fiktif di dalam game. Biaya ${(Number(pinjolTerms?.dailyRate || 0) * 100).toFixed(1)}%/hari mengikuti kelompok tenor konsumtif yang dipublikasikan OJK; tidak ada denda keterlambatan tambahan.<br>
                 Estimasi total pengembalian: <b class="text-emerald-200">Rp ${fmtRp(pinjolTerms?.totalPayment || 0)}</b>.<br>
                 Angsuran <b class="text-rose-200">Rp ${fmtRp(pinjolTerms?.installmentAmount || 0)}</b> &#215; ${pinjolTerms?.installmentCount || 0}; total biaya <b>Rp ${fmtRp(pinjolTerms?.totalInterest || 0)}</b>.<br>
-                Estimasi lunas: <b class="text-rose-200">Bulan ke-${pinjolPreviewSchedule.maturityMonth}, Hari ke-${pinjolPreviewSchedule.maturityDayOfMonth}</b> (${pinjolTerms?.installmentCount || 0} kali pembayaran).
+                Jatuh tempo pertama: <b class="text-rose-200">${fmtDateFromGameDay(state.day + Math.min(tenorDays, pinjolTerms.intervalDays))}</b>. Estimasi lunas: <b class="text-rose-200">${fmtShortDate(pinjolPreviewSchedule.maturityMonth, pinjolPreviewSchedule.maturityDayOfMonth)}</b> (Bulan ke-${pinjolPreviewSchedule.maturityMonth}, Hari ke-${pinjolPreviewSchedule.maturityDayOfMonth}; ${pinjolTerms?.installmentCount || 0} kali pembayaran).
               </div>
               <button id="pinjol-loan-apply" class="game-btn w-full rounded-xl bg-rose-400 py-2.5 font-black text-slate-950">Ajukan dan cairkan</button>
               <div class="text-[9px] leading-relaxed text-slate-400">Pengingat pembayaran simulasi muncul lewat Wassap mulai H-14.</div>
@@ -1009,8 +1009,8 @@
             ${appLoans.length ? appLoans.slice().reverse().map((loan) => `
               <article class="rounded-xl border border-white/10 bg-slate-950/70 p-2.5 space-y-1">
                 <div class="flex justify-between gap-2"><b class="text-white">Rp ${fmtRp(loan.principal)} • ${loan.id}</b><span class="text-[9px] ${loan.closed ? 'text-emerald-300' : loan.defaulted ? 'text-rose-300' : 'text-amber-200'}">${loan.closed ? 'Lunas' : loan.defaulted ? 'Default' : 'Aktif'}</span></div>
-                <div class="text-[10px] text-slate-300">Sisa pokok Rp ${fmtRp(loan.balance)} • Angsuran Rp ${fmtRp(loan.installmentAmount)} • Jatuh tempo Hari ${loan.nextDueDay || '-'}</div>
-                ${!loan.closed && !loan.defaulted ? `<div class="text-[10px] text-sky-200">Sisa tenor ${getLoanScheduleSummary(loan, state.day).remainingMonths} bulan; ${getLoanScheduleSummary(loan, state.day).remainingPayments} kali pembayaran lagi.</div><div class="text-[10px] text-emerald-200">Pinjaman akan selesai pada Bulan ke-${getLoanScheduleSummary(loan, state.day).maturityMonth}, Hari ke-${getLoanScheduleSummary(loan, state.day).maturityDayOfMonth}.</div>` : ''}
+                <div class="text-[10px] text-slate-300">Sisa pokok Rp ${fmtRp(loan.balance)} • Angsuran Rp ${fmtRp(loan.installmentAmount)} • Jatuh tempo ${loan.nextDueDay ? `${fmtDateFromGameDay(loan.nextDueDay)} (Hari ${loan.nextDueDay})` : '-'}</div>
+                ${!loan.closed && !loan.defaulted ? `<div class="text-[10px] text-sky-200">Sisa tenor ${getLoanScheduleSummary(loan, state.day).remainingMonths} bulan; ${getLoanScheduleSummary(loan, state.day).remainingPayments} kali pembayaran lagi.</div><div class="text-[10px] text-emerald-200">Pinjaman akan selesai pada Bulan ke-${getLoanScheduleSummary(loan, state.day).maturityMonth}, Hari ke-${getLoanScheduleSummary(loan, state.day).maturityDayOfMonth} (${fmtShortDate(getLoanScheduleSummary(loan, state.day).maturityMonth, getLoanScheduleSummary(loan, state.day).maturityDayOfMonth)}).</div>` : ''}
                 ${loan.missedInstallments ? `<div class="text-[9px] text-rose-300">Angsuran terlewat ${loan.missedInstallments}/3</div>` : ''}
                 ${loan.defaulted && !loan.closed && loan.balance > 0 ? `<button data-settle-loan="${loan.id}" class="mt-1 rounded-lg bg-amber-300 px-2 py-1 text-[9px] font-black text-slate-950">Lunasi sisa Rp ${fmtRp(loan.balance + (loan.interestRemaining || 0))}</button>` : ''}
               </article>`).join('') : `<div class="rounded-xl bg-slate-950/65 p-3 text-center text-[10px] text-slate-400">Belum ada pinjaman ${isBank ? 'bank' : 'pinjol'}.</div>`}
